@@ -33,25 +33,20 @@ async function GET_handler(request) {
     const qModel = (searchParams.get("model") || "").trim().toLowerCase();
     const onlyWorkflowAssistants = searchParams.get("onlyWorkflowAssistants") === "true";
 
-    const res = await fetch(buildTelnyxV2Url("/ai/assistants"), {
-      method: "GET",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-      },
-      cache: "no-store",
-    });
-
-    if (!res.ok) {
-      const text = await res.text();
-      return NextResponse.json(
-        { ok: false, error: telnyxErrorDetail(text, `Telnyx API error: ${res.status}`) },
-        { status: [400, 422].includes(res.status) ? res.status : 502, headers: { "Cache-Control": "no-store" } }
-      );
+    const assistants = new Map();
+    let lastPage = 1;
+    for (let currentPage = 1; currentPage <= lastPage; currentPage++) {
+      const url = buildTelnyxV2Url(`/ai/assistants?page[number]=${currentPage}&page[size]=100`);
+      const res = await fetch(url, {headers: {Authorization: `Bearer ${apiKey}`}, cache: "no-store"});
+      if (!res.ok) {
+        const error = telnyxErrorDetail(await res.text(), `Telnyx API error: ${res.status}`);
+        return NextResponse.json({ok: false, error}, {status: [400, 422].includes(res.status) ? res.status : 502});
+      }
+      const data = await res.json();
+      for (const assistant of data.data || []) assistants.set(assistant.id, assistant);
+      lastPage = Number(data.meta?.total_pages) || 1;
     }
-
-    const data = await res.json();
-    let list = Array.isArray(data?.data) ? data.data : [];
+    let list = [...assistants.values()];
 
     // Filter by workflows if requested
     if (onlyWorkflowAssistants) {
@@ -88,7 +83,7 @@ async function GET_handler(request) {
     const total = filtered.length;
     const start = (page - 1) * pageSize;
     const end = start + pageSize;
-    const items = filtered.slice(start, end);
+    const items = searchParams.get("all") === "true" ? filtered : filtered.slice(start, end);
 
     return NextResponse.json(
       { ok: true, page, pageSize, total, items },

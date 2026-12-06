@@ -38,6 +38,9 @@ function FloatingPhone({ assistantId, assistantName, onClose }) {
   const tUi = useUiText();
   const [client] = useState(() => new TelnyxAvatarClient());
   const [configuration, setConfiguration] = useState(null);
+  const [capabilities, setCapabilities] = useState({ textInput: true });
+  const [warning, setWarning] = useState(null);
+  const [playbackBlocked, setPlaybackBlocked] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [starting, setStarting] = useState(false);
@@ -57,7 +60,7 @@ function FloatingPhone({ assistantId, assistantName, onClose }) {
 
   const load = useCallback(async (signal) => {
     setLoading(true); setError(null);
-    try { const data = await callRequest(assistantId, undefined, signal); if (!signal?.aborted && !disposed.current) setConfiguration(data); }
+    try { const data = await callRequest(assistantId, undefined, signal); if (!signal?.aborted && !disposed.current) { setConfiguration(data); setCapabilities(data.capabilities || { textInput: true }); } }
     catch (error) { if (!signal?.aborted && !disposed.current) setError(callError(error)); }
     finally { if (!signal?.aborted && !disposed.current) setLoading(false); }
   }, [assistantId]);
@@ -70,11 +73,14 @@ function FloatingPhone({ assistantId, assistantName, onClose }) {
     const onError = error => { setError(callError(error)); setStarting(false); };
     const onAgent = ({ state, itemId }) => { setAgentState(state); setSpeakingItemId(state === "speaking" ? itemId : null); };
     const onUser = ({ state }) => setUserState(state);
+    const onPlayback = state => setPlaybackBlocked(state === "blocked");
+    client.on("conversation.capabilities", setCapabilities); client.on("conversation.warning", setWarning); client.on("avatar.playback", onPlayback);
     const onFallback = () => setAudioOnly(true);
     client.on("conversation.user.state", onUser);
     client.on("conversation.update", onConversation); client.on("transcript.item", onTranscript);
     client.on("agent.error", onError); client.on("conversation.agent.state", onAgent); client.on("avatar.unavailable", onFallback);
     return () => {
+      client.off("conversation.capabilities", setCapabilities); client.off("conversation.warning", setWarning); client.off("avatar.playback", onPlayback);
       disposed.current = true; controller.abort(); requestRef.current?.abort();
       client.off("conversation.user.state", onUser);
       client.off("conversation.update", onConversation); client.off("transcript.item", onTranscript);
@@ -94,7 +100,7 @@ function FloatingPhone({ assistantId, assistantName, onClose }) {
     try {
       if (active || starting) { requestRef.current?.abort(); await client.endConversation(); setStarting(false); return; }
       if (!configuration) { await load(); return; }
-      setError(null); setStarting(true); setTranscript([]); setMuted(false); setHeld(false); setAudioOnly(false); client.setPlaybackHeld(false);
+      setError(null); setWarning(null); setStarting(true); setTranscript([]); setMuted(false); setHeld(false); setAudioOnly(false); client.setPlaybackHeld(false);
       requestRef.current = new AbortController();
       await client.startConversation({ avatarSession: () => callRequest(assistantId, { avatar: configuration.avatar }, requestRef.current.signal) });
     } catch (error) { if (!disposed.current) setError(callError(error)); }
@@ -140,17 +146,19 @@ function FloatingPhone({ assistantId, assistantName, onClose }) {
     </header>
     <div className="flex min-h-0 flex-1 flex-col">
       {error && <div role="alert" className="m-3 rounded-xl border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive"><p className="break-words">{tUi(error)}</p><Button variant="outline" size="sm" className="mt-2 gap-2" onClick={() => configuration ? toggleConversation() : load()} disabled={starting}><RotateCcw className="size-3.5" />{tUi("Retry")}</Button></div>}
+      {warning && <p role="status" className="px-3 text-sm text-muted-foreground">{tUi(warning)}</p>}
+      {playbackBlocked && <Button variant="outline" onClick={() => void client.resumePlayback().catch(() => {})}>{tUi("Resume playback")}</Button>}
       {loading ? <div aria-label={tUi("Loading assistant")} className="space-y-3 p-3"><Skeleton className="h-8 w-2/3" /><Skeleton className="h-80 w-full rounded-xl" /><Skeleton className="h-12 w-full" /></div> : <>
         <div className="flex shrink-0 items-center justify-center gap-4 p-3">
           <Button variant="outline" size="icon" className="size-11 rounded-full" disabled={!active} onClick={toggleMic} aria-label={tUi(muted ? "Unmute microphone" : "Mute microphone")}>{muted ? <MicOff className="size-4" /> : <Mic className="size-4" />}</Button>
           <Button className={`size-14 rounded-full ${active ? "bg-red-500 text-white hover:bg-red-600" : "bg-emerald-500 text-black hover:bg-emerald-400"}`} disabled={starting || !configuration} onClick={toggleConversation} aria-label={tUi(active ? "End call" : "Start call")}>{starting ? <Loader2 className="size-6 animate-spin" /> : active ? <PhoneOff className="size-5" /> : <Phone className="size-5" />}</Button>
           <Button variant="outline" size="icon" className="size-11 rounded-full" disabled={!active} onClick={toggleSpeaker} aria-label={tUi(held ? "Resume speaker" : "Mute speaker")}>{held ? <VolumeX className="size-4" /> : <Volume2 className="size-4" />}</Button>
         </div>
-        {configuration?.avatar ? <div className="flex min-h-0 flex-1 flex-col px-3 pb-3"><AvatarBridgeProvider value={bridge}><AvatarMediaPanel settings={configuration.avatar} assistantId={assistantId} expanded={expanded} onExpandedChange={setExpanded} controls={controls} statusSlot={statusBadge} latestSubtitle={subtitle} stretch appearance={{ maxHeight: "none", radius: 12, showSubtitles: true }} labels={{ title: configuration.name, connect: tUi("Start call"), disconnect: tUi("End call"), you: tUi("You"), assistant: tUi("Assistant"), expand: tUi("Expand avatar"), collapse: tUi("Exit expanded avatar"), hold: tUi("Mute speaker"), resume: tUi("Resume speaker") }} fallback={avatarFallback} /></AvatarBridgeProvider></div> : waveform}
+        {configuration?.avatar ? <div className="flex min-h-0 flex-1 flex-col px-3 pb-3"><AvatarBridgeProvider value={bridge}><AvatarMediaPanel settings={configuration.avatarPreview || configuration.avatar} assistantId={assistantId} expanded={expanded} onExpandedChange={setExpanded} controls={controls} statusSlot={statusBadge} latestSubtitle={subtitle} stretch appearance={{ maxHeight: "none", radius: 12, showSubtitles: true }} labels={{ title: configuration.name, connect: tUi("Start call"), disconnect: tUi("End call"), you: tUi("You"), assistant: tUi("Assistant"), expand: tUi("Expand avatar"), collapse: tUi("Exit expanded avatar"), hold: tUi("Mute speaker"), resume: tUi("Resume speaker") }} fallback={avatarFallback} /></AvatarBridgeProvider></div> : waveform}
         {!configuration?.avatar && <AssistantCallTranscript transcript={transcript} active={active} userState={muted ? "idle" : userState} speakingItemId={agentState === "speaking" ? speakingItemId : null} endRef={transcriptEnd} />}
       </>}
     </div>
-    <footer className="shrink-0 rounded-b-2xl border-t p-3"><form className="flex gap-2" onSubmit={send}><Input value={input} maxLength={8000} onChange={event => setInput(event.target.value)} disabled={!active} aria-label={tUi("Message to assistant")} placeholder={tUi(active ? "Type a message…" : "Start a call to send a message")} /><Button type="submit" size="icon" disabled={!active || !input.trim()} aria-label={tUi("Send message")}><SendHorizontal className="size-4" /></Button></form><p className="mt-2 flex items-center justify-center gap-1.5 text-[10px] text-muted-foreground"><ShieldCheck className="size-3" />{tUi("Secure calls with your Contact Center account")}</p></footer>
+    <footer className="shrink-0 rounded-b-2xl border-t p-3"><form className="flex gap-2" onSubmit={send}><Input value={input} maxLength={8000} onChange={event => setInput(event.target.value)} disabled={!active || !capabilities.textInput} aria-label={tUi("Message to assistant")} placeholder={tUi(!capabilities.textInput ? "Speak to this assistant" : active ? "Type a message…" : "Start a call to send a message")} /><Button type="submit" size="icon" disabled={!active || !capabilities.textInput || !input.trim()} aria-label={tUi("Send message")}><SendHorizontal className="size-4" /></Button></form><p className="mt-2 flex items-center justify-center gap-1.5 text-[10px] text-muted-foreground"><ShieldCheck className="size-3" />{tUi("Secure calls with your Contact Center account")}</p></footer>
   </div>;
 }
 

@@ -1,4 +1,4 @@
-import {createMobileScreenGrant, validateMobileScreenGrant, refreshMobileScreenGrant, verifyScreenGrant, signScreenGrant} from "../lib/video/mobile-screen.mjs";
+import {createMobileScreenGrant, validateMobileScreenGrant, refreshMobileScreenGrant, verifyScreenGrant, signScreenGrant, bindMobileScreenGrant} from "../lib/video/mobile-screen.mjs";
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -358,6 +358,13 @@ test('mobile screen capability is signed, assignment-bound, expiring and revoked
   assert.throws(()=>verifyScreenGrant(signScreenGrant(claims,Date.now()-3700000)),e=>e.status===403);
   const refreshed=await refreshMobileScreenGrant(pool,{capability:result.screenCapability,refreshToken:result.join.refreshToken},rooms);
   assert.equal(refreshed.token,'jwt-2');
+  assert.equal(claims.admissionId,result.join.member.admissionId);assert.deepEqual(result.join.context,{admissionId:result.join.member.admissionId});
+  await assert.rejects(bindMobileScreenGrant(pool,{capability:result.screenCapability,participantId:'broadcast',bindingToken:'forged'}),e=>e.status===403);
+  await bindMobileScreenGrant(pool,{capability:result.screenCapability,participantId:'broadcast',bindingToken:result.join.member.bindingToken});
+  const companion=(await pool.query('SELECT role,principal_id,participant_id,companion FROM cc_video_members WHERE id=$1',[claims.admissionId])).rows[0];
+  assert.deepEqual(companion,{role:'agent',principal_id:f.agentId,participant_id:'broadcast',companion:true});
+  const legacy=signScreenGrant({workItemId:claims.workItemId,agentId:claims.agentId,assignmentId:claims.assignmentId,roomId:claims.roomId,endpointId:claims.endpointId});
+  await assert.rejects(bindMobileScreenGrant(pool,{capability:legacy,participantId:'broadcast',bindingToken:'x'}),e=>e.status===409);
   await pool.query("UPDATE acd_text_assignments SET state='wrapup' WHERE segment_id=$1",[claims.assignmentId]);
   await assert.rejects(validateMobileScreenGrant(pool,result.screenCapability),e=>e.status===403);
   await assert.rejects(refreshMobileScreenGrant(pool,{capability:result.screenCapability,refreshToken:'refresh'},rooms),e=>e.status===403);

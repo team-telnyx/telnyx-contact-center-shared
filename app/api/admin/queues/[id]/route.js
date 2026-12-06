@@ -1,4 +1,6 @@
 import { ownedVoiceNumber } from "@/lib/telephony/dialing.mjs";
+import { assignExtensionInTransaction } from "@/lib/telephony/extensions.mjs";
+import { saveSlaPoliciesInTransaction } from "@/lib/acd/sla.mjs";
 import { saveAdminSettings } from "@/lib/acd/utilization.mjs";
 import { NextResponse } from "next/server";
 import { getPostgresPool } from "@/lib/postgres.mjs";
@@ -61,6 +63,13 @@ async function PUT_handler(request, { params }, authz) {
   if (!id) return NextResponse.json({ error: "Missing id" }, { status: 400 });
   if (!queueInScope(authz.scope, id)) return NextResponse.json({ error: "Not found" }, { status: 404 });
   const body = await request.json();
+  if (body.sla !== undefined && !authz.can("system_settings:update")) {
+    return NextResponse.json({ error: "Forbidden", permission: "system_settings:update" }, { status: 403 });
+  }
+  if (body.extensionAssignment !== undefined) {
+    if (!authz.can("extensions:assign")) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    if (typeof body.extensionAssignment !== "object" || !body.extensionAssignment || !("number" in body.extensionAssignment)) return NextResponse.json({ error: "Invalid extension assignment" }, { status: 400 });
+  }
   if (body.assignmentPriorities !== undefined && body.userAssignments !== undefined) {
     return NextResponse.json({ error: 'Use assignmentPriorities or userAssignments, not both' }, { status: 400 });
   }
@@ -214,6 +223,22 @@ async function PUT_handler(request, { params }, authz) {
 
   try {
     await saveAdminSettings(pool, { scope: "queue", id, utilization: body.utilization, actor: String(user.id) }, async (pool, afterCommit) => {
+    if (body.sla !== undefined) {
+      try {
+        await saveSlaPoliciesInTransaction(pool, {
+          queueId: id,
+          revision: body.sla?.revision,
+          policies: body.sla?.policies,
+          actor: String(user.id),
+        });
+      } catch (error) {
+        error.field = "sla";
+        throw error;
+      }
+    }
+    if (body.extensionAssignment !== undefined) await assignExtensionInTransaction(pool, String(user.id), {
+      ...body.extensionAssignment, type: "queue", targetId: id,
+    });
     if (body.assignmentPriorities !== undefined) {
       await updateAssignmentPriorities(pool, id, body.assignmentPriorities, { inTransaction: true });
     }
@@ -326,7 +351,7 @@ async function PUT_handler(request, { params }, authz) {
     return NextResponse.json({ ok: true });
   } catch (err) {
     const msg = err?.message || String(err);
-    return NextResponse.json({ error: msg }, { status: err.status || 400 });
+    return NextResponse.json({ error: msg, field: err.field }, { status: err.status || 400 });
   }
 }
 

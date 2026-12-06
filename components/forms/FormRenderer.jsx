@@ -223,16 +223,18 @@ function SliderField({ field, value, readOnly, setValue }) {
   return <div className="space-y-2"><Slider value={sliderValue} min={min} max={max} step={step} disabled={readOnly} {...sliderColorProps(field)} onValueChange={(next) => setValue(field.id, clampNumber(sliderNumber(next?.[0], min), min, max))} /><div className="flex justify-between text-xs text-muted-foreground"><span>{min}</span><span className="font-medium text-foreground">{numericValue}</span><span>{max}</span></div></div>;
 }
 
-export function FormRenderer({ form, initialValues = {}, context = {}, onSubmit, submitting = false, readOnly = false }) {
+export function FormRenderer({ form, pageId, onPageChange, initialValues = {}, context = {}, onSubmit, onDraft, editableFields, submitting = false, readOnly: formReadOnly = false }) {
   const tUi = useUiText();
   const normalized = useMemo(() => form ? normalizeFormDefinition(form) : null, [form]);
   const pages = normalized?.schema?.pages || [];
-  const [activePageId, setActivePageId] = useState(pages[0]?.id || "page_1");
+  const [localPageId, setLocalPageId] = useState(pages[0]?.id || "page_1");
+  const activePageId = pageId ?? localPageId;
+  const setActivePageId = onPageChange ?? setLocalPageId;
   const formDefaultsKey = useMemo(() => stableStringify((normalized?.schema?.fields || []).map((field) => [field.id, field.type, field.defaultValue])), [normalized]);
   const incomingValuesKey = useMemo(() => stableStringify(initialValues || {}), [initialValues]);
   const [values, setValues] = useState(() => initialValuesForForm(normalized, initialValues));
   useEffect(() => { setValues(initialValuesForForm(normalized, initialValues)); }, [formDefaultsKey, incomingValuesKey]);
-  useEffect(() => { if (pages.length && !pages.some((page) => page.id === activePageId)) setActivePageId(pages[0].id); }, [pages, activePageId]);
+  useEffect(() => { if (pages.length && !pages.some((page) => page.id === activePageId)) setActivePageId(pages[0].id); }, [pages, activePageId, setActivePageId]);
   const byId = useMemo(() => new Map((normalized?.schema?.fields || []).map((field) => [field.id, field])), [normalized]);
   const activePageIndex = Math.max(0, pages.findIndex((page) => page.id === activePageId));
   const fields = useMemo(() => normalized ? rootFields(normalized, activePageId) : [], [normalized, activePageId]);
@@ -248,6 +250,7 @@ export function FormRenderer({ form, initialValues = {}, context = {}, onSubmit,
   async function handleButtonClick(field) { await onSubmit?.(values, { button: field, dataActionFlowId: field.props?.dataActionFlowId || field.props?.dataActionId || "" }); }
   if (!form) return <div className="text-sm text-muted-foreground">{tUi("No form selected.")}</div>;
   const renderField = (field) => {
+    const readOnly = formReadOnly || (editableFields && !editableFields.includes(field.id));
     if (["section", "row", "columns", "grid", "flex", "spacer", "divider", "hero", "stats", "card", "richtext", "accordion", "avatar", "codeblock"].includes(field.type)) return <LayoutContainer key={field.id} field={field} byId={byId} renderField={renderField} />;
     if (field.type === "hidden") return null;
     if (field.type === "label") return <div key={field.id} className={`font-medium ${textSizeClass(field.props?.size)} ${alignClass(field.props?.align)} ${paddingClass(field.props?.padding)} ${field.props?.bold ? "font-bold" : ""}`} style={paddingStyle(field.props?.padding, fieldStyle(field) || {})}>{field.label}</div>;
@@ -272,6 +275,7 @@ export function FormRenderer({ form, initialValues = {}, context = {}, onSubmit,
   return <form onSubmit={handleSubmit} className="space-y-4" style={formThemeStyle(normalized?.theme)}>
     {pages.length > 1 ? <div className="mb-6 flex items-center gap-1 border-b">{pages.map((page) => { const active = activePageId === page.id; const activeBorderColor = normalized?.theme?.pageTabActiveBorderColor; return <button key={page.id} type="button" onClick={() => setActivePageId(page.id)} className={`relative inline-flex items-center gap-2 px-4 py-2 text-sm font-medium transition ${active ? "text-foreground" : "text-muted-foreground hover:text-foreground"}`}><PageIcon value={page.icon} />{page.title || page.id}<span className={`absolute inset-x-0 -bottom-px h-0.5 rounded-full ${active && !activeBorderColor ? "bg-primary" : "bg-transparent"}`} style={active && activeBorderColor ? { backgroundColor: activeBorderColor } : undefined} /></button>; })}</div> : null}
     {fields.map(renderField)}
+    {onDraft && <div className="flex gap-2"><Button type="button" variant="outline" disabled={submitting} onClick={()=>onDraft(values)}>{tUi("Save draft")}</Button><Button type="submit" disabled={submitting}>{tUi("Complete stage")}</Button></div>}
     {pages.length > 1 && showNavigationButtons ? <div className="mt-6 flex justify-end gap-2 border-t pt-4">
       <Button type="button" variant="outline" disabled={!hasPreviousPage} onClick={() => goToPage(activePageIndex - 1)}><TablerIcons.IconArrowLeft className="mr-2 h-4 w-4" />{tUi("Prev")}</Button>
       <Button type="button" variant="outline" disabled={!hasNextPage} onClick={() => goToPage(activePageIndex + 1)}>{tUi("Next")}<TablerIcons.IconArrowRight className="ml-2 h-4 w-4" /></Button>

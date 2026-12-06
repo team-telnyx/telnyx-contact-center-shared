@@ -1,0 +1,33 @@
+.workspace {
+  grid-template-columns: var(--section-rail-width) 320px minmax(0, 1fr);
+}
+
+@container main (width < 48rem) {
+  .workspace {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 0.5rem;
+    padding: 0.5rem;
+  }
+
+  .workspace[data-view="desktop"] {
+    grid-template-rows: auto minmax(0, 2fr) minmax(0, 3fr);
+  }
+
+  .workspace:not([data-view="desktop"]) .interactions {
+    display: none;
+  }
+
+  .rail [data-slot="section-rail-items"] {
+    flex-direction: row;
+    align-items: stretch;
+    gap: 0.25rem;
+    overflow: auto hidden;
+  }
+
+  .rail [data-section-id] {
+    flex: 0 0 4.5rem;
+    min-height: 3.25rem;
+    padding-block: 0.25rem;
+  }
+}

@@ -52,9 +52,10 @@ test("the relay rejects forged roles, tools, session updates and malformed media
     { type: "avatar.webrtc.offer", offer: { type: "answer", sdp: "bad" } },
     { type: "avatar.ice_candidate", candidate: { candidate: "x", sdpMLineIndex: -1 } },
   ]) assert.throws(() => avatarClientFrame(frame), /Unsupported/);
-  assert.deepEqual(avatarClientFrame({ type: "avatar.media.ready", key: "discard" }), { type: "avatar.media.ready" });
-  assert.deepEqual(avatarClientFrame({ type: "input_audio_buffer.append", audio: "AAA=" }), { type: "input_audio_buffer.append", audio: "AAA=" });
-  assert.deepEqual(avatarClientFrame({ type: "avatar.ice_candidate", candidate: null }), { type: "avatar.ice_candidate", candidate: null });
+  for (const frame of [{ type: "avatar.media.ready" }, { type: "avatar.ice_candidate", candidate: null }, { type: "input_audio_buffer.append", audio: "AAA=" }]) assert.throws(() => avatarClientFrame(frame), /Unsupported/);
+  assert.deepEqual(avatarClientFrame({ type: "input_audio_buffer.append", audio: "AAA=" }, { transport: "pcm" }), { type: "input_audio_buffer.append", audio: "AAA=" });
+  assert.deepEqual(avatarClientFrame({ type: "webrtc.offer", sdp: "v=0", session: { assistant: { id: "forged" } } }, { dynamicVariables: { trusted: "yes" } }), { type: "webrtc.offer", sdp: "v=0", session: { assistant: { dynamic_variables: { trusted: "yes" } } } });
+  assert.throws(() => avatarClientFrame({ type: "webrtc.offer", sdp: "v=0" }, { transport: "pcm" }), /Unsupported/);
 });
 
 test("relay URLs keep secrets out of URLs and reject mixed content", () => {
@@ -88,84 +89,36 @@ test("native avatar messages accept the widget's full 8000-character input", () 
   assert.throws(() => avatarClientFrame(message(8001)), /Unsupported/);
 });
 
-test("runtime avatar failure keeps the microphone and plays only subsequent PCM", async () => {
-  const client = new TelnyxAvatarClient();
-  const played = []; let detached = 0; let fallback = 0;
-  client.active = true; client.closeMedia = () => { detached++; }; client.playPcm = (data) => played.push(data);
-  client.microphone = { sentinel: true };
+test("nonfatal rendering failure preserves WebRTC audio and never enables PCM", async () => {
+  const client = new TelnyxAvatarClient(); client.active = true; client.transport = "webrtc";
+  const peer = client.pc = { sentinel: true }; client.microphone = { sentinel: true };
+  let detached = 0, played = 0, fallback = 0;
+  client.closeMedia = () => { detached++; }; client.playPcm = () => { played++; };
   client.on("avatar.unavailable", () => { fallback++; });
-  await client.receive({ type: "response.output_audio.delta", delta: "old" });
   await client.receive({ type: "avatar.error", error: { fatal: false } });
-  await client.receive({ type: "response.output_audio.delta", delta: "new" });
-  assert.deepEqual(played, ["new"]); assert.equal(detached, 1); assert.equal(fallback, 1);
+  await client.receive({ type: "response.output_audio.delta", delta: "must-not-play" });
+  assert.equal(client.pc, peer); assert.equal(detached, 0); assert.equal(played, 0); assert.equal(fallback, 1);
   assert.equal(client.active, true); assert.equal(client.microphone.sentinel, true);
+  await client.receive({ type: "avatar.updated", state: "active" }); assert.equal(client.fallback, false);
   await assert.rejects(client.receive({ type: "avatar.error", error: { fatal: true, message: "Unavailable" } }), /Unavailable/);
 });
 
-test("local WebRTC failure preserves an active audio conversation but rejects a failed setup", async (t) => {
-  const globals = {
-    RTCPeerConnection: class {
-      addTransceiver() {}
-      async createOffer() { return { type: "offer", sdp: "test" }; }
-      async setLocalDescription(offer) { this.localDescription = offer; }
-      close() { this.closed = true; }
-    },
-    MediaStream: class { getTracks() { return []; } },
-  };
-  for (const [name, value] of Object.entries(globals)) {
-    const descriptor = Object.getOwnPropertyDescriptor(globalThis, name);
-    Object.defineProperty(globalThis, name, { configurable: true, writable: true, value });
-    t.after(() => { if (descriptor) Object.defineProperty(globalThis, name, descriptor); else delete globalThis[name]; });
-  }
-  for (const active of [true, false]) {
-    const client = new TelnyxAvatarClient(); client.active = active;
-    const frames = [], audio = [], errors = [], fallbacks = [];
-    let stopped = false;
-    const microphone = client.microphone = { getTracks: () => [{ stop: () => { stopped = true; } }] };
-    client.send = frame => frames.push(frame); client.playPcm = data => audio.push(data);
-    client.on("agent.error", error => errors.push(error));
-    client.on("avatar.unavailable", reason => fallbacks.push(reason));
-    await client.receive({ type: "avatar.session.ready" }, client.generation);
-    const peer = client.pc; peer.connectionState = "failed"; peer.onconnectionstatechange();
-    await new Promise(resolve => setImmediate(resolve));
-    assert.equal(peer.closed, true);
-    assert.equal(client.pc, null);
-    assert.equal(errors.length, active ? 0 : 1);
-    assert.equal(stopped, !active);
-    if (active) {
-      assert.equal(client.active, true); assert.equal(client.microphone, microphone);
-      assert.deepEqual(fallbacks, ["audio_only"]);
-      await client.receive({ type: "response.output_audio.delta", delta: "next-audio" });
-      client.sendConversationMessage("Still connected");
-      assert.deepEqual(audio, ["next-audio"]);
-      assert.equal(frames.at(-1).item.content[0].text, "Still connected");
-      await client.endConversation();
-    }
-  }
+test("GPT Live text rejection updates capabilities without ending the conversation", async () => {
+  const client = new TelnyxAvatarClient(); client.active = true;
+  let warnings = 0; client.on("conversation.warning", () => warnings++);
+  await client.receive({ type: "error", error: { code: "live_text_turn_unsupported" } });
+  assert.equal(client.capabilities.textInput, false); assert.equal(client.active, true); assert.equal(warnings, 1);
+  assert.throws(() => client.sendConversationMessage("hello"), /spoken/);
 });
 
-test("media-ready acknowledgement cannot race and release the greeting twice", async () => {
-  const client = new TelnyxAvatarClient();
-  let play; let sent = 0;
-  client.pc = { connectionState: "connected" };
-  client.stream = { getTracks: () => [{ readyState: "live" }, { readyState: "live" }] };
-  client.video = { play: () => new Promise((resolve) => { play = resolve; }), readyState: 4 };
-  client.send = () => { sent++; };
-  const first = client.acknowledgeMedia();
-  await client.acknowledgeMedia(); play(); await first; await client.acknowledgeMedia();
-  assert.equal(sent, 1);
-});
-
-test("ending a conversation while playback starts cannot acknowledge a stale session", async () => {
-  const client = new TelnyxAvatarClient();
-  let play; let sent = 0;
-  client.pc = { connectionState: "connected" };
-  client.stream = { getTracks: () => [{ readyState: "live" }, { readyState: "live" }] };
-  client.video = { play: () => new Promise((resolve) => { play = resolve; }), readyState: 4 };
-  client.send = () => { sent++; };
-  const pending = client.acknowledgeMedia();
-  client.generation++; client.video = null; play(); await pending;
-  assert.equal(sent, 0);
+test("autoplay denial keeps the call alive and offers a resume action", async () => {
+  const client = new TelnyxAvatarClient(); client.active = true; client.stream = { getVideoTracks: () => [{}] };
+  const phases = []; client.on("avatar.playback", state => phases.push(state));
+  const video = { play: async () => { throw new DOMException("gesture required", "NotAllowedError"); } };
+  client.attachVideo(video); await new Promise(resolve => setImmediate(resolve));
+  assert.equal(video.muted, true); assert.deepEqual(phases, ["blocked"]); assert.equal(client.active, true);
+  let resumed = false; client.context = { resume: async () => { resumed = true; } }; video.play = async () => {};
+  await client.resumePlayback(); assert.equal(resumed, true); assert.equal(phases.at(-1), "playing");
 });
 
 test("client reports abnormal socket closure and accepts an ordered session end", async (t) => {
@@ -276,7 +229,7 @@ test("relay admission rejects invalid scope and replay before opening Telnyx", a
     request: async () => assistant,
     openUpstream: (url, options) => {
       opens++;
-      assert.match(url, /trusted-assistant\/conversation\?avatar=true/);
+      assert.match(url, /trusted-assistant\/conversation\?transport=webrtc/);
       assert.equal(options.headers.Authorization, "Bearer server-only-key");
       const socket = new EventEmitter(); socket.readyState = WebSocket.OPEN; socket.bufferedAmount = 0;
       socket.send = (data) => forwarded.push(JSON.parse(data)); socket.close = () => {}; socket.terminate = () => {};
@@ -300,12 +253,12 @@ test("relay admission rejects invalid scope and replay before opening Telnyx", a
   const disabled = await connect(auth); assert.equal((await once(disabled, "close"))[0], 1008);
   row.widget_enabled = true; assert.equal(opens, 0);
   const first = await connect(auth); await once(first, "message");
-  assert.equal(opens, 1); assert.equal(forwarded[0].type, "session.update");
+  assert.equal(opens, 1); assert.equal(forwarded.length, 0);
   const replay = await connect(auth); assert.equal((await once(replay, "close"))[0], 1008);
   assert.equal(opens, 1);
   first.send(JSON.stringify({ type: "session.update", session: { instructions: "forged" } }));
   assert.equal((await once(first, "close"))[0], 1008);
-  assert.equal(forwarded.length, 1);
+  assert.equal(forwarded.length, 0);
 });
 
 test("relay persists the provider conversation before exposing active state or later frames", async (t) => {

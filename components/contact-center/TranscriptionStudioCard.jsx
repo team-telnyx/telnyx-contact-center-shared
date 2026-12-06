@@ -1,4 +1,6 @@
 "use client";
+import { SpeechSelectContent } from "@/components/speech/SpeechCatalogSelect";
+import { SpeechLanguageSelect } from "@/components/speech/SpeechLanguageSelect";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
@@ -8,7 +10,6 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { Combobox } from "@/components/ui/combobox";
 import {
   Select,
   SelectContent,
@@ -106,7 +107,7 @@ function buildLanguageOptions(languages) {
     const key = String(raw).toLowerCase();
     if (seen.has(key)) continue;
     seen.add(key);
-    items.push({ value: raw, label: `${flagForLocale(raw)} ${prettyLanguageName(raw)}` });
+    items.push({ value: raw, label: prettyLanguageName(raw), flag: flagForLocale(raw) });
   }
   return items;
 }
@@ -260,7 +261,7 @@ export default function TranscriptionStudioCard({
                 <SelectTrigger className="w-full">
                   <SelectValue placeholder={tUi("Select model")} />
                 </SelectTrigger>
-                <SelectContent>
+                <SpeechSelectContent>
                   {TRANSCRIPTION_MODELS.map((item) => (
                     <SelectItem key={item.value} value={item.value}>
                       <div className="flex items-center gap-2">
@@ -271,19 +272,14 @@ export default function TranscriptionStudioCard({
                       </div>
                     </SelectItem>
                   ))}
-                </SelectContent>
+                </SpeechSelectContent>
               </Select>
               <p className="mt-1 text-xs text-muted-foreground">{tUi(modelMeta.description)}</p>
             </div>
             <div>
               <Label className="mb-1.5 text-xs uppercase tracking-wide text-muted-foreground">{tUi("Language")}</Label>
-              <Combobox
-                options={languageOptions}
-                value={effectiveLanguage}
-                onChange={(value) => setLanguage(value || "auto")}
-                placeholder={tUi("Select language")}
-                triggerClassName="w-full"
-              />
+              <SpeechLanguageSelect label={tUi("Language")} value={effectiveLanguage} options={languageOptions}
+                onChange={value => setLanguage(value || "auto")} />
             </div>
           </div>
 

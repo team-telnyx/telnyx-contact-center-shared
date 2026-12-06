@@ -91,7 +91,7 @@ describe("hardphone bridge product integration", () => {
     const driver = await file("lib/hardphones/drivers/local-bridge.mjs");
     assert.match(cti, /cti_mode = "local_bridge"/);
     assert.match(cti, /createLocalBridgeDriver/);
-    assert.match(cti, /TELNYX_PHONE_ADMIN_PASSWORD/);
+    assert.match(cti, /import \{ withRuntimeAdminPassword \} from "\.\/admin-password\.mjs"/);
     assert.match(cti, /phone = withRuntimeAdminPassword\(phone\)/);
     assert.match(driver, /HARDPHONE_BRIDGE_RELAY_URL/);
     assert.match(driver, /\/api\/hardphone-bridge\/command/);
@@ -127,7 +127,7 @@ describe("hardphone bridge product integration", () => {
     assert.doesNotMatch(page, /<Label>Label<\/Label>/);
     assert.match(page, /\{p\.phone_name \|\| p\.label \|\| formatMacDisplay\(p\.mac\)\}/);
     assert.match(page, /placeholder="Desk phone \/ Reception"/);
-    assert.match(page, /placeholder=\{phone\?\.extension \|\| "Line 1 \/ Agent name"\}/);
+    assert.match(page, /placeholder=\{extension\?\.number \|\| "Line 1 \/ Agent name"\}/);
   });
 
   it("shows only the assigned internal extension in the phone inventory", async () => {
@@ -160,7 +160,8 @@ describe("hardphone bridge product integration", () => {
     assert.match(itemRoute, /await ownedVoiceNumber\(nextNumberId\)/);
     assert.doesNotMatch(itemRoute, /(?:assignPhoneNumberToConnection|unassignPhoneNumberFromConnection)\(/);
     assert.match(itemRoute, /clearPhoneSipConnectionCallerId\(\{ connectionId \}\)/);
-    assert.match(listRoute, /syncHardphonePhoneNumbersFromTelnyx\(pool, rows\)/);
+    assert.match(listRoute, /syncHardphonePhoneNumbersFromTelnyx\(pool, rows, \{ scheduleCleanup: after \}\)/);
+    assert.match(itemRoute, /syncHardphonePhoneNumbersFromTelnyx\(pool, \[phone\], \{ scheduleCleanup: after \}\)/);
     assert.match(listRoute, /syncHardphoneRegistrationStatusesFromTelnyx\(pool, syncedRows\)/);
     assert.match(credentials, /export async function unassignPhoneNumberFromConnection/);
   });

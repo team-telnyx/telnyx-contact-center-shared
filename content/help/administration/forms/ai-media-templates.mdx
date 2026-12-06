@@ -4,10 +4,16 @@ description: Generate form drafts, reuse media, and start from templates safely.
 audiences: [admin, owner]
 keywords: [form AI, media, templates]
 owner: contact-center
-lastReviewed: 2026-07-11
+lastReviewed: 2026-12-06
 ---
 
-**AI** generates or revises form structure from instructions. Describe users, purpose, pages, required fields, choices, actions, and constraints. Treat the result as a draft: verify IDs, variables, required rules, accessibility, and actions.
+**AI Copilot** opens beside the canvas. Describe the pages, fields, required rules and choices, or select a field and ask for a change. For example, ask for a two-page support form with contact details in two columns on the first page and a priority dropdown and description on the second. Follow up with “Make the description required.”
+
+The two rows above the message box scroll horizontally. Choose a colored group in the first row, then select one of five requests in the second row. Edit the prompt before sending it. **One-page forms** and **Multi-page forms** request new pages when the draft already has content. **Individual fields**, **Field layouts** and **Agent tools** add elements to the current page.
+
+Copilot applies validated edits to the draft. **Undo** restores the draft before the latest AI edit while that edit is still current. If you edit the form during generation, retry the request against the latest draft. Close the panel to work with blocks and properties. Reopen it from the rail to continue the conversation until you reload or leave the editor.
+
+The model picker overrides the configured model for this editing session. **Use configured model** returns to the AI Form Builder setting in **System Settings → AI Copilot**. Use **View** to test the result, verify variables and actions, then **Save** the draft.
 
 **Media** selects reusable images. Confirm the URL remains available to agents, dimensions fit the container, scaling is acceptable, and alt text communicates meaning.
 

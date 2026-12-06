@@ -1,3 +1,4 @@
+import { workflowAssistantApiKey } from "@/lib/ai/workflow-assistant-account.mjs";
 import { NextResponse } from "next/server";
 import { buildTelnyxV2Url } from "@/lib/telnyx";
 import { adminRuntimeLogger, contactCenterRuntimeLogger, platformApiLogger, platformDbLogger, runtimePayload, voiceRuntimeLogger } from "@/lib/runtime-logging.mjs";
@@ -16,7 +17,8 @@ export const dynamic = "force-dynamic";
  */
 async function POST_handler(request, context) {
   try {
-    const apiKey = process.env.TELNYX_API_KEY;
+    const { id } = await context.params;
+    const apiKey = await workflowAssistantApiKey(id);
     if (!apiKey) {
       return NextResponse.json(
         { ok: false, error: "Missing TELNYX_API_KEY" },
@@ -24,8 +26,6 @@ async function POST_handler(request, context) {
       );
     }
 
-    const { params } = await context;
-    const { id } = await params;
     if (!id) {
       return NextResponse.json(
         { ok: false, error: "Missing assistant id" },

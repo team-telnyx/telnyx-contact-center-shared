@@ -1,12 +1,12 @@
+import { recipientVoiceOptions } from "@/lib/agent-assist/translation-languages.mjs";
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 import { getPostgresPool } from "@/lib/postgres.mjs";
-import { startChunkedSpeak } from "@/lib/contact-center/speak-queue";
+import { enqueueTranslationSpeech } from "@/lib/agent-assist/translation-speech.mjs";
 import { agentAssistRuntimePayload, translationLogger } from "@/lib/agent-assist/logging.mjs";
 import { withPermission } from "@/lib/authz/guard";
 
-const DEFAULT_VOICE = "Minimax.speech-2.8-turbo.English_magnetic_voiced_man";
 
 function hasPrivilegedRole(roles = []) {
   return roles.includes("admin") || roles.includes("owner") || roles.includes("supervisor");
@@ -28,7 +28,7 @@ async function POST_handler(request) {
     }
 
     const body = await request.json();
-    const { interactionId, sourceCallControlId, text, targetLanguage, targetLeg } = body;
+    const { interactionId, sourceCallControlId, text, targetLanguage, targetLeg, retry } = body;
 
     if (!interactionId || !sourceCallControlId || !text) {
       return NextResponse.json(
@@ -38,7 +38,8 @@ async function POST_handler(request) {
     }
 
     const { rows: [interaction] } = await pool.query(
-      `SELECT id, agent_username, metadata FROM acd_history_interactions WHERE id = $1`,
+      `SELECT i.id, i.agent_username, i.metadata, u.language, u.translation_voice, u.translation_voice_api_key_ref
+         FROM acd_history_interactions i LEFT JOIN users u ON u.username = i.agent_username WHERE i.id = $1`,
       [interactionId]
     );
 
@@ -73,16 +74,12 @@ async function POST_handler(request) {
       );
     }
 
-    const result = await startChunkedSpeak(
-      targetCallControlId,
-      text,
-      DEFAULT_VOICE,
-      targetLanguage || undefined
-    );
+    const result = await enqueueTranslationSpeech(targetCallControlId, text, targetLanguage, retry,
+      recipientVoiceOptions(targetLanguage, targetCallControlId === agentCallControlId ? "agent" : "caller", interaction, metadata));
 
     if (!result.ok) {
       return NextResponse.json(
-        { error: result.error || "Failed to speak translation" },
+        { error: result.error || "Failed to speak translation", retry: result.retry },
         { status: 500 }
       );
     }

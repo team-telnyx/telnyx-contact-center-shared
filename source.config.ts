@@ -6,7 +6,7 @@ export const docs = defineDocs({
   dir: "content/help",
   docs: {
     schema: pageSchema.extend({
-      audiences: z.array(z.enum(["agent", "supervisor", "admin", "owner"]))
+      audiences: z.array(z.enum(["agent", "supervisor", "admin", "owner", "workforce-manager"]))
         .optional(),
       keywords: z.array(z.string()).optional(),
       owner: z.string().optional(),

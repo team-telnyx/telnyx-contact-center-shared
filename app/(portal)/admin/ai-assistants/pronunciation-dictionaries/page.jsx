@@ -1,4 +1,6 @@
 "use client";
+import { TtsCatalogFields, useTtsCatalog } from "@/components/speech/TtsCatalogFields";
+
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
@@ -82,18 +84,17 @@ export default function PronunciationDictionariesPage() {
   const [items, setItems] = useState([createEmptyItem()]);
 
   // Preview state — voice picker
-  const [previewProviders, setPreviewProviders] = useState([]);
-  const [previewProvider, setPreviewProvider] = useState("");
-  const [previewModel, setPreviewModel] = useState("");
+  const catalog = useTtsCatalog("standalone", sheetOpen);
   const [previewVoiceName, setPreviewVoiceName] = useState("");
+  const [previewRef, setPreviewRef] = useState("");
   const [previewSpeed, setPreviewSpeed] = useState(1.0);
-  const [loadingVoices, setLoadingVoices] = useState(false);
   const [playingIdx, setPlayingIdx] = useState(null);
   const previewAudioRef = useRef(null);
 
   // voice.id from /api/tts/voices is already the full voice string (e.g. "Telnyx.Ultra.Amber")
   // — do NOT prepend provider/model again
-  const previewVoiceString = previewVoiceName || "";
+  const defaultProvider = catalog.providers.find(p => p.id === "Telnyx") || catalog.providers[0];
+  const previewVoiceString = previewVoiceName || defaultProvider?.models[0]?.voices[0]?.id || "";
 
   // Upload / sheet mode state
   const [sheetMode, setSheetMode] = useState("manual"); // "manual" | "upload"
@@ -105,32 +106,6 @@ export default function PronunciationDictionariesPage() {
   // Delete confirm
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
-
-  // Fetch voices when sheet opens
-  useEffect(() => {
-    if (!sheetOpen) return;
-    setLoadingVoices(true);
-    fetch("/api/tts/voices")
-      .then((r) => r.json())
-      .then((data) => {
-        const providers = data?.providers || [];
-        setPreviewProviders(providers);
-        // Set default provider to Telnyx if available
-        const telnyx = providers.find((p) => p.id === "Telnyx");
-        if (telnyx && !previewProvider) {
-          setPreviewProvider("Telnyx");
-          const firstModel = telnyx.models?.[0];
-          if (firstModel) {
-            setPreviewModel(firstModel.id || "");
-            const firstVoice = firstModel.voices?.[0];
-            if (firstVoice) setPreviewVoiceName(firstVoice.id || "");
-          }
-        }
-      })
-      .catch(() => {})
-      .finally(() => setLoadingVoices(false));
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sheetOpen]);
 
   const fetchDicts = useCallback(async (p = 1) => {
     setLoading(true);
@@ -250,6 +225,7 @@ export default function PronunciationDictionariesPage() {
         body: JSON.stringify({
           text: textToSpeak,
           voice: previewVoiceString,
+          voice_api_key_ref: previewRef,
           voice_speed: previewSpeed,
         }),
       });
@@ -596,89 +572,9 @@ export default function PronunciationDictionariesPage() {
             <Card className="mx-5 mb-2 border-muted-foreground/20 shrink-0">
               <CardContent className="p-4 space-y-3">
                 <div className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">{tUi("Preview Settings")}</div>
-                {loadingVoices ? (
-                  <div className="flex items-center gap-2 text-xs text-muted-foreground py-2">
-                    <IconLoader2 className="size-3.5 animate-spin" />{tUi("Loading voices…")}</div>
-                ) : (
-                  <div className="grid gap-3 md:grid-cols-2">
-                    {/* Provider */}
-                    <div className="grid gap-1.5">
-                      <Label className="text-xs">{tUi("Provider")}</Label>
-                      <Select
-                        value={previewProvider}
-                        onValueChange={(val) => {
-                          setPreviewProvider(val);
-                          setPreviewModel("");
-                          setPreviewVoiceName("");
-                        }}
-                      >
-                        <SelectTrigger className="text-sm">
-                          <SelectValue placeholder={tUi("Select provider…")} />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {previewProviders.map((p) => (
-                            <SelectItem key={p.id} value={p.id}>
-                              {p.name}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    {/* Model — only show if provider has multiple models */}
-                    {previewProvider && (() => {
-                      const prov = previewProviders.find((p) => p.id === previewProvider);
-                      const models = (prov?.models || []).filter((m) => m.id);
-                      if (models.length <= 1) return null;
-                      return (
-                        <div className="grid gap-1.5">
-                          <Label className="text-xs">{tUi("Model")}</Label>
-                          <Select
-                            value={previewModel}
-                            onValueChange={(val) => {
-                              setPreviewModel(val);
-                              setPreviewVoiceName("");
-                            }}
-                          >
-                            <SelectTrigger className="text-sm">
-                              <SelectValue placeholder={tUi("Select model…")} />
-                            </SelectTrigger>
-                            <SelectContent>
-                              {models.map((m) => (
-                                <SelectItem key={m.id} value={m.id}>
-                                  {m.name || m.id}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                        </div>
-                      );
-                    })()}
-                    {/* Voice */}
-                    <div className="grid gap-1.5">
-                      <Label className="text-xs">{tUi("Voice")}</Label>
-                      <Select
-                        value={previewVoiceName}
-                        onValueChange={setPreviewVoiceName}
-                      >
-                        <SelectTrigger className="text-sm">
-                          <SelectValue placeholder={tUi("Select voice…")} />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {(() => {
-                            const prov = previewProviders.find((p) => p.id === previewProvider);
-                            const models = prov?.models || [];
-                            const modelEntry = previewModel
-                              ? models.find((m) => m.id === previewModel)
-                              : models[0];
-                            return (modelEntry?.voices || []).map((v) => (
-                              <SelectItem key={v.id} value={v.id}>
-                                {v.name || v.id}
-                              </SelectItem>
-                            ));
-                          })()}
-                        </SelectContent>
-                      </Select>
-                    </div>
+                <div className="grid gap-3">
+                    <TtsCatalogFields catalog={catalog} value={previewVoiceString} voiceApiKeyRef={previewRef} onVoiceApiKeyRefChange={setPreviewRef} className="grid gap-3 md:grid-cols-2"
+                      onChange={voice => setPreviewVoiceName(voice.id)} />
                     {/* Speed */}
                     <div className="grid gap-1.5">
                       <Label className="text-xs">{tUi("Speed")}</Label>
@@ -693,7 +589,6 @@ export default function PronunciationDictionariesPage() {
                       />
                     </div>
                   </div>
-                )}
                 {previewVoiceString && (
                   <p className="text-xs text-muted-foreground font-mono truncate">
                     <span className="text-muted-foreground/60">{tUi("Voice ID: ")}</span>{previewVoiceString}

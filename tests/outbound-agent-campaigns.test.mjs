@@ -176,7 +176,7 @@ test("agent campaign preview submits a server dial intent and preserves assist c
 test("campaign configuration form exposes one grouped Agent Script selector for preview/progressive agent desktop", async () => {
   const source = await readFile(new URL("../app/(portal)/supervisor/outbound-dialer/page.jsx", import.meta.url), "utf8");
   const formStart = source.indexOf("function CampaignSettingsForm");
-  const formEnd = source.indexOf("function parseTtsVoiceString", formStart);
+  const formEnd = source.indexOf("function CampaignAmdSettings", formStart);
   assert.ok(formStart > -1 && formEnd > formStart, "CampaignSettingsForm should exist");
   const formSource = source.slice(formStart, formEnd);
 

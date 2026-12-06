@@ -12,10 +12,13 @@ import { RefreshCw, Plus } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Combobox } from "@/components/ui/combobox";
+import AssistantSchemaFields from "./AssistantSchemaFields";
+import { assistantSchemas } from "@/lib/ai/assistant-contract.mjs";
 import AIModels from "./AIModels";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Skeleton } from "@/components/ui/skeleton";
+import { sortSpeechOptions } from "@/lib/speech/catalog-order.mjs";
 import { useUiText } from "@/components/i18n/use-ui-text";
 import {
   FASTROUTER_BASE_URL,
@@ -119,7 +122,7 @@ export function IntegrationSecretField({
             onChange={onChange}
             options={[
               { value: "", label: tUi("No secret selected") },
-              ...options,
+              ...sortSpeechOptions(options, tUi.locale),
             ]}
             triggerClassName="w-full"
             placeholder={tUi("Select integration secret…")}
@@ -382,6 +385,8 @@ export default function AssistantModelConfiguration({
           </p>
         ) : null}
       </div>
+      {isExternal ? <AssistantSchemaFields fields={["extra_headers"]} schemas={assistantSchemas.ExternalLLMReq.properties}
+        values={external} pathPrefix={at("external_llm")} setValues={update => setExternal(update(external))} /> : null}
       {isExternal && provider === "custom" ? (
         <div className="space-y-2" data-setting-path={at("external_llm.authentication_method")}>
           <label className="text-sm font-medium" htmlFor={`${id}-auth`}>

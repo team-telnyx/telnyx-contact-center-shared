@@ -14,12 +14,12 @@ function assertTelnyxSttUi(editorSource, editorName) {
   );
   assert.match(
     editorSource,
-    /TELNYX_STT_MODEL_OPTIONS[\s\S]*const modelLabel = formatTelnyxSttModelLabel\(provider\)/,
+    /modelOptionsFor[\s\S]*const modelLabel = formatTelnyxSttModelLabel\(provider\)/,
     `${editorName} should display every model in provider/model format`,
   );
   assert.match(
     editorSource,
-    /<Label>Model<\/Label>[\s\S]*TELNYX_STT_MODEL_OPTIONS\.map/,
+    /<TranscriptionCatalogFields[\s\S]*TELNYX_STT_MODEL_OPTIONS\.map/,
     `${editorName} should render a separate Telnyx STT model selector`,
   );
   assert.match(

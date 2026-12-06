@@ -57,14 +57,14 @@ for (const avatar of [false, true]) test(`authenticated ${avatar ? 'avatar' : 'v
   await ready;
   assert.equal(h.opened.length, 1);
   const { url, options } = h.opened[0];
-  assert.equal(new URL(url).searchParams.get('avatar'), avatar ? 'true' : null);
+  assert.equal(new URL(url).searchParams.get('transport'), avatar ? 'webrtc' : null);
   assert.equal(options.headers.Authorization, 'Bearer server-secret-never-sent-to-client');
   assert.equal(url.includes('secret'), false);
   assert.equal(JSON.stringify(h.received).includes('secret'), false);
   const closed = once(h.client, 'close');
   h.client.send(JSON.stringify({ type: 'session.update', session: { assistant: { id: 'forged-assistant' } } }));
   assert.equal((await closed)[0], 1008);
-  assert.equal(h.forwarded.length, avatar ? 1 : 0, 'only avatars require a server-owned session update; voice auto-starts');
+  assert.equal(h.forwarded.length, 0, 'WebRTC injects context in the offer; PCM auto-starts');
 });
 for (const mode of ['anonymous', 'bad-token', 'permission-denied']) test(`reject ${mode} before any Telnyx connection`, async t => {
   const h = await harness(t, { authorize: async () => { if (mode === 'permission-denied') throw new Error('Forbidden'); } });

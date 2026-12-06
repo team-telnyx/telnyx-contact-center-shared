@@ -2,7 +2,7 @@
   "use strict";
 
   var script = document.currentScript;
-  if (!script || script.dataset.loaded === "true") return;
+  if (!script || script.dataset.disposed === "true" || script.dataset.loaded === "true") return;
   script.dataset.loaded = "true";
   var widgetId = script.dataset.widgetId;
   if (!widgetId) {
@@ -10,6 +10,47 @@
     return;
   }
 
+  // Optional per-embed integration. The host supplies data, never widget settings.
+  var options = script.widgetOptions || {};
+  var disposed = false;
+  var cleanup = new Set();
+  var timers = new Set();
+  var requests = new AbortController();
+  function later(callback, delay) {
+    if (disposed) return;
+    var timer = window.setTimeout(function () {
+      timers.delete(timer);
+      if (!disposed) callback();
+    }, delay);
+    timers.add(timer);
+    return timer;
+  }
+  function listen(target, event, callback, settings) {
+    target.addEventListener(event, callback, settings);
+    var unlisten = function () {
+      target.removeEventListener(event, callback, settings);
+      cleanup.delete(unlisten);
+    };
+    cleanup.add(unlisten);
+    return unlisten;
+  }
+  function reportError(error) {
+    if (disposed) return;
+    console.error("[Telnyx widget]", error);
+    if (options.onError) options.onError(error);
+  }
+  var api = script.telnyxWidget = {
+    open: function () { return Promise.reject(new Error("Widget is still loading")); },
+    destroy: function () {
+      if (disposed) return;
+      disposed = true;
+      requests.abort();
+      timers.forEach(window.clearTimeout);
+      timers.clear();
+      Array.from(cleanup).reverse().forEach(function (dispose) { dispose(); });
+      cleanup.clear();
+    },
+  };
   var baseUrl = new URL(script.src).origin;
   // Set by the Contact Center widget test page only; customer pages never carry it.
   var testGrant = script.dataset.testGrant || "";
@@ -17,17 +58,18 @@
     return baseUrl + "/api/widgets/" + encodeURIComponent(id) + "/bootstrap" + (testGrant ? "?grant=" + encodeURIComponent(testGrant) : "");
   }
   fetch(bootstrapUrl(widgetId), {
-    mode: "cors", credentials: "omit", cache: "no-store",
+    mode: "cors", credentials: "omit", cache: "no-store", signal: requests.signal,
   })
     .then(function (response) {
       if (!response.ok) throw new Error("bootstrap returned " + response.status);
       return response.json();
     })
     .then(function (payload) {
+      if (disposed) return;
       var evaluated = evaluateWidget(payload.widget);
       if (evaluated.visible) mount(evaluated.widget);
     })
-    .catch(function (error) { console.error("[Telnyx widget] failed to initialize:", error); });
+    .catch(reportError);
 
   function wildcardMatches(value, pattern) {
     if (!pattern) return false;
@@ -75,7 +117,7 @@
     return undefined;
   }
 
-  function collectDecisionContext(config) {
+  function collectDecisionContext(config, suppliedContext) {
     var width = window.innerWidth;
     var context = {
       "page.path": window.location.pathname,
@@ -84,7 +126,7 @@
       "device.type": width <= 600 ? "mobile" : width <= 1024 ? "tablet" : "desktop",
       "visitor.locale": navigator.language || config.locale,
     };
-    var hostContext = window.TelnyxWidgetContext || {};
+    var hostContext = Object.assign({}, window.TelnyxWidgetContext || {}, suppliedContext || {});
     // Everything the page publishes travels on as Telnyx dynamic variables, not
     // only the keys declared as decision variables.
     Object.keys(hostContext).forEach(function (key) {
@@ -156,10 +198,10 @@
     config.engagement.headsUp = clone(snapshot.headsUp);
   }
 
-  function evaluateWidget(sourceWidget) {
+  function evaluateWidget(sourceWidget, suppliedContext) {
     var widget = clone(sourceWidget);
     var config = widget.config;
-    var context = collectDecisionContext(config);
+    var context = collectDecisionContext(config, suppliedContext);
     var visible = true;
     var routeQueueId = null;
     var surface = config.behavior.defaultSurface;
@@ -230,7 +272,7 @@
       element.classList.add("enter", "enter-" + name);
       var clear = function () { element.classList.remove("enter", "enter-" + name); };
       element.addEventListener("animationend", clear, { once: true });
-      window.setTimeout(clear, animation.durationMs + 400);
+      later(clear, animation.durationMs + 400);
     }
     var launcherSide = dimensions.launcherPosition === "bottom-left" ? "left" : "right";
     var launcherOtherSide = launcherSide === "left" ? "right" : "left";
@@ -241,10 +283,78 @@
     root.id = rootId;
     var shadow = root.attachShadow({ mode: "open" });
     document.body.appendChild(root);
+    cleanup.add(function () { root.remove(); });
+
+    // Hosts with application chrome can anchor the published widget to the
+    // visible customer page. The host never overrides published dimensions.
+    var viewportElement = options.viewportElement;
+    var boundedViewport = viewportElement instanceof Element;
+    var viewportWidth = window.innerWidth;
+    var viewportHeight = window.innerHeight;
+    var resizeExpandedFrame = null;
+    function availableWidth() { return boundedViewport ? viewportWidth : window.innerWidth; }
+    function availableHeight() { return boundedViewport ? viewportHeight : window.innerHeight; }
+    if (boundedViewport) {
+      root.setAttribute("data-bounded-viewport", "");
+      var viewportAncestors = [];
+      for (var ancestor = viewportElement; ancestor; ancestor = ancestor.parentElement) viewportAncestors.push(ancestor);
+      var viewportTick = null;
+      function clientBox(element) {
+        var rect = element.getBoundingClientRect();
+        return { left: rect.left + element.clientLeft, top: rect.top + element.clientTop,
+          right: rect.left + element.clientLeft + element.clientWidth,
+          bottom: rect.top + element.clientTop + element.clientHeight };
+      }
+      function updateViewport() {
+        viewportTick = null;
+        if (disposed) return;
+        var visual = window.visualViewport;
+        var bounds = clientBox(viewportElement);
+        bounds.left = Math.max(bounds.left, visual ? visual.offsetLeft : 0);
+        bounds.top = Math.max(bounds.top, visual ? visual.offsetTop : 0);
+        bounds.right = Math.min(bounds.right, visual ? visual.offsetLeft + visual.width : window.innerWidth);
+        bounds.bottom = Math.min(bounds.bottom, visual ? visual.offsetTop + visual.height : window.innerHeight);
+        viewportAncestors.slice(1).forEach(function (element) {
+          var box = clientBox(element);
+          var computed = getComputedStyle(element);
+          if (/auto|scroll|hidden|clip|overlay/.test(computed.overflowX)) {
+            bounds.left = Math.max(bounds.left, box.left);
+            bounds.right = Math.min(bounds.right, box.right);
+          }
+          if (/auto|scroll|hidden|clip|overlay/.test(computed.overflowY)) {
+            bounds.top = Math.max(bounds.top, box.top);
+            bounds.bottom = Math.min(bounds.bottom, box.bottom);
+          }
+        });
+        viewportWidth = Math.max(0, bounds.right - bounds.left);
+        viewportHeight = Math.max(0, bounds.bottom - bounds.top);
+        root.style.cssText = "position:fixed;contain:layout;pointer-events:none;z-index:2147482999;" +
+          "left:" + bounds.left + "px;top:" + bounds.top + "px;width:" + viewportWidth + "px;height:" + viewportHeight + "px;" +
+          "--tn-viewport-width:" + viewportWidth + "px;--tn-viewport-height:" + viewportHeight + "px;" +
+          "visibility:" + (viewportElement.isConnected && viewportWidth > 0 && viewportHeight > 0 ? "visible" : "hidden");
+        root.toggleAttribute("data-viewport-narrow", viewportWidth <= 600);
+        if (resizeExpandedFrame) resizeExpandedFrame();
+      }
+      function scheduleViewport() {
+        if (viewportTick === null) viewportTick = requestAnimationFrame(updateViewport);
+      }
+      var viewportObserver = new ResizeObserver(scheduleViewport);
+      viewportAncestors.forEach(function (element) { viewportObserver.observe(element); });
+      listen(window, "scroll", scheduleViewport, true);
+      listen(window, "resize", scheduleViewport);
+      if (window.visualViewport) {
+        listen(window.visualViewport, "resize", scheduleViewport);
+        listen(window.visualViewport, "scroll", scheduleViewport);
+      }
+      cleanup.add(function () { viewportObserver.disconnect(); cancelAnimationFrame(viewportTick); });
+      updateViewport();
+    }
 
     var style = document.createElement("style");
     style.textContent =
       ":host{all:initial}" +
+      ":host([data-bounded-viewport])>.wrap,:host([data-bounded-viewport])>.frame,:host([data-bounded-viewport])>.backdrop,:host([data-bounded-viewport])>.cb-indicator,:host([data-bounded-viewport])>.cb-dialog{pointer-events:auto}" +
+      ":host([data-bounded-viewport]) .frame{max-width:calc(100% - " + (2 * dimensions.panelOffsetX) + "px);max-height:calc(100% - " + (2 * dimensions.panelOffsetY) + "px)}" +
       ".wrap{position:fixed;z-index:2147483000;bottom:" + dimensions.launcherOffsetY + "px;" + launcherSide + ":" + dimensions.launcherOffsetX + "px;" + launcherOtherSide + ":auto;font-family:" + JSON.stringify(config.theme.typography.fontFamily) + ",ui-sans-serif,system-ui,sans-serif;display:none;align-items:" + (launcherSide === "left" ? "flex-start" : "flex-end") + ";flex-direction:column;gap:10px}" +
       "button{font:inherit}" +
       ".fab{min-width:" + dimensions.fabSize + "px;height:" + dimensions.fabSize + "px;padding:0;border:0;background:" + launcher.backgroundColor + ";color:" + launcher.textColor + ";box-shadow:0 12px 36px rgba(0,0,0,.24);cursor:pointer;display:flex;align-items:center;justify-content:center;gap:9px}" +
@@ -253,7 +363,7 @@
       ".fab:focus-visible,.headsup-close:focus-visible{outline:3px solid " + colors.surface + ";box-shadow:0 0 0 5px " + launcher.backgroundColor + "}" +
       ".fab svg{width:" + Math.max(20, Math.round(dimensions.fabSize * .42)) + "px;height:" + Math.max(20, Math.round(dimensions.fabSize * .42)) + "px}.fab-label{font-weight:650;white-space:nowrap}" +
       ".badge{position:absolute;top:-4px;" + (launcherSide === "left" ? "left" : "right") + ":-4px;min-width:20px;height:20px;padding:0 5px;border-radius:999px;background:#dc2626;color:#fff;display:grid;place-items:center;font:700 11px/1 system-ui}.badge[hidden]{display:none}" +
-      ".headsup{position:relative;width:min(280px,calc(100vw - 32px));box-sizing:border-box;padding:15px;border:1px solid " + colors.border + ";border-radius:" + config.theme.shape.panelRadius + "px;background:" + colors.surface + ";color:" + colors.text + ";box-shadow:0 14px 40px rgba(0,0,0,.2);display:none}.headsup.open{display:block}.headsup strong{display:block;margin:0 26px 4px 0;font-size:" + config.theme.typography.titleSize + "px}.headsup p{margin:0;color:" + colors.mutedText + ";font-size:" + config.theme.typography.baseSize + "px;line-height:1.4}.headsup-close{position:absolute;right:8px;top:8px;border:0;background:transparent;color:inherit;cursor:pointer}" +
+      ".headsup{position:relative;width:min(280px,calc(var(--tn-viewport-width,100vw) - 32px));box-sizing:border-box;padding:15px;border:1px solid " + colors.border + ";border-radius:" + config.theme.shape.panelRadius + "px;background:" + colors.surface + ";color:" + colors.text + ";box-shadow:0 14px 40px rgba(0,0,0,.2);display:none}.headsup.open{display:block}.headsup strong{display:block;margin:0 26px 4px 0;font-size:" + config.theme.typography.titleSize + "px}.headsup p{margin:0;color:" + colors.mutedText + ";font-size:" + config.theme.typography.baseSize + "px;line-height:1.4}.headsup-close{position:absolute;right:8px;top:8px;border:0;background:transparent;color:inherit;cursor:pointer}" +
       ".frame{position:fixed;z-index:2147482999;border:0;background:transparent;width:" + dimensions.panelWidth + "px;height:" + dimensions.panelHeight + "px;bottom:" + dimensions.panelOffsetY + "px;" + panelSide + ":" + dimensions.panelOffsetX + "px;" + panelOtherSide + ":auto;filter:drop-shadow(0 18px 42px rgba(0,0,0,.25))}" +
       ".pulse{animation:tn-pulse 2s ease-in-out infinite}.bounce{animation:tn-bounce 1.7s ease-in-out infinite}.fade{animation:tn-fade 2.8s ease-in-out infinite}@keyframes tn-pulse{50%{transform:scale(1.06)}}@keyframes tn-bounce{50%{transform:translateY(-7px)}}@keyframes tn-fade{50%{opacity:.62}}" +
       ".enter{animation-duration:" + animation.durationMs + "ms;animation-timing-function:cubic-bezier(.16,1,.3,1);animation-fill-mode:both}" +
@@ -261,14 +371,17 @@
       "@keyframes tn-in-fade{from{opacity:0}}@keyframes tn-in-scale{from{opacity:0;transform:scale(.88)}}@keyframes tn-in-slide-up{from{opacity:0;transform:translateY(18px)}}@keyframes tn-in-drop{from{opacity:0;transform:translateY(-18px)}}@keyframes tn-in-slide-right{from{opacity:0;transform:translateX(26px)}}" +
       ".frame.enter-scale{transform-origin:" + (dimensions.panelPosition === "bottom-left" ? "bottom left" : "bottom right") + "}" +
       ".backdrop{position:fixed;inset:0;z-index:2147483000;background:rgba(0,0,0,.55)}" +
-      ".cb-indicator{position:fixed;z-index:2147483003;top:12px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:12px;max-width:calc(100vw - 24px);padding:10px 14px;border-radius:12px;background:#111827;color:#fff;box-shadow:0 8px 24px rgba(0,0,0,.3);font:600 13px/1.3 system-ui}" +
+      ".cb-indicator{position:fixed;z-index:2147483003;top:12px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:12px;max-width:calc(var(--tn-viewport-width,100vw) - 24px);padding:10px 14px;border-radius:12px;background:#111827;color:#fff;box-shadow:0 8px 24px rgba(0,0,0,.3);font:600 13px/1.3 system-ui}" +
       ".cb-indicator button{border:1px solid #fff;border-radius:8px;background:#fff;color:#111827;padding:6px 12px;cursor:pointer;font-weight:700}" +
       ".cb-indicator button:focus-visible{outline:3px solid #facc15;outline-offset:3px}" +
       ".cb-dialog{position:fixed;inset:0;z-index:2147483004;display:grid;place-items:center;background:rgba(0,0,0,.65);font:14px/1.5 system-ui;color:#111827}" +
-      ".cb-card{width:min(360px,calc(100vw - 32px));box-sizing:border-box;border-radius:16px;background:#fff;padding:22px;box-shadow:0 16px 48px rgba(0,0,0,.3)}" +
+      ".cb-card{width:min(360px,calc(var(--tn-viewport-width,100vw) - 32px));box-sizing:border-box;border-radius:16px;background:#fff;padding:22px;box-shadow:0 16px 48px rgba(0,0,0,.3)}" +
       ".cb-card h2{font-size:19px;margin:0 0 9px}.cb-card p{margin:8px 0}.cb-card strong{font-size:28px;letter-spacing:4px}.cb-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}.cb-actions button{border:1px solid #111827;border-radius:8px;padding:8px 12px;background:#fff;color:#111827;cursor:pointer}.cb-actions button.primary{background:#111827;color:#fff}" +
       "@media(prefers-reduced-motion:reduce){.pulse,.bounce,.fade,.enter{animation:none}}" +
-      "@media(max-width:600px){.frame.full{inset:0;width:100vw;height:100dvh}.frame:not(.full){width:calc(100vw - 24px);height:min(" + dimensions.panelHeight + "px,calc(100dvh - 24px));bottom:12px;left:12px;right:auto}.wrap{bottom:12px;" + launcherSide + ":12px;" + launcherOtherSide + ":auto}}";
+      ":host([data-viewport-narrow]) .frame.full:not(.expanded){inset:0;width:100%!important;height:100%!important;max-width:none;max-height:none}" +
+      ":host([data-viewport-narrow]) .frame:not(.full):not(.expanded){width:calc(100% - 24px)!important;height:min(" + dimensions.panelHeight + "px,calc(100% - 24px))!important;max-width:none;max-height:none;bottom:12px;left:12px;right:auto}" +
+      ":host([data-viewport-narrow]) .wrap{bottom:12px;" + launcherSide + ":12px;" + launcherOtherSide + ":auto}" +
+      "@media(max-width:600px){:host(:not([data-bounded-viewport])) .frame.full{inset:0;width:100vw;height:100dvh}:host(:not([data-bounded-viewport])) .frame:not(.full){width:calc(100vw - 24px);height:min(" + dimensions.panelHeight + "px,calc(100dvh - 24px));bottom:12px;left:12px;right:auto}:host(:not([data-bounded-viewport])) .wrap{bottom:12px;" + launcherSide + ":12px;" + launcherOtherSide + ":auto}}";
     shadow.appendChild(style);
 
     var capture = null;
@@ -365,7 +478,7 @@
       var decidingSession = captureSessionId;
       try {
         const response = await fetch(baseUrl + "/api/widget-cobrowse/sessions/" + decidingSession + "/control", {
-          method: "POST", mode: "cors", credentials: "omit", cache: "no-store",
+          method: "POST", mode: "cors", credentials: "omit", cache: "no-store", signal: requests.signal,
           headers: { Authorization: "Bearer " + controlCredential(), "Content-Type": "application/json" },
           body: JSON.stringify({ decision: decision }),
         });
@@ -412,7 +525,7 @@
     function pollControl(generation) {
       if (pageSuspended || generation !== captureGeneration || !captureSessionId) return;
       fetch(baseUrl + "/api/widget-cobrowse/sessions/" + captureSessionId, {
-        mode: "cors", credentials: "omit", cache: "no-store",
+        mode: "cors", credentials: "omit", cache: "no-store", signal: requests.signal,
         headers: { Authorization: "Bearer " + controlCredential() },
       }).then(function (response) { if (!response.ok) throw new Error("Control state unavailable"); return response.json(); })
         .then(function (data) {
@@ -431,7 +544,7 @@
           else hideControlDialog();
         }).catch(function () { capture?.setControlAllowed(false); })
         .finally(function () {
-          if (generation === captureGeneration && !pageSuspended) controlPollTimer = setTimeout(function () { pollControl(generation); }, 1500);
+          if (generation === captureGeneration && !pageSuspended) controlPollTimer = later(function () { pollControl(generation); }, 1500);
         });
     }
     function startCapture(sessionId, browserCredential) {
@@ -468,7 +581,7 @@
             if (!indicator || captureGeneration !== generation) return;
             clearTimeout(controlActivityTimer);
             label.textContent = accepted ? "Agent action: " + action : "Blocked agent action: " + action;
-            controlActivityTimer = setTimeout(function () {
+            controlActivityTimer = later(function () {
               controlActivityTimer = null;
               if (indicator && captureGeneration === generation)
                 label.textContent = controlStopButton && !controlStopButton.hidden ? "Agent control is active" : config.cobrowse.indicator.text;
@@ -529,10 +642,10 @@
       pairingDialog.appendChild(card);
       shadow.appendChild(pairingDialog);
       pairingContent("Share this page", "Creating a code…", [{ label: "Cancel", run: closePairing }]);
-      fetch(bootstrapUrl(widget.id), { mode: "cors", credentials: "omit", cache: "no-store" })
+      return fetch(bootstrapUrl(widget.id), { mode: "cors", credentials: "omit", cache: "no-store", signal: requests.signal })
         .then(function (response) { if (!response.ok) throw new Error("Bootstrap unavailable"); return response.json(); })
         .then(function (payload) { return fetch(baseUrl + "/api/widgets/" + encodeURIComponent(widget.id) + "/cobrowse/pairings", {
-          method: "POST", mode: "cors", credentials: "omit", cache: "no-store",
+          method: "POST", mode: "cors", credentials: "omit", cache: "no-store", signal: requests.signal,
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ bootstrapToken: payload.widget.bootstrapToken }),
         }); })
@@ -545,7 +658,7 @@
           function poll() {
             if (!pairingDialog || !pairingState) return;
             fetch(baseUrl + "/api/widget-cobrowse/pairings/" + result.pairingId, {
-              mode: "cors", credentials: "omit", cache: "no-store",
+              mode: "cors", credentials: "omit", cache: "no-store", signal: requests.signal,
               headers: { Authorization: "Bearer " + result.browserCredential },
             }).then(function (response) { if (!response.ok) throw new Error("Pairing unavailable"); return response.json(); })
               .then(function (state) {
@@ -554,7 +667,7 @@
                   pairingState.sessionId = state.sessionId;
                   pairingState.browserCredential = state.browserCredential;
                   return fetch(baseUrl + "/api/widget-cobrowse/sessions/" + state.sessionId, {
-                    mode: "cors", credentials: "omit", cache: "no-store",
+                    mode: "cors", credentials: "omit", cache: "no-store", signal: requests.signal,
                     headers: { Authorization: "Bearer " + state.browserCredential },
                   }).then(function (response) { if (!response.ok) throw new Error("Session unavailable"); return response.json(); })
                     .then(function (details) {
@@ -564,7 +677,7 @@
                         { label: "Share this page", primary: true, run: function () {
                           pairingContent("Share this page", "Saving your decision…", []);
                           fetch(baseUrl + "/api/widget-cobrowse/sessions/" + state.sessionId + "/consent", {
-                            method: "POST", mode: "cors", credentials: "omit", cache: "no-store",
+                            method: "POST", mode: "cors", credentials: "omit", cache: "no-store", signal: requests.signal,
                             headers: { Authorization: "Bearer " + state.browserCredential, "Content-Type": "application/json" },
                             body: JSON.stringify({ accepted: true }),
                           }).then(function (response) { if (!response.ok) throw new Error("Consent could not be saved"); return response.json(); })
@@ -578,7 +691,7 @@
                     });
                 }
                 if (state.state !== "open") { pairingContent("Code expired", "Please generate a new code.", [{ label: "Close", run: closePairing }]); return; }
-                pairingTimer = window.setTimeout(poll, 1000);
+                pairingTimer = later(poll, 1000);
               }).catch(function () { pairingContent("Pairing unavailable", "Please try again.", [{ label: "Close", run: closePairing }]); });
           }
           poll();
@@ -589,7 +702,7 @@
         var previousCapture = JSON.parse(sessionStorage.getItem(activeCaptureKey) || "null");
         if (previousCapture) startCapture(previousCapture.sessionId, previousCapture.browserCredential);
       } catch (_) { sessionStorage.removeItem(activeCaptureKey); }
-      window.addEventListener("pagehide", function () {
+      listen(window, "pagehide", function () {
         pageSuspended = true;
         captureGeneration += 1;
         clearTimeout(controlPollTimer);
@@ -604,7 +717,7 @@
         indicator = null;
         controlStopButton = null;
       });
-      window.addEventListener("pageshow", function (event) {
+      listen(window, "pageshow", function (event) {
         if (!event.persisted || !pageSuspended) return;
         pageSuspended = false;
         try {
@@ -613,6 +726,13 @@
         } catch (_) { sessionStorage.removeItem(activeCaptureKey); }
       });
     }
+
+    cleanup.add(function () {
+      pageSuspended = true;
+      if (capture) void capture.stop();
+      removeIndicator();
+      closePairing();
+    });
 
     var wrap = document.createElement("div");
     wrap.className = "wrap";
@@ -690,7 +810,7 @@
       wrap.style.display = "flex";
       playEntrance(wrap, animation.launcherEntrance);
       removeTriggerListeners();
-      if (config.engagement.headsUp.enabled) window.setTimeout(function () { headsUp.classList.add("open"); }, config.engagement.headsUp.delaySeconds * 1000);
+      if (config.engagement.headsUp.enabled) later(function () { headsUp.classList.add("open"); }, config.engagement.headsUp.delaySeconds * 1000);
       scheduleAutoOpen();
     };
     var scrollListener;
@@ -701,22 +821,22 @@
     }
     var launcherTrigger = triggers.launcher;
     if (launcherTrigger.delaySeconds === 0 && launcherTrigger.scrollPercent === 0 && !launcherTrigger.exitIntent) showLauncher();
-    if (launcherTrigger.delaySeconds > 0) window.setTimeout(showLauncher, launcherTrigger.delaySeconds * 1000);
+    if (launcherTrigger.delaySeconds > 0) later(showLauncher, launcherTrigger.delaySeconds * 1000);
     if (launcherTrigger.scrollPercent > 0) {
       scrollListener = function () {
         var scrollable = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
         if ((window.scrollY / scrollable) * 100 >= launcherTrigger.scrollPercent) showLauncher();
       };
-      window.addEventListener("scroll", scrollListener, { passive: true });
+      listen(window, "scroll", scrollListener, { passive: true });
     }
     if (launcherTrigger.exitIntent) {
       exitListener = function (event) { if (event.clientY <= 0) showLauncher(); };
-      document.addEventListener("mouseout", exitListener);
+      listen(document, "mouseout", exitListener);
     }
 
     function scheduleAutoOpen() {
       if (!triggers.autoOpen.enabled || shouldSuppressAutoOpen()) return;
-      window.setTimeout(function () {
+      later(function () {
         markAutoOpened();
         if (triggers.autoOpen.surface === "home") {
           openPanel(defaultAction);
@@ -756,13 +876,16 @@
     }
     function discardRetainedFrame() {
       if (!retained) return;
-      window.removeEventListener("message", retained.onMessage);
+      retained.removeListener();
       retained.frame.remove();
       retained = null;
       setUnreadCount(0);
     }
     function openPanel(mode) {
-      if (opening) return;
+      if (disposed) return Promise.reject(new Error("Widget was removed"));
+      if (["home", "messaging", "voice", "video", "callbacks"].indexOf(mode) < 0)
+        return Promise.reject(new Error("Unsupported widget channel"));
+      if (opening) return Promise.resolve();
       if (retained) {
         opening = true;
         fab.disabled = true;
@@ -772,7 +895,7 @@
       discardRetainedFrame();
       opening = true;
       fab.disabled = true;
-      fetch(bootstrapUrl(widget.id), { mode: "cors", credentials: "omit", cache: "no-store" })
+      return fetch(bootstrapUrl(widget.id), { mode: "cors", credentials: "omit", cache: "no-store", signal: requests.signal })
         .then(function (response) {
           if (!response.ok) throw new Error("bootstrap refresh returned " + response.status);
           return response.json();
@@ -785,10 +908,10 @@
               ? evaluated.widget.callbacks && evaluated.widget.callbacks.enabled
               : evaluated.widget.config.channels[mode] && evaluated.widget.config.channels[mode].enabled;
           if (!evaluated.visible || !enabled) throw new Error("channel disabled by a decision rule");
-          openFrame(mode, evaluated.widget);
+          if (!disposed) openFrame(mode, evaluated.widget);
         })
         .catch(function (error) {
-          console.error("[Telnyx widget] failed to open:", error);
+          reportError(error);
           opening = false;
           fab.disabled = false;
         });
@@ -813,15 +936,16 @@
         if (launcher.showUnreadBadge && hasMessagingSession && runtimeWidget.config.behavior.reopenBehavior !== "new") {
           frame.style.display = "none";
           frame.contentWindow.postMessage({ type: "telnyx-widget-visibility", visible: false }, baseUrl);
-          retained = { frame: frame, onMessage: onMessage };
+          retained = { frame: frame, removeListener: removeMessageListener };
         } else {
-          window.removeEventListener("message", onMessage);
+          removeMessageListener();
           frame.remove();
         }
         wrap.style.display = "flex";
         opening = false;
         fab.disabled = false;
         fab.focus();
+        if (options.onClose) options.onClose();
       }
       // A document preview or an expanded avatar can ask for more room than the
       // panel has. The frame is grown over the host page (optionally behind a
@@ -830,28 +954,30 @@
       var collapsedStyle = null;
       var backdrop = null;
       function expandFrame(widthPercent, heightPercent, withBackdrop, aspectRatio, headerHeight) {
+        frame.classList.add("expanded");
         if (collapsedStyle === null) collapsedStyle = frame.getAttribute("style") || "";
+        resizeExpandedFrame = function () { expandFrame(widthPercent, heightPercent, withBackdrop, aspectRatio, headerHeight); };
         // On phones the panel already spans the page; a modal narrower than
         // the panel would shrink the video instead of enlarging it.
-        var width = window.innerWidth <= 600 ? 100 : Math.max(20, Math.min(100, Number(widthPercent) || 60));
+        var width = availableWidth() <= 600 ? 100 : Math.max(20, Math.min(100, Number(widthPercent) || 60));
         var height = Math.max(30, Math.min(100, Number(heightPercent) || 80));
         // An avatar or video modal follows the stage's aspect ratio (plus the
         // frame's own chrome): the width is the requested share of the page
         // unless the height limit is hit, in which case the modal narrows so
         // the stage keeps its proportions; a document preview takes the whole limit.
-        var widthCss = width + "vw";
-        var heightCss = height + "vh";
+        var widthCss = width + (boundedViewport ? "%" : "vw");
+        var heightCss = height + (boundedViewport ? "%" : "vh");
         if (Number(aspectRatio) > 0) {
           var chrome = Number(headerHeight) || 0;
-          var widthPx = (width / 100) * window.innerWidth;
-          var maxStage = (height / 100) * window.innerHeight - chrome;
+          var widthPx = (width / 100) * availableWidth();
+          var maxStage = (height / 100) * availableHeight() - chrome;
           if (widthPx / Number(aspectRatio) > maxStage) widthPx = Math.max(maxStage, 0) * Number(aspectRatio);
           widthCss = Math.round(widthPx) + "px";
           heightCss = Math.round(widthPx / Number(aspectRatio) + chrome) + "px";
         }
         frame.style.cssText = "position:fixed;z-index:2147483001;border:0;background:transparent;" +
           "width:" + widthCss + ";height:" + heightCss + ";left:50%;top:50%;transform:translate(-50%,-50%);" +
-          "right:auto;bottom:auto;filter:drop-shadow(0 18px 42px rgba(0,0,0,.35))";
+          "max-width:none;max-height:none;right:auto;bottom:auto;filter:drop-shadow(0 18px 42px rgba(0,0,0,.35))";
         if (withBackdrop && !backdrop) {
           backdrop = document.createElement("div");
           backdrop.className = "backdrop";
@@ -862,6 +988,8 @@
         }
       }
       function collapseFrame() {
+        frame.classList.remove("expanded");
+        resizeExpandedFrame = null;
         if (backdrop) { backdrop.remove(); backdrop = null; }
         if (collapsedStyle === null) return;
         frame.setAttribute("style", collapsedStyle);
@@ -873,23 +1001,34 @@
       function setPanelSize(width, height) {
         // The "full" class only takes effect on phones (media query), so the
         // width check is the mobile guard; desktop panels resize freely.
-        if (window.innerWidth <= 600) return;
+        if (availableWidth() <= 600) return;
         var css = width && height ? "width:" + Math.round(width) + "px;height:" + Math.round(height) + "px;" : "";
         if (collapsedStyle !== null) collapsedStyle = css;
         else frame.setAttribute("style", css);
       }
       var hasMessagingSession = false;
-      function refreshFrameBootstrap(requestId) {
-        fetch(bootstrapUrl(widget.id), {
-          mode: "cors", credentials: "omit", cache: "no-store",
+      function refreshFrameBootstrap(requestId, channel) {
+        var suppliedContext;
+        Promise.resolve().then(function () {
+          if (disposed) throw new Error("Widget was removed");
+          if (!options.getContext) return undefined;
+          if (["messaging", "voice", "video"].indexOf(channel) < 0)
+            throw new Error("A conversation channel is required for page context");
+          return options.getContext({ channel: channel, signal: requests.signal });
+        }).then(function (context) {
+          suppliedContext = context;
+          return fetch(bootstrapUrl(widget.id), {
+            mode: "cors", credentials: "omit", cache: "no-store", signal: requests.signal,
+          });
         })
           .then(function (response) {
             if (!response.ok) throw new Error("bootstrap refresh returned " + response.status);
             return response.json();
           })
           .then(function (payload) {
-            var evaluated = evaluateWidget(payload.widget);
+            var evaluated = evaluateWidget(payload.widget, suppliedContext);
             if (!evaluated.visible) throw new Error("widget hidden by a decision rule");
+            if (disposed || !frame.isConnected) return;
             frame.contentWindow.postMessage({
               type: "telnyx-widget-bootstrap-response",
               requestId: requestId,
@@ -897,6 +1036,7 @@
             }, baseUrl);
           })
           .catch(function (error) {
+            if (disposed || !frame.isConnected) return;
             frame.contentWindow.postMessage({
               type: "telnyx-widget-bootstrap-response",
               requestId: requestId,
@@ -909,7 +1049,7 @@
         if (event.data && event.data.type === "telnyx-widget-session") hasMessagingSession = event.data.active === true;
         if (event.data && event.data.type === "telnyx-cobrowse-start") startCapture(event.data.sessionId, event.data.browserCredential);
         if (event.data && event.data.type === "telnyx-cobrowse-pair") beginPairing();
-        if (event.data && event.data.type === "telnyx-widget-bootstrap-request" && event.data.widgetId === widget.id) refreshFrameBootstrap(event.data.requestId);
+        if (event.data && event.data.type === "telnyx-widget-bootstrap-request" && event.data.widgetId === widget.id) refreshFrameBootstrap(event.data.requestId, event.data.channel);
         if (event.data && event.data.type === "telnyx-widget-expand") expandFrame(event.data.widthPercent, event.data.heightPercent, event.data.backdrop === true, event.data.aspectRatio, event.data.headerHeight);
         if (event.data && event.data.type === "telnyx-widget-collapse") collapseFrame();
         if (event.data && event.data.type === "telnyx-widget-panel-size") setPanelSize(Number(event.data.width), Number(event.data.height));
@@ -920,10 +1060,12 @@
         // home button falls back to the launcher exactly like close.
         if (event.data && (event.data.type === "telnyx-widget-close" || event.data.type === "telnyx-widget-home")) closeFrame();
       }
-      window.addEventListener("message", onMessage);
+      var removeMessageListener = listen(window, "message", onMessage);
       shadow.appendChild(frame);
       playEntrance(frame, animation.panelEntrance);
     }
+    api.open = openPanel;
+    if (options.onReady) options.onReady({ widget: widget, api: api });
   }
 
   function iconSvg(icon) {

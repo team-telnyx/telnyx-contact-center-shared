@@ -5,10 +5,12 @@ import { useRouter } from "next/navigation";
 import {
   IconArrowBounce,
   IconClockPause,
+  IconCoins,
   IconHistory,
   IconPhoneOff,
   IconPuzzle,
   IconRobot,
+  IconRoute,
   IconSpeakerphone,
   IconTag,
   IconTrendingUp,
@@ -24,7 +26,9 @@ export const ANALYTICS_ACTIVE_SECTION_STORAGE_KEY =
   "supervisor.analytics.activeSection";
 
 export const ANALYTICS_RAIL_ITEMS = [
+  { id: "customer-journey", label: "Customer Journey", icon: IconRoute, description: "Explore interactions by contact, phone number or email" },
   { id: "queue-performance", label: "Queue Performance", icon: IconTrendingUp, description: "Historical queue volumes, SLA, and handle times" },
+  { id: "interaction-costs", label: "Interaction costs", icon: IconCoins, description: "Telnyx costs by interaction, channel, queue and product" },
   { id: "agent-performance", label: "Agent Scorecard", icon: IconUsers, description: "Agent participation, channel-specific durations and outcomes" },
   { id: "abandonment", label: "Unserved & Abandonment", icon: IconPhoneOff, description: "Abandoned and failed interactions, waiting and SLA evidence" },
   { id: "agent-adherence", label: "Adherence", icon: IconClockPause, description: "Agent status mix, logins, breaks, and recent transitions" },

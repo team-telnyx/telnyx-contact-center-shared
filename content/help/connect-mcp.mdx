@@ -1,0 +1,124 @@
+---
+title: Connect an MCP client
+description: Connect Claude Desktop, Claude Code, Codex or ChatGPT to Contact Center with your own account.
+keywords: [AI Copilot, MCP, OAuth, Claude Desktop, Claude Code, Codex, ChatGPT, permissions]
+owner: contact-center
+lastReviewed: 2026-12-01
+---
+
+Open **AI Copilot → Chat with AI Agent** in your Agent, Supervisor or Admin workspace. Click the **Connect an MCP client** question mark beside the composer. Copy the server URL and client settings shown there. The examples below use `https://cc.example.com` as a placeholder for your installation.
+
+The server uses Streamable HTTP at `/api/mcp`. The client discovers the OAuth issuer and opens a browser. Sign in with your Contact Center account, review the requested scopes and approve access. You can uncheck individual permissions on the built-in consent screen. The installed client receives its own tokens. Keep passwords, provider API keys, tokens and installation encryption keys out of conversations.
+
+## Claude Desktop
+
+Open **Customize → Connectors → Add custom connector** in Claude Desktop. Enter the MCP server URL from AI Copilot. Choose **Use your own OAuth client**. For the built-in Contact Center issuer, enter `cc-claude-desktop` as the **Client ID** and leave **Client Secret** empty. The connector uses PKCE and returns to `https://claude.ai/api/mcp/auth_callback`. [Claude custom connector setup](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp)
+
+The client ID identifies the application. Everyone using that connector on the installation enters the same ID. Each person authorizes a separate connection with their own Contact Center permissions and can revoke it under **AI Copilot → MCP access**. Claude Code, Codex and ChatGPT each have their own client ID in the connection panel.
+
+With an external OAuth provider, register the same callback there and use the ID it issues. The administrator can set `MCP_CLAUDE_DESKTOP_CLIENT_ID` to display that ID in AI Copilot.
+
+## Claude Code
+
+With the built-in Contact Center issuer, run the following in a terminal.
+
+```bash
+claude mcp add --transport http --client-id cc-claude contact-center https://cc.example.com/api/mcp
+claude mcp login contact-center
+```
+
+You can also open `/mcp` inside Claude Code, choose **contact-center** and authenticate. With an external issuer, copy its registered client ID from the connection panel.
+
+## Codex
+
+Add this server to `$CODEX_HOME/config.toml`. If CODEX_HOME is unset, open config.toml in the hidden .codex folder in your home directory. Copy the URL and public client ID from AI Copilot. Keep the loopback callback on the machine running Codex.
+
+```toml
+[mcp_servers.contact-center]
+url = "https://cc.example.com/api/mcp"
+
+[mcp_servers.contact-center.oauth]
+client_id = "cc-codex"
+callback_url = "http://127.0.0.1:3507/callback"
+callback_port = 3507
+```
+
+Run the login command from the **Codex** tab of the connection panel. An agent who needs documentation and personal performance can use this example.
+
+```bash
+codex mcp login contact-center --scopes cc.help.read,cc.self.read,offline_access
+```
+
+## ChatGPT
+
+If your workspace already provides the Contact Center app, find it under **Apps**, select **Connect**, and sign in to Contact Center. Select the app in a conversation and ask which tools your account can use.
+
+To set up the app, a ChatGPT workspace administrator or authorized developer enables developer mode if required, creates a custom app under **Apps**, enters the HTTPS MCP server URL from AI Copilot and selects **OAuth**. ChatGPT must be able to reach the MCP endpoint and authorization service. An installation on a private network needs an approved connectivity arrangement such as a configured Secure MCP Tunnel. A loopback URL points to the local machine and cannot be used directly from ChatGPT.
+
+For the built-in issuer, the installation administrator registers the exact HTTPS callback shown by ChatGPT in `MCP_CHATGPT_REDIRECT_URI`. Generate a random secret of at least 32 characters and configure it privately in both `MCP_CHATGPT_CLIENT_SECRET` and the ChatGPT app's OAuth settings. Use the client ID `cc-chatgpt`. Match the token endpoint authentication method in both registrations (`client_secret_post` by default, or `client_secret_basic`). Apply the configuration before testing the app. For an external issuer, register the web client there and configure its public ID for display in AI Copilot. Publish the connected app to the intended workspace according to its app policy. Each member authorizes their own connection. [ChatGPT custom app setup](https://help.openai.com/en/articles/12584461)
+
+## Permissions and revocation
+
+| Scope | Available data or action |
+| --- | --- |
+| `cc.help.read` | Read product guides available to your account |
+| `cc.self.read` | Read your own statistics or schedule according to your permissions |
+| `cc.supervisor.read` | Inspect monitored teams and queues within your scope |
+| `cc.reports.read` | Query reporting data within your reporting permissions |
+| `cc.config.read` | Read authorized administrative configuration |
+| `cc.diagnostics.read` | Read authorized interaction traces and delivery evidence in the admin workspace alongside `cc.config.read` |
+| `cc.config.propose` | Prepare an administrative change for review |
+| `cc.provider.manage` | Prepare authorized Telnyx-backed changes alongside configuration permissions |
+| `offline_access` | Request a refresh token for subsequent sessions |
+
+Try **“How do I transfer a call?”**. A supervisor with monitoring permission can also ask **“How many calls are waiting in my queues?”**. The server filters tool discovery and checks the user's current permissions, object scope and client grant at execution. A reviewed change requires approval in Contact Center.
+
+Open **AI Copilot → MCP access** to inspect and revoke a connection. After a role change, refresh the client's tool list. Reconnect if you need to request additional scopes.
+
+## Connection problems
+
+- **MCP endpoint returns 404.** Contact Center provides OAuth by default at the installation’s public HTTPS origin. Check `APP_BASE_URL` (or `NEXTAUTH_URL`). If you use an external OAuth provider, set both `MCP_OAUTH_ISSUER` and `MCP_OAUTH_JWKS_URL`. Leave both empty to use Contact Center accounts.
+- **Invalid client or callback.** Copy the registered ID from AI Copilot. For ChatGPT check the exact HTTPS callback and client secret. For Codex check the loopback URL, port and availability of that local port.
+- **Sign-in succeeds but a tool is missing.** Check the scope selected during consent, the user's permissions and the installation's enabled MCP tool families. API keys stored for Telnyx services do not grant user access to Contact Center.
+
+## Personal and shared requests
+
+In the Contact Center web interface, open **AI Copilot → Prompt library** in your workspace. **Shared templates** contains the published groups for your role and language. Choose **Copy to my library** to adapt a group privately, or create a group in **My templates**. Type `<` in the request editor to choose a variable. In the chat composer, click the placeholder to select a value or edit it as text. Personal templates are visible only to your account in that workspace and language.
+
+To see the operations your connection can perform, ask Copilot which tools are available or call `my_copilot_access`. Administrators can find the complete [tool coverage by object](/help/administration/administration-chat#administrator-tool-coverage) in the product manual.
+
+### Agent self-service
+
+Authorize `cc.self.read` in your MCP client. The server takes the agent identity from the signed-in account. For a whole local day, pass calendar dates such as `from: "2026-10-25"`, `to: "2026-10-26"` and `timezone: "Europe/Warsaw"`. You can also pass two ISO timestamps with offsets. The start is inclusive and the end exclusive. Use windows of up to 31 days. Results include the offset in effect at each event. External clients default to UTC.
+
+| Tool | What you can read |
+| --- | --- |
+| `list_my_calls` | Your ACD voice calls, direction, queues and measured connected time. Filters include answered calls and calls you transferred. |
+| `list_my_missed_offers` | Individual routing attempts offered to you. The default outcome is `no_answer`. Select `rejected` or `cancelled` to investigate those outcomes separately. |
+| `my_performance` | Your distinct answered interactions, offer outcomes and measured handling times by channel. |
+| `my_schedule` | Your published shift bounds, breaks, activities and known paid seconds inside the requested period. |
+
+The first three tools require `agent:self`. The calendar requires `workforce:self`. For paged results, pass the returned `nextOffset` as `offset` with the original filters. For product instructions, ask “How do I transfer a call?” or use `contact_center_help` with `topic: "transfers"`. A client with only `cc.help.read` can read instructions.
+
+### Supervisor analytics
+
+With delegated `cc.supervisor.read`, call `live_queue_activity` with `channel: "all"` for current demand, then `get_queue_staffing` with the returned queue ID and channel. Additional access to workforce reporting enables published staffing figures.
+
+With delegated `cc.reports.read`, call `describe_supervisor_reports` to discover authorized datasets. Pass a dataset and filter name to look up IDs. For example, choose `routing_offers`, look up `queueIds`, then call `generate_supervisor_report` with the two queue IDs, `groupBy: "queue_agent_channel"`, `period: "last_week"`, a reporting timezone and `compareTo: "previous_period"`. Call `read_supervisor_report` with the returned run ID and next offset to continue. Pass `baseRunId` to `generate_supervisor_report` to refine the same analysis. The server verifies the owner, current permissions and reporting scope before returning data. Each page contains up to 25 groups. The workspace chat renders the returned run as a chart or table.
+
+With both supervisor and reporting scopes and access to interaction history, call `list_supervisor_exceptions` using `kind: "offers"` or `kind: "interactions"`. Optional queue, channel and period filters narrow the search. Results include timestamps, recorded outcomes and identifiers.
+
+Supervisors with assistant and Insights inventory access can additionally consent to
+`cc.assistant.analytics.read` alongside `cc.reports.read`. This enables aggregate
+conversation, latency and topic reports. Handoff counts also require interaction
+history access. A full-provider cohort requires permission for the entire measured
+population. Queue-limited supervisors can use the AI-to-human queue intake dataset
+to report on arrivals in their authorized queues. Agent connections offer personal
+performance comparisons and schedule adherence when both personal activity and WFM
+permissions are present.
+
+### Charts, saved flows and Office files
+
+Ask for a queue report with the queues, local date range and IANA timezone. Use the returned run ID with `export_report_chart` for the actual PNG or `export_report_document` for a PowerPoint (`pptx`) or Word (`docx`) briefing. Administrators and supervisors need reporting and export permissions, plus the delegated scopes `cc.reports.read` and `cc.reports.export`. Reconnect an existing client to approve the new scope. The report belongs to the signed-in user and its source data must still be accessible. Office files are returned as embedded binary resources. How a file is saved or displayed depends on the MCP client.
+
+Administrators can use `list_call_app_flows` and `render_call_app_flow` to receive a PNG of a saved flow with their existing flow read access. For a standalone illustration, authorize `cc.images.generate` and call `generate_image` with the illustration brief. This uses the image model configured in Admin settings.

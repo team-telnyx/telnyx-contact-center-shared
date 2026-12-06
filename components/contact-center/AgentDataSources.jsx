@@ -62,6 +62,7 @@ export function AgentDataSources({
   activeView,
   onTileClick,
   onBackToInteraction,
+  onOpenContactJourney,
   selectedFormId,
   onSelectedFormIdChange,
   onFormsLoaded,
@@ -132,10 +133,7 @@ export function AgentDataSources({
   return (
     <div className="flex flex-col h-full min-h-0 overflow-hidden">
       {view === "contacts" && (
-        <AgentContactsView
-          selectedInteraction={selectedInteraction}
-          onBackToInteraction={onBackToInteraction}
-        />
+        <AgentContactsView onOpenJourney={onOpenContactJourney} selectedInteraction={selectedInteraction} />
       )}
       {view === "tasks" && (
         <AgentTasksView

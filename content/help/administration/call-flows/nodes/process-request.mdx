@@ -1,0 +1,12 @@
+---
+title: Request Integration
+description: Call a registered integration and use the response in the next stage.
+audiences: [admin, owner]
+keywords: [process automation, request integration]
+owner: contact-center
+lastReviewed: 2026-11-30
+---
+
+Select an integration connection and map case fields into the request. Define the expected response schema and map its properties to destination fields. For example, copy the returned service tier into the ticket before routing it.
+
+Connect **Completed** to consume the result and **Failed** to handle an unsuccessful request. If the service acknowledges the request and delivers its result later, configure [Wait for External Result](/help/administration/call-flows/nodes/process-wait) for that exchange.

@@ -1,13 +1,23 @@
 import assert from "node:assert/strict";
 import { readFile } from "./helpers/ui-source.mjs";
 import test from "node:test";
-import vm from "node:vm";
+import {parseVoiceString} from "../lib/speech/voice-catalog.mjs";
+import { createRequire } from "node:module";
 import { normalizeAssistantPayload } from "../lib/ai/assistant-payload.mjs";
 import { telnyxErrorDetail } from "../lib/telnyx-error.mjs";
 import { stripTtsExpressionTags } from "../lib/ai/tts-expression-text.mjs";
 import { schemaTypeBranches } from "../lib/ai/assistant-contract.mjs";
 
 const root = new URL("../", import.meta.url);
+
+test("model selects and their parent dialogs share the same focus and dismiss layers", () => {
+  const require = createRequire(import.meta.url);
+  const fromSelect = createRequire(require.resolve("@radix-ui/react-select"));
+  const fromDialog = createRequire(require.resolve("@radix-ui/react-dialog"));
+  for (const layer of ["@radix-ui/react-focus-scope", "@radix-ui/react-dismissable-layer"]) {
+    assert.equal(fromSelect.resolve(layer), fromDialog.resolve(layer));
+  }
+});
 
 test("Admin navigation exposes AI Assistants through the admin.ai screens", async () => {
   const source = await readFile(new URL("config/menu.jsx", root), "utf8");
@@ -138,21 +148,14 @@ test("Telnyx errors shown by the assistant editor use the API detail", () => {
 
 test("assistant voice picker keeps dotted model ids selected", async () => {
   const source = await readFile(new URL("components/assistants/VoicePicker.jsx", root), "utf8");
-  assert.match(source, /parseVoiceString\(voice, providers\)/);
-  assert.match(source, /parts\.slice\(1, -1\)\.join\("\."\)/);
+  assert.match(source, /parseVoiceString\(voice, catalog\.providers\)/);
   assert.match(source, /value: language/);
   assert.match(source, /language === "auto"/);
   assert.doesNotMatch(source, /__auto__/, "Auto must be sent to Telnyx as the literal `auto`");
   assert.doesNotMatch(source, /None \(default\)/);
-  assert.match(source, /parts\.length === 2 && defaultModel/);
   assert.match(source, /XAI_LANGUAGE_OPTIONS/);
   assert.match(source, /\["vi", "Vietnamese"\]/);
 
-  const start = source.indexOf("function parseVoiceString");
-  const end = source.indexOf("function buildVoiceString", start);
-  const parseVoiceString = vm.runInNewContext(
-    `${source.slice(start, end)}; parseVoiceString;`
-  );
   const providers = [{
     id: "XAI",
     models: [{ id: "default", name: "Default", voices: [{ id: "XAI.eve" }] }],
@@ -321,9 +324,9 @@ test("Assistant conversations expose the demo portal recording and session actio
   assert.match(source, /title="Preview messages"/);
   assert.match(source, /<RecordingPlayer/);
   assert.match(source, /<AssistantCallSessionSheet/);
-  assert.match(source, /<ConversationMessagesSheet conversation=\{conversation\}>/);
+  assert.match(source, /<ConversationMessagesSheet conversation=\{conversation\} useDemoApiKey=\{useDemoApiKey\}>/);
   const sheetSource = await readFile(new URL("components/assistants/ConversationMessagesSheet.jsx", root), "utf8");
-  assert.match(sheetSource, /call_session_id/);
+  assert.match(sheetSource, /useConversationRecordings\(open, conversation\?\.id, useDemoApiKey\)/);
   assert.match(sheetSource, /<AiConversationMessagesTab/);
   assert.match(sheetSource, /onSeek=\{\(timeInSeconds\) =>/);
   assert.match(sheetSource, /wavesurferRef\.current\.seekTo/);

@@ -22,3 +22,8 @@ yarn-error.log*
 # Private conference recordings and alternate verification build outputs.
 .data
 .next-*
+
+# Keep internal QA recordings, archives and reports out of application images.
+the internal documentation**
+!the internal documentation
+!the internal documentation**

@@ -88,7 +88,7 @@ export function SectionRail({ items = [], fixedItems = [], activeId, onSelect, a
             {fixedItems.map((item) => <RailItem key={item.id} item={item} activeId={activeId} onSelect={onSelect} />)}
           </div>
         ) : null}
-        <div className={`flex min-h-0 flex-1 flex-col items-center gap-2.5 overflow-y-auto ${fixedItems.length ? "pt-2.5" : ""}`}>
+        <div data-slot="section-rail-items" className={`flex min-h-0 flex-1 flex-col items-center gap-2.5 overflow-y-auto ${fixedItems.length ? "pt-2.5" : ""}`}>
           {visibleItems.map((item) => <RailItem key={item.id} item={item} activeId={activeId} onSelect={onSelect} />)}
         </div>
       </nav>

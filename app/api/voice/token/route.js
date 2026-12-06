@@ -4,7 +4,7 @@ import { buildTelnyxV2Url } from "@/lib/telnyx";
 import { getPostgresPool } from "@/lib/postgres.mjs";
 import { credentialsLogger, credentialPayload, securityErrorPayload, securityUserPayload } from "@/lib/security-logging.mjs";
 import { withPermission } from "@/lib/authz/guard";
-import { renewUserTelephonyCredential, createTelephonyCredential } from "@/lib/telnyx-credentials";
+import { renewUserTelephonyCredential, createTelephonyCredential, createTelephonyAccessToken as createAccessToken } from "@/lib/telnyx-credentials";
 
 async function fetchCredentialIdByUsername(apiKey, username, expectedConnectionId) {
   const url = `${buildTelnyxV2Url(
@@ -55,59 +55,7 @@ async function fetchCredentialIdByUsername(apiKey, username, expectedConnectionI
   return matches[0].id || null;
 }
 
-async function createAccessToken(apiKey, credentialId) {
-  const url = buildTelnyxV2Url(
-    `/telephony_credentials/${encodeURIComponent(credentialId)}/token`
-  );
 
-  const resp = await fetch(url, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      "Content-Type": "application/json",
-    },
-  });
-
-  const raw = await resp.text();
-  if (!resp.ok) {
-    let detail = "Failed to create access token";
-    let errorCode = null;
-    try {
-      const parsed = JSON.parse(raw);
-      detail = parsed?.errors?.[0]?.detail || detail;
-      errorCode = parsed?.errors?.[0]?.code || null;
-      credentialsLogger.warn("telephony_access_credential_token_create_failed", {
-        ...credentialPayload({ credentialId }),
-        errorCode,
-        errorMessage: detail,
-      });
-    } catch (_) {}
-
-    // If credential expired, throw a specific error that can be handled
-    if (detail?.includes("expired") || errorCode === "credential_expired") {
-      const error = new Error(
-        "The telephony credential has expired."
-      );
-      error.code = "CREDENTIAL_EXPIRED";
-      error.credentialId = credentialId;
-      throw error;
-    }
-
-    throw new Error(detail);
-  }
-
-  let token = null;
-  try {
-    const parsed = JSON.parse(raw);
-    token = parsed?.data?.token || parsed?.token || parsed?.jwt || null;
-  } catch (_) {
-    token = raw;
-  }
-  if (!token || typeof token !== "string") {
-    throw new Error("Invalid token response from Telnyx");
-  }
-  return token;
-}
 
 async function POST_handler(_request, _context, authz) {
   try {

@@ -6,6 +6,7 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 import { VoiceFlowDb } from "@/lib/pgdb-voice-flows";
+import {requireDefinition} from "@/lib/processes/http";
 import { validateFlow } from "@/lib/voice-flow-validator";
 import { randomUUID } from "crypto";
 import { adminRuntimeLogger, contactCenterRuntimeLogger, platformApiLogger, platformDbLogger, runtimePayload, voiceRuntimeLogger } from "@/lib/runtime-logging.mjs";
@@ -139,7 +140,8 @@ async function POST_handler(request, _context, authz) {
     const edges = body.edges;
     const variables = body.globalVariables || body.variables || {};
 
-    const validation = validateFlow({ nodes, edges });
+    if(body.metadata?.flowKind==="process") requireDefinition(authz,"process_definitions:update",newFlowId);
+    const validation = validateFlow({ nodes, edges, flowKind:body.metadata?.flowKind });
     if (!validation.valid) {
       return NextResponse.json(
         { ok: false, error: validation.errors.join("\n"), validation },

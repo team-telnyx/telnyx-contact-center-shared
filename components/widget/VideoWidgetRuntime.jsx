@@ -8,7 +8,7 @@ import { useVideoRoom } from "@/hooks/use-video-room";
 import { VideoLayoutSwitch, VideoStage, WaitingPlaylist } from "@/components/video/VideoStage";
 import { sceneAspect } from "@/lib/video/scenes.mjs";
 import HandoffTimeline from "./HandoffTimeline";
-import { handoffTimelinePhases } from "@/lib/widgets/handoff-timeline";
+import { videoHandoffNoticeKey } from "@/lib/video/presentation.mjs";
 import WidgetIcon from "./WidgetIcon";
 import ConferenceAiControls from "@/components/video/ConferenceAiControls";
 import { conferenceText } from "@/lib/video/conference-copy.mjs";
@@ -108,7 +108,7 @@ export default function VideoWidgetRuntime({ widget, preview = false, previewSce
     leftRef.current = false;
     setPhase("starting");
     try {
-      const fresh = await requestFreshWidgetBootstrap(widget.id);
+      const fresh = await requestFreshWidgetBootstrap(widget.id, "video");
       const clientKey = crypto.randomUUID();
       const result = await widgetFetch(`/api/widgets/${encodeURIComponent(widget.id)}/sessions`, fresh.bootstrapToken, {
         method: "POST",
@@ -216,7 +216,8 @@ export default function VideoWidgetRuntime({ widget, preview = false, previewSce
   // stream the room delivers (agent, a barging supervisor, a shared screen).
   // In the Studio preview a placeholder agent stands in for the remote side.
   const tiles = useMemo(() => {
-    const remoteLabelFor = (tile) => tile.role === "supervisor" ? (tile.name || ui.video.supervisor) : tile.role === "agent" ? (handoff?.agentName || tile.name || config.components.messages.humanLabel) : (tile.name || ui.video.agent);
+    const assistantName = ai?.displayName || config.components.messages.assistantLabel;
+    const remoteLabelFor = (tile) => tile.role === "ai" ? assistantName : tile.role === "supervisor" ? (tile.name || ui.video.supervisor) : tile.role === "agent" ? (handoff?.agentName || tile.name || config.components.messages.humanLabel) : (tile.name || ui.video.agent);
     // The Studio has no camera: the self tile stands in for the configured
     // camera state (a preview placeholder, or "camera off" when configured off).
     const own = room.tiles.filter((tile) => tile.self).map((tile) => ({ ...tile, label: tile.kind === "screen" ? `${ui.video.you} · ${ui.video.screen}` : ui.video.you,
@@ -224,7 +225,7 @@ export default function VideoWidgetRuntime({ widget, preview = false, previewSce
     const remote = room.tiles.filter((tile) => !tile.self).map((tile) => ({ ...tile, poster: tile.role === "ai" ? ai?.avatar?.previewUrl : null, label: tile.kind === "screen" ? `${remoteLabelFor(tile)} · ${ui.video.screen}` : remoteLabelFor(tile), cameraOffLabel: ui.video.agentCameraOff }));
     const portrait = ai?.avatar || video.ai?.avatar;
     if (portrait?.enabled && (ai && !["stopped", "failed"].includes(ai.state) || ["prejoin", "starting", "error"].includes(phase) && video.ai?.startsWithAi) && !remote.some(tile => tile.role === "ai"))
-      remote.push({ id: "pending-ai", role: "ai", kind: "camera", self: false, track: null, label: portrait.name || "AI assistant", poster: portrait.previewUrl });
+      remote.push({ id: "pending-ai", role: "ai", kind: "camera", self: false, track: null, label: assistantName, poster: portrait.previewUrl });
     if (preview && !remote.length && scenario !== "waiting" && scenario !== "prejoin") {
       const agentName = handoff?.agentName || config.components.messages.humanLabel;
       remote.push({ id: "preview-agent", role: "agent", kind: "camera", self: false, track: null, cameraOff: false, label: agentName, cameraOffLabel: interpolate(ui.video.agentJoining, { agent: agentName }) });
@@ -232,7 +233,7 @@ export default function VideoWidgetRuntime({ widget, preview = false, previewSce
       if (scenario === "supervisor") remote.push({ id: "preview-supervisor", role: "supervisor", kind: "camera", self: false, track: null, cameraOff: false, label: ui.video.supervisor, cameraOffLabel: ui.video.agentCameraOff });
     }
     return [...own, ...remote];
-  }, [ai, phase, video.ai, config.components.messages.humanLabel, handoff?.agentName, preview, room.tiles, scenario, ui.video, video.camera]);
+  }, [ai, phase, video.ai, config.components.messages.assistantLabel, config.components.messages.humanLabel, handoff?.agentName, preview, room.tiles, scenario, ui.video, video.camera]);
   const modalAspect = sceneAspect({ scene: room.layout, count: Math.min(6, tiles.length), orientation: "row", aspect: FRAME_ASPECT });
   const modalWidthPercent = MODAL_WIDTH_PERCENT[video.modal?.size] || 75;
   const toggleExpanded = () => setExpanded((current) => !current);
@@ -293,8 +294,8 @@ export default function VideoWidgetRuntime({ widget, preview = false, previewSce
   const noticesEnabled = video.notices?.enabled !== false;
   const handoffNotice = useMemo(() => {
     if (!handoff || !noticesEnabled) return "";
-    const phases = handoffTimelinePhases(handoff);
-    const key = phases.failed ? "handoffFailedMessage" : phases.connected ? "handoffConnectedMessage" : phases.assigned ? "handoffAssignedMessage" : "handoffWaitingMessage";
+    const key = videoHandoffNoticeKey(handoff);
+    if (!key) return "";
     return String(config.content[key] || "").replaceAll("{queue}", handoff.queueName || ui.preview.fallbackQueue).replaceAll("{agent}", handoff.agentName || ui.preview.fallbackAgent);
   }, [config.content, handoff, noticesEnabled, ui.preview.fallbackAgent, ui.preview.fallbackQueue]);
   // A notice stays on the frame for the configured time (default 3 s): the

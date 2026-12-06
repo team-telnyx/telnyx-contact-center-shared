@@ -52,6 +52,35 @@ test("Core skips prewarm when Agent Assist is disabled", async () => {
   assert.equal(called, false);
 });
 
+test("standalone Node prewarm reads the agent profile and sends a Polish-capable model", async () => {
+  const { PgDb } = await import("../lib/pgdb.js");
+  const { prewarmTelnyxSttAgentLeg, stopTelnyxSttTranscription } = await import("../lib/telnyx-stt-handler.mjs");
+  const previousLookup = PgDb.findUserByUsername;
+  const previousFetch = globalThis.fetch;
+  const previousKey = process.env.TELNYX_API_KEY;
+  const requests = [];
+  let lookedUp = null;
+  PgDb.findUserByUsername = async (username) => { lookedUp = username; return { language: "pl-PL" }; };
+  globalThis.fetch = async (_url, options) => { requests.push(JSON.parse(options.body)); return { ok: true, status: 200 }; };
+  process.env.TELNYX_API_KEY = "controlled-test-key";
+  try {
+    await prewarmTelnyxSttAgentLeg("controlled-profile-prewarm", {
+      enabled: true, model: "deepgram/flux", transcription_engine: "Deepgram", language: "en", transcription_tracks: "both",
+    }, "controlled-work", "profile-agent");
+    assert.equal(lookedUp, "profile-agent");
+    assert.equal(requests.length, 1);
+    const state = JSON.parse(Buffer.from(requests[0].client_state, "base64").toString());
+    assert.equal(state.telnyx_stt_config.language, "pl");
+    assert.equal(state.telnyx_stt_config.model, "deepgram/nova-3");
+  } finally {
+    PgDb.findUserByUsername = previousLookup;
+    globalThis.fetch = previousFetch;
+    if (previousKey === undefined) delete process.env.TELNYX_API_KEY;
+    else process.env.TELNYX_API_KEY = previousKey;
+    await stopTelnyxSttTranscription("controlled-profile-prewarm");
+  }
+});
+
 test("connect saga prewarms only when the provider response includes a transport leg id", async () => {
   const source = await readFile(
     new URL("../lib/acd/sagas/connect.mjs", import.meta.url),

@@ -1,4 +1,7 @@
 "use client";
+import { UNRECOGNIZED_INTENT } from "@/lib/agent-assist/turn-analysis-config.mjs";
+import VisualPhotoGallery from "./VisualPhotoGallery";
+import { TranscriptTranslation } from "./TranscriptTranslation";
 import { transcriptSpeaker, transcriptSpeakerLabel } from "@/lib/agent-assist/transcription-speaker.mjs";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
@@ -8,6 +11,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Progress } from "@/components/ui/progress";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   Accordion,
   AccordionContent,
@@ -19,7 +23,6 @@ import {
   MessageSquare,
   Sparkles,
   CheckCircle,
-  Loader2,
   User,
   Headphones,
   Bot,
@@ -49,6 +52,7 @@ import {
  */
 export default function WorkflowHistoryView({ interactionId }) {
   const tUi = useUiText();
+  const [aiCallControlId, setAiCallControlId] = useState(null);
   const [session, setSession] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -57,26 +61,36 @@ export default function WorkflowHistoryView({ interactionId }) {
   useEffect(() => {
     if (!interactionId) return;
 
+    const abort = new AbortController();
     const fetchData = async () => {
       setLoading(true);
+      setAiCallControlId(null);
       setError(null);
       try {
         // Fetch workflow session
         const sessionUrl = new URL("/api/agent-assist/workflow/session", window.location.origin);
         sessionUrl.searchParams.set("interactionId", interactionId);
         
-        const sessionResponse = await fetch(sessionUrl.toString());
+        const sessionResponse = await fetch(sessionUrl.toString(), { signal: abort.signal });
         const sessionData = await sessionResponse.json();
 
         if (!sessionResponse.ok) {
           throw new Error(sessionData.error || "Failed to fetch workflow session");
         }
 
-        // Fetch interaction metadata for transcriptions and suggestions
-        const interactionResponse = await fetch(
-          `/api/contact-center/interactions/${interactionId}`
-        );
-        const interactionData = await interactionResponse.json();
+        // Metadata enriches history; its failure must not discard a valid
+        // workflow session, transcript or suggestions already returned above.
+        let interactionData = null;
+        try {
+          const interactionResponse = await fetch(
+            `/api/contact-center/interactions/${interactionId}`, { signal: abort.signal }
+          );
+          if (interactionResponse.ok) interactionData = await interactionResponse.json();
+        } catch {
+          // Missing metadata simply disables the photo archive for this view.
+        }
+        if (abort.signal.aborted) return;
+        setAiCallControlId(interactionData?.interaction?.metadata?.ai_call_control_id || interactionData?.interaction?.ai_call_control_id || null);
 
         // Extract agent_assist data from interaction metadata
         const agentAssist = interactionData?.interaction?.metadata?.agent_assist || {};
@@ -103,14 +117,16 @@ export default function WorkflowHistoryView({ interactionId }) {
 
         setSession(sessionData.session || null);
       } catch (err) {
+        if (abort.signal.aborted) return;
         console.error("[WorkflowHistoryView] Error:", err);
         setError(err.message);
       } finally {
-        setLoading(false);
+        if (!abort.signal.aborted) setLoading(false);
       }
     };
 
     fetchData();
+    return () => abort.abort();
   }, [interactionId]);
 
   // Extract data from session
@@ -137,11 +153,13 @@ export default function WorkflowHistoryView({ interactionId }) {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-64">
-        <div className="text-center text-muted-foreground">
-          <Loader2 className="h-8 w-8 animate-spin mx-auto mb-2 text-violet-500" />
-          <p className="text-sm">{tUi("Loading workflow...")}</p>
-        </div>
+      <div className="grid grid-cols-3 gap-4 h-[600px]" aria-label={tUi("Loading workflow...")} aria-busy="true">
+        {[0, 1, 2].map(column => (
+          <Card key={column} className="p-4 space-y-4">
+            <Skeleton className="h-6 w-2/3" />
+            {[0, 1, 2].map(row => <Skeleton key={row} className="h-24 w-full" />)}
+          </Card>
+        ))}
       </div>
     );
   }
@@ -174,6 +192,7 @@ export default function WorkflowHistoryView({ interactionId }) {
       <div className="grid grid-cols-3 gap-4 h-[600px]">
         {/* Left: Workflow Stages & Items (Read-only) */}
         <WorkflowStagesCardReadOnly
+          aiCallControlId={aiCallControlId}
           stages={stages}
           itemStatuses={itemStatuses}
           workflowName={session.workflow_name}
@@ -202,7 +221,7 @@ export default function WorkflowHistoryView({ interactionId }) {
 /**
  * Read-only Workflow Stages Card
  */
-function WorkflowStagesCardReadOnly({ stages, itemStatuses, workflowName }) {
+function WorkflowStagesCardReadOnly({ aiCallControlId, stages, itemStatuses, workflowName }) {
   const tUi = useUiText();
   const [expandedStage, setExpandedStage] = useState(stages[0]?.id || null);
 
@@ -319,7 +338,7 @@ function WorkflowStagesCardReadOnly({ stages, itemStatuses, workflowName }) {
                                 {/* Slot value display (read-only) */}
                                 {item.type === "slot" && (
                                   <div className="mt-1.5">
-                                    {slotValue ? (
+                                    {item.slot_name === "photo_documentation" && aiCallControlId ? <VisualPhotoGallery callControlId={aiCallControlId}/> : slotValue ? (
                                       <div className="flex items-center gap-1.5 flex-wrap">
                                         <span className="text-sm font-medium text-foreground">
                                           {formatSlotDisplay(slotValue, item.slot_type, tUi)}
@@ -499,6 +518,8 @@ function TranscriptionBubbleReadOnly({ transcription }) {
         <p className="text-sm leading-relaxed">{transcription.transcript}</p>
       </div>
 
+      <TranscriptTranslation turn={transcription} isCustomer={isCustomer} />
+
       {/* Intent, sentiment, and STT confidence badges */}
       {(intent || sentiment || sttConfidencePercent !== null) && (
         <div className={`flex items-center gap-1.5 mt-1 ${
@@ -516,7 +537,7 @@ function TranscriptionBubbleReadOnly({ transcription }) {
           {intent && (
             <Badge variant="outline" className="text-[10px] text-violet-600 dark:text-violet-400 border-violet-500/40">
               <Target className="h-3 w-3 mr-1" />
-              {intent}
+              {intent === UNRECOGNIZED_INTENT ? tUi("Unrecognized") : intent}
             </Badge>
           )}
           {sentiment && (

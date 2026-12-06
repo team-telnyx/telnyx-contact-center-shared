@@ -4,7 +4,7 @@ description: Configure platform and operation models, business guidance, knowled
 audiences: [admin, owner]
 keywords: [AI Copilot, default model, inheritance, prompts, test, knowledge buckets, model precedence]
 owner: contact-center
-lastReviewed: 2026-10-19
+lastReviewed: 2026-12-05
 ---
 
 Open **Admin → System → AI Copilot**. Select an operation card to edit its model and business guidance. Protected output formats and technical rules remain read-only. Inspect the complete effective prompts before testing a change.
@@ -26,7 +26,9 @@ An empty model field means inherit. If none of these supplies a model, the reque
 
 | Operation | Where it is used and what to review |
 | --- | --- |
+| Conversational administration | Sets the model and guidance for Admin → AI Copilot. The model can inspect permitted objects and prepare changes for an administrator to review. |
 | Reply suggestions | Chat, SMS, WhatsApp and email. Review tone and knowledge grounding; agents review suggestions before sending. |
+| AI reporting | Creates and refines validated agent status-time reports in Supervisor → AI reporting. The application computes measurements; the model selects supported measures, filters and visualizations. |
 | Knowledge-based response | Agent Assist KB mode. Check the suggested reply against the selected article. |
 | Workflow analysis | Live workflows and workflow tests. Check slot values, corrections, confidence and item completion. |
 | Workflow next response | Suggested wording for the current workflow step. Template responses do not invoke a model. |
@@ -34,7 +36,9 @@ An empty model field means inherit. If none of these supplies a model, the reque
 | Live translation | Transcript translation into the agent's speech language; review names and numbers. |
 | Quality evaluation | Draft scoring from voice transcripts or messaging text; human review is required. |
 | Call summary | Summaries of transcribed recordings. Check conclusions against the source transcript. |
+| AI history summary | Agents and supervisors can generate a handover in Customer Journey for up to 24 recent interactions within their selected filters. Use the numbered links to verify open issues, commitments and proposed actions against the original interactions. |
 | Email template designer | Draft HTML and text templates; preserve variables and inspect the preview. |
+| AI Flow Builder | Review proposed Call, App and Process diagrams, connections and missing configuration before applying edits. |
 | AI Form Builder | Proposed form edits; inspect fields and validation before publishing. |
 | Assistant dashboard summary | A description of assistant configuration, not proof of runtime capability. |
 | Voice preview translation | Translates the sample sentence used by the voice picker. |
@@ -50,9 +54,14 @@ Review **Use reply** before sending: it inserts text into a draft and does not s
 
 ## Test and save
 
-Choose the operation's tester, supply a synthetic example, optionally choose a test model, and run the draft. Inspect output, format checks, latency and token usage. Tests use the supplied example and instructions, do not retrieve real conversations, and do not save settings or create a quality evaluation.
+Open **Full prompt & test lab** on an operation. The panel opens on the right with **Example context** and **Test results** expanded. Select either heading to collapse or reopen that section. **Where used** lists the screens that use the operation.
 
-Format checks cannot establish factual correctness. Try both expected and incomplete inputs. Use the page's save action separately to apply settings to future generations. Existing results are unchanged. Read-only users can inspect configuration; changing it requires the appropriate System Settings permission.
+1. In **Example context**, select **Edit**, change the synthetic JSON, then select **Apply**. **Reset example** restores the original context and clears the test model override.
+2. Open **Full prompt** to compare the current draft with the built-in instructions, inspect user messages or review parameters and schemas. **Request** previews the payload before the first test.
+3. Optionally choose a model in **Test model**. Select **Run test** to send the context and instructions to Telnyx. This requires System Settings update permission. The test does not load real conversations, save settings or create an evaluation.
+4. Review **Response**, the finish reason, structural checks, latency and token counts. For workflow analysis, review the extracted values and any reported confidence. You can copy the full context even when only the first seven lines are visible.
+
+After a test, **Request** shows the exact payload used for that result. If you change the inputs, a warning identifies the previous test. Run the draft again to update both tabs. Check accuracy separately from structural validation. Use **Save changes** on the settings page to apply your configuration to future generations.
 
 ## Workflow models and testing
 
@@ -72,3 +81,11 @@ The migration runs once; later clearing or Apply to all is not undone on restart
 A configured platform default (saved or `TELNYX_AI_DEFAULT_MODEL`) keeps its
 inheritance behavior. New installations must select a default explicitly. Values
 already cleared by an unreleased development build cannot be reconstructed.
+
+## Images in an admin conversation
+
+Under **Admin → System → Settings → AI Copilot → Image generation**, choose the model used for illustrations and save it. The initial setting is **openai/gpt-5.6-luna**. The picker offers verified generators with a configured provider credential. Changing the platform text default or applying it to all text operations preserves this separate choice.
+
+In **Admin → AI Copilot → Chat with AI Agent**, keep your preferred conversation model. For example, with GLM 5.3 Flash selected, ask “Generate a picture of a green circle.” The system sends the illustration brief to the configured image generator. Its model ID appears under the returned PNG. You can copy or download the image. The **Image generation** button also accepts a standalone prompt.
+
+For a saved flow, choose **Generate a diagram** in **Call and App Flows** and select the flow, or ask for a diagram of “this flow” after inspecting it. Copilot reads the permitted flow definition again and draws its configured nodes and branches locally. The diagram toolbar offers full screen and download.

@@ -63,7 +63,7 @@ export default function PrivacyTab({ values, setValues }) {
           </Alert>
         </AssistantConfigurationCard>
         <AssistantConfigurationCard title="Personal information" data-setting-path="privacy_settings.pii_redaction">
-          <label className="flex items-center justify-between gap-4 text-sm">{tUi("Redact personal information")}<Switch checked={isPiiRedactionEnabled} onCheckedChange={enabled => setPiiRedaction(enabled ? "enabled" : "disabled")} /></label>
+          <label className="flex items-center justify-between gap-4 text-sm">{tUi("Redact personal information")}<Switch checked={isPiiRedactionEnabled} onCheckedChange={enabled => setPiiRedaction(enabled ? "redact" : "disabled")} /></label>
           <Alert variant={isPiiRedactionEnabled ? "success" : "info"}>
             {isPiiRedactionEnabled ? (
               <IconShield className="h-4 w-4" />
@@ -76,7 +76,7 @@ export default function PrivacyTab({ values, setValues }) {
                   ? tUi("PII redaction is enabled - sensitive data will be replaced with PII tags.")
                   : tUi("PII redaction is disabled - sensitive data may be stored as-is.")}
               </div>
-              <div className="text-xs opacity-90">{tUi("When enabled, the assistant conversation history uses a language model to replace personally identifiable information with empty tags such as ")}<code>{"<PII:email_address/>"}</code>{tUi(". This setting applies to AI assistant conversation history; it does not redact external recordings, metadata, webhooks, or storage configured outside the assistant.")}</div>
+              <div className="text-xs opacity-90">{tUi("Stored conversation history replaces personal information with tags such as ")}<code>{"<PII:email_address/>"}</code>{tUi(". Redaction supports voice and web chat. Disable SMS and WhatsApp messaging before enabling it.")}</div>
             </AlertDescription>
           </Alert>
         </AssistantConfigurationCard>

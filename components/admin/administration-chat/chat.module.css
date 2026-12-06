@@ -1,0 +1,31 @@
+.response {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Match the chat text size for headings while retaining Streamdown's structure and spacing. */
+.response [data-streamdown^="heading-"] { font-size: inherit; line-height: inherit; }
+
+.userTurn { align-items: flex-end; }
+.userTurn [data-slot="bubble"] { align-self: flex-end; max-width: 85%; }
+.userTurn [data-slot="bubble-content"] {
+  padding: 0.5rem 0.85rem;
+  border-radius: 1rem;
+  background: var(--secondary);
+  color: var(--secondary-foreground);
+}
+.assistantTurn [data-slot="bubble-content"] { padding: 0; border: 0; overflow: visible; }
+.assistantTurn [data-slot="bubble"]:has([data-slot="code-block"]),
+.assistantTurn [data-slot="bubble-content"]:has([data-slot="code-block"]) { width: 100%; }
+.scrollButton {
+  position: absolute;
+  inset: auto auto 1rem 50%;
+  translate: -50% 0;
+}
+.scrollButton[data-active="false"] { visibility: hidden; }
+
+.connectionPanel {
+  width: min(100%, 38rem);
+  max-width: 100%;
+  gap: 0;
+}

@@ -1,5 +1,7 @@
 "use client";
 
+import {useUiText} from "@/components/i18n/use-ui-text";
+import {notify} from "@/components/ToastNotify";
 import { useEffect } from "react";
 import useCallsStore from "@/lib/stores/calls-store";
 import useActiveCallStore from "@/lib/stores/active-call-store";
@@ -11,6 +13,10 @@ import {
 } from "@/lib/incoming-call-store";
 
 export function ContactCenterStreamProvider({ children }) {
+  const tUi=useUiText();
+  useEffect(()=>{
+    return subscribeStatusStream("process_notice",data=>notify({title:tUi(data.kind==="breach"?"SLA breached":data.kind==="warning"?"SLA at risk":"Process"),description:data.instanceId,variant:data.kind==="notice"?"info":"warning"}));
+  },[tUi]);
   useEffect(() => {
     let contactCenterEventSource = null;
     let reconnectTimeout = null;
@@ -92,6 +98,7 @@ export function ContactCenterStreamProvider({ children }) {
                   provider: data.transcription.provider,
                   model: data.transcription.model,
                   language: data.transcription.language,
+                  translationExpected: data.transcription.translationExpected,
                   translation: data.transcription.translation || null,
                 });
 
@@ -109,7 +116,16 @@ export function ContactCenterStreamProvider({ children }) {
                   );
                 }
               }
+            } else if (data.type === "translation_languages") {
+              const state = useActiveCallStore.getState();
+              if (String(state.contactCenter?.interactionId) === String(data.interactionId)) {
+                state.setContactCenterMetadata({ metadata: {
+                  ...(state.contactCenter?.metadata || {}), ...data.metadata,
+                } });
+              }
             } else if (data.type === "transcription_update") {
+              const activeInteractionId = useActiveCallStore.getState().contactCenter?.interactionId;
+              if (activeInteractionId && data.interactionId && String(activeInteractionId) !== String(data.interactionId)) return;
               const updateTranscriptionAnalysis =
                 useActiveCallStore.getState().updateTranscriptionAnalysis;
               if (updateTranscriptionAnalysis && data.transcriptionKey) {

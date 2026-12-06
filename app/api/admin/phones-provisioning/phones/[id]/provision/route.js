@@ -5,6 +5,7 @@ import { configurePolycomProvisioning, verifyPolycomProvisioning } from "@/lib/h
 import { configureAudioCodesProvisioning, verifyAudioCodesProvisioning } from "@/lib/hardphones/audiocodes-provisioning.mjs";
 import { configureYealinkProvisioning, verifyYealinkProvisioning } from "@/lib/hardphones/yealink-provisioning.mjs";
 import { enrollProvisioningPhone, getProvisioningEnrollment, polycomBootstrapConfig, audiocodesBootstrapConfig, yealinkBootstrapConfig } from "@/lib/hardphones/provisioning-access.mjs";
+import { provisioningSupport } from "@/lib/hardphones/provisioning-support.mjs";
 import { withStationMaintenance } from "@/lib/telephony/stations.mjs";
 
 export const dynamic = "force-dynamic";
@@ -37,6 +38,7 @@ async function handler(request, { params }, { user }) {
       } });
     }
     if (!["configure", "verify"].includes(operation)) return NextResponse.json({ error: "Expected configure, verify or bootstrap" }, { status: 400 });
+    if (!provisioningSupport(phone).remote) return NextResponse.json({ error: "Use the bootstrap file to configure this phone model." }, { status: 409 });
     const result = operation === "configure"
       ? await withStationMaintenance(pool, id, () => adapter.configure(pool, phone, { currentAdminPassword: currentAdminPassword || undefined }))
       : await adapter.verify(pool, phone);

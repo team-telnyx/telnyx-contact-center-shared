@@ -22,7 +22,7 @@ test("all portrait/background choices produce valid assistant payloads without c
     tools: [{ type: "hangup", hangup: { description: "End the call" } }],
   };
   for (const avatar of ASSISTANT_AVATAR_CHOICES)
-    for (const background_id of ["studio", "office", "reception"]) {
+    for (const background_id of ["studio", "office", "reception", "illustrated_workspace"]) {
       const draft = assistantForEditor(original);
       draft.avatar_settings = {
         ...defaultAssistantAvatar(),
@@ -145,4 +145,18 @@ test("voice compatibility includes language overrides and unknown avatars do not
     "avatar",
     null,
   ]);
+});
+
+test("new catalog voice suggestions are dynamic and never replace GPT Live output", () => {
+  const entry = { id: "new-avatar", suggestedVoiceId: "new-voice" };
+  assert.equal(suggestedAvatarVoice(entry.id, entry).voice, "Telnyx.Ultra.new-voice");
+  const live = { model: "openai/gpt-live-1", llm_api_key_ref: "integration", voice_settings: { voice: "OpenAILive.marin" }, avatar_settings: { avatar_id: entry.id } };
+  assert.equal(applySuggestedAvatarVoice(live, entry), live);
+  assert.equal(hasCompatibleAvatarVoice(live.voice_settings, live), true);
+  assert.equal(hasCompatibleAvatarVoice(live.voice_settings, { ...live, llm_api_key_ref: null }), false);
+  assert.equal(hasCompatibleAvatarVoice({ voice: "Telnyx.Ultra.test" }, live), false);
+});
+
+test("opening Avatar before a portrait or catalog entry is selected", () => {
+  assert.equal(suggestedAvatarVoice(undefined, null), null);
 });

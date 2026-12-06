@@ -28,6 +28,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { InteractionChannel } from "./InteractionChannel";
+import AgentShiftSchedule from "./AgentShiftSchedule";
 import AnalyticsReportFilters from "./AnalyticsReportFilters";
 import { quickCallHistoryDateRange } from "@/lib/contact-center/call-history-date-range.mjs";
 import { channelDefinition } from "@/lib/acd/channel-registry.mjs";
@@ -360,6 +361,7 @@ export default function MultichannelDashboard({
           {personal && <p className="mt-2 max-w-2xl text-xs leading-relaxed text-muted-foreground">{tUi("Your participation across channels. SLA describes the customer’s experience, including waiting before assignment.")}</p>}
         </div>
       )}
+      {personal && <AgentShiftSchedule />}
       <AnalyticsReportFilters
         channel={channel}
         onChannelChange={setChannel}

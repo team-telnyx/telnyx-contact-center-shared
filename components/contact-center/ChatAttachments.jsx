@@ -22,6 +22,17 @@ function ImagePreview({url,name}){
       <img src={url} alt={name} onLoad={()=>setLoaded(true)} onError={()=>setError(true)} className={`h-auto w-auto max-h-[60dvh] max-w-full rounded-lg object-contain ${loaded?"":"opacity-0"}`}/>}
   </div>;
 }
+function AttachmentThumbnail({url,name}) {
+  const tUi = useUiText();
+  const [state,setState] = useState("loading");
+  return <div className="relative grid h-28 w-full min-w-32 place-items-center bg-muted">
+    {state === "loading" && <Skeleton className="absolute inset-0" role="status" aria-label={tUi("Loading image preview")}/>}
+    {state === "error" ? <span className="p-3 text-xs text-muted-foreground">{tUi("Image preview is unavailable.")}</span> :
+      // Authenticated media must use the current browser session, not an image optimizer.
+      // eslint-disable-next-line @next/next/no-img-element
+      <img src={url} alt={name} loading="lazy" onLoad={()=>setState("ready")} onError={()=>setState("error")} className={`h-28 w-full object-contain ${state === "loading" ? "opacity-0" : ""}`}/>}
+  </div>;
+}
 export default function ChatAttachments({files=[],presentation="media"}){
   const tUi = useUiText();
   const [preview,setPreview]=useState(null);
@@ -34,7 +45,7 @@ export default function ChatAttachments({files=[],presentation="media"}){
         {showMedia&&(kind(file)==="image"?<button type="button" className="group/image relative grid w-full place-items-center bg-muted/30" onClick={()=>setPreview(file)} aria-label={tUi("Preview {value0}", { value0: file.name })}>
           {/* Authenticated attachment URLs must use the browser session directly. */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={file.url} alt={file.name} className="block h-auto w-auto max-h-64 max-w-full object-contain" loading="lazy"/>
+          {file.thumbnailUrl ? <AttachmentThumbnail key={file.thumbnailUrl} url={file.thumbnailUrl} name={file.name}/> : <img src={file.url} alt={file.name} className="block h-auto w-auto max-h-64 max-w-full object-contain" loading="lazy"/>}
           <span className="absolute right-2 top-2 rounded-lg bg-black/45 p-1.5 text-white"><Maximize2 className="size-3.5"/></span>
         </button>:kind(file)==="audio"?<div className="p-2"><audio src={file.url} controls preload="metadata" className="h-9 w-64 min-w-0 max-w-full" aria-label={file.name}/></div>
           :kind(file)==="video"?<div className="relative bg-black"><video src={file.url} controls preload="metadata" className="h-auto w-auto max-h-64 max-w-full object-contain" aria-label={file.name}/></div>:null)}

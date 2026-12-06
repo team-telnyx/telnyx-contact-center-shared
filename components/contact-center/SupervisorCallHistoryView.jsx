@@ -2,6 +2,9 @@
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
+import { Sparkles } from "lucide-react";
+import { useAuth } from "@/components/auth-provider";
+import HistoryReview from "./live-copilot/HistoryReview";
 import { InteractionChannel } from "./InteractionChannel";
 import AnalyticsReportFilters from "./AnalyticsReportFilters";
 import { channelDefinition } from "@/lib/acd/channel-registry.mjs";
@@ -124,6 +127,9 @@ export default function SupervisorCallHistoryView({ embedded = false }) {
   const setSupervisorCallHistoryDateRange = useAppStateStore(
     (state) => state.setSupervisorCallHistoryDateRange,
   );
+  const { can, canScreen } = useAuth();
+  const canReview = can("copilot:use") && canScreen("supervisor.ai-copilot") && canScreen("supervisor.analytics.call-history") && can("interactions_history:read");
+  const [reviewId, setReviewId] = useState(null);
   const [items, setItems] = useState([]);
   const [totals,setTotals]=useState({});
   const [loadError,setLoadError]=useState(null);
@@ -138,8 +144,8 @@ export default function SupervisorCallHistoryView({ embedded = false }) {
     queues: [],
     agents: [],
   });
-  const [loading, setLoading] = useState(true);
-  const [hydrated, setHydrated] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [loadedQuery, setLoadedQuery] = useState(null);
   const requestRef = useRef(null);
   const dateRange = useMemo(
     () => resolveCallHistoryDateRange(supervisorCallHistoryDateRange),
@@ -151,11 +157,6 @@ export default function SupervisorCallHistoryView({ embedded = false }) {
   const [total, setTotal] = useState(0);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [selectedInteraction, setSelectedInteraction] = useState(null);
-
-  useEffect(() => {
-    // Wait for the persisted browser state before sending the first request.
-    setHydrated(true);
-  }, []);
 
   const updateDateRangeFilter = (updates) => {
     const next = { ...dateRange, ...updates, range: "custom" };
@@ -188,12 +189,12 @@ export default function SupervisorCallHistoryView({ embedded = false }) {
     return sp.toString();
   }, [page, pageSize, filters, dateRange,channel,search,outcome]);
 
+  const loading = refreshing || loadedQuery !== query;
   const load = useCallback(async () => {
-    if (!hydrated) return;
     requestRef.current?.abort();
     const controller = new AbortController();
     requestRef.current = controller;
-    setLoading(true);
+    setRefreshing(true);
     try {
       const res = await fetch(
         `/api/contact-center/interactions/history?${query}`,
@@ -224,14 +225,21 @@ export default function SupervisorCallHistoryView({ embedded = false }) {
         variant: "error",
       });
     } finally {
-      if (!controller.signal.aborted) setLoading(false);
+      if (!controller.signal.aborted) {
+        setLoadedQuery(query);
+        setRefreshing(false);
+      }
     }
-  }, [hydrated, query]);
+  }, [query]);
 
   useEffect(() => {
-    load();
-    return () => requestRef.current?.abort();
-  }, [load]);
+    // Let the persisted date range hydrate and avoid analyzing intermediate search results.
+    const timer = setTimeout(load, search ? 250 : 0);
+    return () => {
+      clearTimeout(timer);
+      requestRef.current?.abort();
+    };
+  }, [load, search]);
 
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
@@ -244,9 +252,17 @@ export default function SupervisorCallHistoryView({ embedded = false }) {
   const historyMetrics = { total,visible:items.length,completed:Number(totals.completed||0),missed:Number(totals.missed||0),recordings:Number(totals.recordings||0),conversations:Number(totals.conversations||0),evidence:Number(totals.recordings||0)+Number(totals.conversations||0),
     completionRate:pct(Number(totals.completed||0),total),missedRate:pct(Number(totals.missed||0),total),recordingRate:pct(Number(totals.recordings||0),total) };
 
-  const content = (
-    <div className="h-full min-h-0 space-y-4 overflow-y-auto">
+  const reviewing = canReview && !!reviewId;
+  const reportFilters = (
       <AnalyticsReportFilters
+        actions={canReview && (
+          <Button size="sm" data-testid="history-copilot-toggle" aria-pressed={Boolean(reviewing)}
+            disabled={!reviewId && (loading || !!loadError || !items.length)}
+            variant={reviewing ? "default" : "outline"}
+            onClick={() => setReviewId(reviewId ? null : items[0]?.id)}>
+            <Sparkles className="size-4 text-emerald-500" />{tUi("AI Copilot")}
+          </Button>
+        )}
         channel={channel}
         onChannelChange={(value) => { setChannel(value); setPage(1); }}
         range={historyRange}
@@ -273,6 +289,31 @@ export default function SupervisorCallHistoryView({ embedded = false }) {
         </select>
         <Input aria-label={tUi("Search interactions")} placeholder={tUi("Customer, address or interaction ID")} value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} className="h-9 w-full sm:max-w-xs sm:flex-1" />
       </AnalyticsReportFilters>
+  );
+  const pagination = loading || loadError ? null : (
+        <Card className="border-border/70 bg-card shadow-sm">
+          <CardContent className="flex flex-wrap items-center justify-between gap-4 p-4">
+            <div className="text-sm font-medium text-foreground">{tUi("Page ")}{page}{tUi(" of ")}{totalPages}</div>
+            <div className="flex flex-wrap items-center gap-3">
+              <Button size="icon" variant="outline" onClick={() => setPage(1)} disabled={page === 1} className="rounded-full"><IconChevronsLeft className="h-4 w-4" /></Button>
+              <Button size="icon" variant="outline" onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page === 1} className="rounded-full"><IconChevronLeft className="h-4 w-4" /></Button>
+              <Button size="icon" variant="outline" onClick={() => setPage((p) => Math.min(totalPages, p + 1))} disabled={page === totalPages} className="rounded-full"><IconChevronRight className="h-4 w-4" /></Button>
+              <Button size="icon" variant="outline" onClick={() => setPage(totalPages)} disabled={page === totalPages} className="rounded-full"><IconChevronsRight className="h-4 w-4" /></Button>
+              <span className="text-sm font-medium text-foreground ml-2">{tUi("Rows per page")}</span>
+              <Select value={String(pageSize)} onValueChange={(value) => { setPage(1); setPageSize(Number(value)); }}>
+                <SelectTrigger className="w-[110px] rounded-full px-4"><SelectValue placeholder={tUi("Rows")} /></SelectTrigger>
+                <SelectContent>{[10, 25, 50, 100].map((size) => (<SelectItem key={size} value={String(size)}>{size}</SelectItem>))}</SelectContent>
+              </Select>
+            </div>
+          </CardContent>
+        </Card>
+  );
+  const content = reviewing ? (
+    <HistoryReview rows={items} selected={reviewId} setSelected={setReviewId} loading={loading} loadError={loadError} onClose={() => setReviewId(null)}
+      filters={reportFilters} pagination={pagination} onDetails={openDetails} formatDuration={formatDuration} />
+  ) : (
+    <div className="h-full min-h-0 space-y-4 overflow-y-auto">
+      {reportFilters}
           {loading ? <Skeleton className="h-32 w-full"/> : loadError ? <p role="alert" className="mt-4 text-sm text-destructive">{loadError}</p> : <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
             <HistoryMetricCard icon={IconPhoneIncoming} label={tUi("Interactions")} value={formatShortNumber(historyMetrics.total)} detail={tUi("{value0} visible on current page", { value0: formatShortNumber(historyMetrics.visible) })} progress={pct(historyMetrics.visible, Math.max(historyMetrics.total, 1))} chip={tUi("Range")} tone="sky" />
             <HistoryMetricCard icon={IconCheck} label={tUi("Completed")} value={formatShortNumber(historyMetrics.completed)} detail={tUi("{value0}% of matching interactions", { value0: historyMetrics.completionRate })} progress={historyMetrics.completionRate} chip={tUi("Range")} tone="emerald" />
@@ -338,6 +379,7 @@ export default function SupervisorCallHistoryView({ embedded = false }) {
                           <TableCell>{channelDefinition(item.interaction_type).capabilities.conversation ? <Badge variant="outline">{tUi("Conversation")}</Badge> : hasRecording ? <Badge className="bg-green-500/10 text-green-500 border border-green-500/40">{tUi("Available")}</Badge> : <span className="text-xs text-muted-foreground">—</span>}</TableCell>
                           <TableCell className="text-right">
                             <div className="flex items-center justify-end gap-2">
+                              {canReview && <Button size="icon" variant="ghost" aria-label={tUi("Analyze interaction {value0}", { value0: item.id })} onClick={() => setReviewId(item.id)}><Sparkles className="size-4 text-emerald-500" /></Button>}
                               <Button size="icon" variant="ghost" aria-label={tUi("Preview interaction {value0}", { value0: item.id })} onClick={() => openDetails(item)}><IconInfoCircle className="h-4 w-4" /></Button>
                               <Button size="icon" variant="ghost" asChild><Link aria-label={tUi("Open interaction {value0}", { value0: item.id })} href={`/supervisor/interactions-history/${item.id}`}><IconExternalLink className="h-4 w-4" /></Link></Button>
                             </div>
@@ -352,22 +394,7 @@ export default function SupervisorCallHistoryView({ embedded = false }) {
           </CardContent>
         </Card>
 
-        <Card className="border-border/70 bg-card shadow-sm">
-          <CardContent className="flex flex-wrap items-center justify-between gap-4 p-4">
-            <div className="text-sm font-medium text-foreground">{tUi("Page ")}{page}{tUi(" of ")}{totalPages}</div>
-            <div className="flex items-center gap-3">
-              <Button size="icon" variant="outline" onClick={() => setPage(1)} disabled={page === 1} className="rounded-full"><IconChevronsLeft className="h-4 w-4" /></Button>
-              <Button size="icon" variant="outline" onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page === 1} className="rounded-full"><IconChevronLeft className="h-4 w-4" /></Button>
-              <Button size="icon" variant="outline" onClick={() => setPage((p) => Math.min(totalPages, p + 1))} disabled={page === totalPages} className="rounded-full"><IconChevronRight className="h-4 w-4" /></Button>
-              <Button size="icon" variant="outline" onClick={() => setPage(totalPages)} disabled={page === totalPages} className="rounded-full"><IconChevronsRight className="h-4 w-4" /></Button>
-              <span className="text-sm font-medium text-foreground ml-2">{tUi("Rows per page")}</span>
-              <Select value={String(pageSize)} onValueChange={(value) => { setPage(1); setPageSize(Number(value)); }}>
-                <SelectTrigger className="w-[110px] rounded-full px-4"><SelectValue placeholder={tUi("Rows")} /></SelectTrigger>
-                <SelectContent>{[10, 25, 50, 100].map((size) => (<SelectItem key={size} value={String(size)}>{size}</SelectItem>))}</SelectContent>
-              </Select>
-            </div>
-          </CardContent>
-        </Card>
+        {pagination}
     </div>
   );
 

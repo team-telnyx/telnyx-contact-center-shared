@@ -4,6 +4,8 @@ import { statusLabel } from "@/lib/i18n/status-labels.mjs";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
+import InteractionCostsReport from "@/components/contact-center/InteractionCostsReport";
+import CustomerJourney from "@/components/contact-center/CustomerJourney";
 import AnalyticsReportFilters from "@/components/contact-center/AnalyticsReportFilters";
 import MultichannelDashboard from "@/components/contact-center/MultichannelDashboard";
 import { useEffect, useMemo, useState } from "react";
@@ -895,7 +897,8 @@ function SkillsGapView({ data, loading }) {
 
 export default function SupervisorAnalyticsPage() {
   const tUi = useUiText();
-  const [activeReport, setActiveReport] = useState("queue-performance");
+  const [activeReport, setActiveReport] = useState("customer-journey");
+  const [navigationReady, setNavigationReady] = useState(false);
   const [range, setRange] = useState("7d");
   const [dateRange, setDateRange] = useState(() => quickAnalyticsDateRange(7));
   const [channel,setChannel]=useState("all");
@@ -918,10 +921,13 @@ export default function SupervisorAnalyticsPage() {
       if (saved && ANALYTICS_RAIL_ITEMS.some((item) => item.id === saved)) setActiveReport(saved);
     } catch {
       // Ignore storage errors so analytics still works without persisted UI state.
+    } finally {
+      setNavigationReady(true);
     }
   }, []);
 
   useEffect(() => {
+    if (!navigationReady) return;
     persistAnalyticsSection(activeReport);
     try {
       const url = new URL(window.location.href);
@@ -930,7 +936,7 @@ export default function SupervisorAnalyticsPage() {
         window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
       }
     } catch {}
-  }, [activeReport]);
+  }, [activeReport, navigationReady]);
 
   const analyticsQuery = useMemo(() => {
     const sp = new URLSearchParams();
@@ -966,7 +972,7 @@ export default function SupervisorAnalyticsPage() {
       }
     }
     // Call history embeds its own view with dedicated data loading.
-    if (["call-history","queue-performance","agent-performance","abandonment","wrapup-codes"].includes(activeReport)) {
+    if (["interaction-costs","customer-journey","call-history","queue-performance","agent-performance","abandonment","wrapup-codes"].includes(activeReport)) {
       setLoading(false);
       return undefined;
     }
@@ -976,7 +982,7 @@ export default function SupervisorAnalyticsPage() {
     };
   }, [analyticsQuery, refreshNonce, activeReport]);
 
-  const { queues: queueOptions, loading: queuesLoading, error: queuesError } = useAnalyticsQueueOptions(refreshNonce);
+  const { queues: queueOptions, loading: queuesLoading, error: queuesError } = useAnalyticsQueueOptions(refreshNonce, navigationReady);
 
   const setQuickAnalyticsRange = (days) => {
     setRange(`${days}d`);
@@ -985,6 +991,7 @@ export default function SupervisorAnalyticsPage() {
 
   const reportFilters = (
     <AnalyticsReportFilters
+      heading={activeReport === "customer-journey" ? <h1 className="mr-2 text-2xl font-semibold tracking-tight">{tUi("Customer Journey")}</h1> : null}
       channel={channel}
       onChannelChange={setChannel}
       range={range}
@@ -1010,7 +1017,7 @@ export default function SupervisorAnalyticsPage() {
       <main className={SECTION_RAIL_PAGE_GRID_CLASS} style={{ gridTemplateColumns: `${SECTION_RAIL_WIDTH} minmax(0,1fr)` }}>
         <SectionRail items={ANALYTICS_RAIL_ITEMS} activeId={activeReport} onSelect={setActiveReport} ariaLabel={tUi("Supervisor analytics reports")} screenGroup="supervisor.analytics" />
         <section className="h-full min-h-0 overflow-hidden">
-          {activeReport === "call-history" ? (
+          {activeReport === "interaction-costs" ? <InteractionCostsReport filters={reportFilters} from={toIsoDateTime(dateRange.from)} to={toIsoDateTime(dateRange.to)} channel={channel} queue={queueFilter} refreshNonce={refreshNonce} /> : activeReport === "customer-journey" ? <CustomerJourney filters={reportFilters} from={toIsoDateTime(dateRange.from)} to={toIsoDateTime(dateRange.to)} queue={queueFilter} refreshNonce={refreshNonce} /> : activeReport === "call-history" ? (
             <SupervisorCallHistoryView embedded />
           ) : ["queue-performance","agent-performance","abandonment","wrapup-codes"].includes(activeReport) ? (<div className="h-full overflow-y-auto"><MultichannelDashboard key={activeReport} report={activeReport}/></div>) : (
           <div className="h-full min-h-0 space-y-4 overflow-y-auto">

@@ -104,6 +104,7 @@ async function POST_handler(request, _context, authz) {
     const supervisorSipUri = `sip:${telephonyUserName}@sip.telnyx.com`;
     supervisionIntent = await reserveSupervisionVoice(pool, {
       agentId: String(user.id),
+      authSessionId: user.authSessionId,
       requestId: body.requestId,
       target: supervisorSipUri,
       supervisedCallControlId: superviseCallControlId,

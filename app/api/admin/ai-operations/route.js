@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { getPostgresPool } from '@/lib/postgres.mjs';
 import { withPermission } from '@/lib/authz/guard';
 import { AI_OPERATIONS, operationConfigSchema } from '@/lib/ai-operations/catalog.mjs';
+import {imageProvider} from '@/lib/ai-operations/image-model.mjs';
 import { parseChatCopilotSettings } from '@/lib/contact-center/chat-copilot-settings.mjs';
 import { aiOperationsPayload as payload, operationRevision as revision, COPILOT_CHANNELS as channels } from '@/lib/ai-operations/settings-payload.mjs';
 export const dynamic='force-dynamic';
@@ -12,11 +13,16 @@ async function GET_handler(_request,_context,authz){
   const result=await pool.query("SELECT cc_settings FROM app_settings WHERE id='default'");
   return NextResponse.json(payload(result.rows[0]?.cc_settings||{},authz.can('system_settings:update')),{headers:{'Cache-Control':'no-store'}});
 }
-const schema=z.object({id:z.enum(AI_OPERATIONS.map(x=>x.id)),revision:z.string().length(64),config:operationConfigSchema,channel:z.enum(channels).optional(),copilot:z.unknown().optional()}).strict();
+const schema=z.union([
+  z.strictObject({id:z.enum(AI_OPERATIONS.map(x=>x.id)), revision:z.string().length(64), config:operationConfigSchema, channel:z.enum(channels).optional(), copilot:z.unknown().optional()}),
+  z.strictObject({id:z.literal('image-generation'), revision:z.string().length(64), config:z.strictObject({model:z.string().min(1).max(200)})}),
+]);
 async function PUT_handler(request,_context,authz){
   const parsed=schema.safeParse(await request.json().catch(()=>null));
   if(!parsed.success)return NextResponse.json({error:'Invalid AI settings. Select an operation and keep instructions within 6,000 characters.'},{status:400});
   const {id,revision:expected,config,channel,copilot}=parsed.data;
+  if (id === 'image-generation' && !imageProvider(config.model))
+    return NextResponse.json({error:'Choose an available image generation model.'},{status:400});
   let normalized;
   try{
     if(channel&&id!=='reply-suggestions')throw Error('Channel configuration is only available for reply suggestions');

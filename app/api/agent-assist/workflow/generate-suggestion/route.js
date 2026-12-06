@@ -69,6 +69,7 @@ async function POST_handler(request) {
       conversationContext,
       blockedItem,
       itemStatus,
+      adaptive = false,
     } = body;
 
     if (!itemLabel) {
@@ -128,7 +129,10 @@ async function POST_handler(request) {
       const earliest = await isEarliestReadBackItem(pool, workflowId, itemId);
       if (earliest !== false) {
         const orderedSlots = await buildOrderedFilledSlots(pool, workflowId, prefilledSlots || {});
-        const readBack = buildReadBackSuggestion({ orderedSlots, rawSlots: prefilledSlots || {} });
+        const readBack = buildReadBackSuggestion({ orderedSlots, rawSlots: adaptive ? {} : prefilledSlots || {} });
+        if (adaptive && readBack) {
+          return NextResponse.json({ ok: true, suggestion: readBack, model: "template" });
+        }
         if (readBack) {
           // The generic (non-transport) branch of buildReadBackSuggestion
           // already appends its own "Is that all correct..." question, so
@@ -185,6 +189,7 @@ async function POST_handler(request) {
     // or generic phrasing). Prefer this over an LLM round-trip so the right
     // panel can appear in milliseconds after the target item is selected.
     const fastTemplate = resolveFastSuggestionTemplate({
+      ...(adaptive ? { slotTemplates: Object.create(null) } : {}),
       itemType,
       itemLabel,
       slotName: slotName || conversationContext?.targetSlotName || null,
@@ -225,7 +230,6 @@ async function POST_handler(request) {
       targetMode,
       conversationContext,
       blockedItem,
-      prefilledSlots,
       itemStatus,
     });
 

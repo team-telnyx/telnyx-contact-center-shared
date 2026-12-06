@@ -4,7 +4,7 @@ description: Build, connect, test, import, and operate visual call and applicati
 audiences: [admin, owner]
 keywords: [call flow, app flow, voice flow, automation]
 owner: contact-center
-lastReviewed: 2026-07-11
+lastReviewed: 2026-12-06
 ---
 
 Open **Admin → Automations → Call & App Flows**. A flow is a directed graph: one initiator starts an execution, nodes perform work, and edges select what runs next.
@@ -21,8 +21,29 @@ Use search, **Import**, or **Create Flow**. Each row shows the initiator, assign
 | HTTP Request | An API request should start an application flow. |
 | Form Submit | A form button should run a data action. |
 | Outbound Campaign | A campaign/contact record starts an outbound call. |
+| Process Start | A user, integration or parent flow launches a case with its own stages and SLA. |
 
 Only one initiator should define the entry point. The rest of the graph is composed from the [node reference](/help/administration/call-flows/nodes).
+
+## Design a flow with AI Copilot
+
+Open **AI Copilot** in the left rail. Choose a group in the first row, then select a request in the second row. You can edit the request before sending it. Each flow type has its own examples. Select a node first to target an edit.
+
+For example, in a Call Flow, ask “Answer incoming calls, say ‘Welcome to support’, then route to the Support queue after the greeting ends.” An incoming call needs a Call Flow. If you are in an App Flow, open a separate Call Flow draft when prompted.
+
+Review the proposed diagram and choose **Apply to draft** or discard the proposal. **Undo** restores the previous diagram while the applied version is unchanged. Applying a proposal leaves saving, publishing and running the flow under your control.
+
+A green check indicates that a node has no outstanding configuration items. Select an amber item on the node or in the validator to open its settings. For example, choose an available queue, select a recording, or configure a published form, task queue and field mapping. Resolve all blocking errors before saving. Review the behavior of each branch and test the flow before publishing. Keep credentials out of the conversation.
+
+## Process tasks
+
+Select **Process** in the shared editor. Add **Process Start**, choose the launch sources and define the overall SLA. Connect a **Human Form** to collect information. Choose its published form, field access rules, queue, priority and required skills. Set the stage SLA and warning recipients.
+
+Enable the Task channel for the destination queue and eligible users in **Channels & Utilization**. Set the maximum simultaneous tasks and the capacity each task consumes. Save the queue configuration with its main **Save** button.
+
+Connect later stages and finish each path with **End Process**. Save and publish the definition, then launch a case from an allowed source. In the supervisor's process monitor, verify the current stage, assignment, overall deadline and stage deadline. For asynchronous integrations, configure [Wait for External Result](/help/administration/call-flows/nodes/process-wait).
+
+During an automated stage, supervisors with queue or agent restrictions retain visibility through the most recent human stage. When another team takes ownership of a human stage, its queue and agent determine who can monitor the case.
 
 ## Recommended build order
 

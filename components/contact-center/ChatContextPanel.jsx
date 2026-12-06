@@ -6,6 +6,9 @@ import { useUiText } from "@/components/i18n/use-ui-text";
 import { useEffect,useState } from "react";
 import { BarChart3,Brain,Braces,Coins,RefreshCw,SlidersHorizontal } from "lucide-react";
 import { Tabs,TabsList,TabsTrigger,TabsContent } from "@/components/ui/tabs";
+import { Skeleton } from "@/components/ui/skeleton";
+import { parseInsightResult } from "@/lib/ai/insight-markdown.mjs";
+import { InsightResult } from "./InsightMarkdown";
 import ChatCopilotPanel from "./ChatCopilotPanel";
 import { CopyChatText } from "./ChatMessageBubble";
 
@@ -40,16 +43,27 @@ export default function ChatContextPanel({workItemId,seed,onInsert,canInsert,han
       <div className="flex shrink-0 items-center justify-between px-4 pt-4"><h3 className="text-sm font-semibold">{tab==="insights"?tUi("AI handoff insights"):tab==="metadata"?tUi("Interaction metadata"):tab==="variables"?tUi("Dynamic variables"):tUi("Conversation costs")}</h3><button type="button" className="rounded-lg p-2 text-muted-foreground hover:bg-muted" onClick={refresh} aria-label={tUi("Refresh AI context")} disabled={loading}><RefreshCw className={`size-3.5 ${loading?"animate-spin":""}`}/></button></div>
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4 pt-2">
         {error&&<p role="alert" className="rounded-lg bg-destructive/10 p-3 text-xs text-destructive">{error}</p>}
-        {loading&&!data&&<p className="text-xs text-muted-foreground" role="status">{tUi("Loading conversation details…")}</p>}
         {tab==="insights"&&<>
           {summary?<><div className="flex flex-wrap gap-2">{[summary.intent,summary.sentiment].filter(Boolean).map((v,i)=><span key={i} className="rounded-full border bg-violet-500/5 px-2.5 py-1 text-[10px] font-medium">{v}</span>)}</div>
-            <div className="space-y-2 rounded-xl border bg-violet-500/[0.04] p-4"><p className="text-[10px] font-semibold uppercase tracking-wide text-violet-700 dark:text-violet-300">{tUi("Summary for the agent")}</p><p className="whitespace-pre-wrap break-words text-[13px] leading-relaxed">{summary.summary}</p><p className="border-t pt-2 text-xs leading-relaxed text-muted-foreground">{summary.reason}</p></div></>:<p className="text-xs text-muted-foreground">{tUi("This conversation started directly with the contact center.")}</p>}
-          {data?.insights.map((i,index)=><article key={i.id||index} className="rounded-xl border p-4"><h4 className="mb-2 text-xs font-semibold">{i.name}</h4><p className="whitespace-pre-wrap break-words text-xs leading-relaxed text-muted-foreground">{i.result}</p></article>)}
+            <div className="min-w-0 space-y-2 rounded-xl border bg-violet-500/[0.04] p-4">
+              <p className="text-[10px] font-semibold uppercase tracking-wide text-violet-700 dark:text-violet-300">{tUi("Summary for the agent")}</p>
+              <InsightResult value={parseInsightResult(summary.summary)} compact className="text-[13px]" />
+              {summary.reason && <div className="border-t pt-2 text-muted-foreground"><InsightResult value={parseInsightResult(summary.reason)} compact /></div>}
+            </div></>:data&&<p className="text-xs text-muted-foreground">{tUi("This conversation started directly with the contact center.")}</p>}
+          {data?.insights.map((insight,index)=>(
+            <article key={`${insight.id || ""}-${index}`} className="min-w-0 rounded-xl border p-4">
+              <h4 className="mb-2 text-xs font-semibold">{insight.name}</h4>
+              <InsightResult value={parseInsightResult(insight.result)} compact className="text-muted-foreground" />
+            </article>
+          ))}
           {data&&!data.insights.length&&<p className="text-xs text-muted-foreground">{data.insightsUnavailable?tUi("Additional provider insights are currently unavailable."):tUi("Additional insights will appear when Telnyx makes them available.")}</p>}
         </>}
-        {tab==="metadata"&&<Fields values={data?.metadata}/>}
-        {tab==="variables"&&<><p className="text-xs leading-relaxed text-muted-foreground">{tUi("Context passed from the website to the AI assistant.")}</p><Fields values={data?.variables}/></>}
-        {tab==="costs"&&<>
+        {loading&&!data&&<div role="status" aria-label={tUi("Loading conversation details…")} className="space-y-3">
+          <Skeleton className="h-16 w-full rounded-xl"/><Skeleton className="h-28 w-full rounded-xl"/>
+        </div>}
+        {data&&tab==="metadata"&&<Fields values={data.metadata}/>}
+        {data&&tab==="variables"&&<><p className="text-xs leading-relaxed text-muted-foreground">{tUi("Context passed from the website to the AI assistant.")}</p><Fields values={data.variables}/></>}
+        {data&&tab==="costs"&&<>
           <div className="rounded-xl border bg-muted/20 p-4"><p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{tUi("AI assistant · provider billing")}</p><p className="mt-2 text-xl font-semibold tabular-nums">{money(data?.costs?.assistant?.total,data?.costs?.assistant?.currency)}</p><p className="mt-1 text-[11px] text-muted-foreground">{data?.costs?.assistant?.total==null?tUi("Telnyx has not returned a billing record for this chat."):tUi("Reported by Telnyx for this conversation.")}</p></div>
           <div className="rounded-xl border border-violet-200/60 bg-violet-500/[0.04] p-4 dark:border-violet-800/40"><p className="text-[10px] font-semibold uppercase tracking-wider text-violet-700 dark:text-violet-300">{tUi("AI Copilot · estimated inference cost")}</p><p className="mt-2 text-xl font-semibold tabular-nums">{generations.length?money(known.length?copilotTotal:null):tUi("No generations yet")}</p><p className="mt-1 text-[11px] text-muted-foreground">{generations.length}{tUi(" requests · ")}{known.length<generations.length?tUi("Some pricing is unavailable"):tUi("Based on returned token usage and model pricing")}</p></div>
           {generations.map((g,i)=><div key={i} className="space-y-1 rounded-xl border p-3 text-xs"><div className="flex items-center justify-between gap-2"><span className="truncate font-medium" title={g.model}>{g.model?.split("/").at(-1)}</span><span className="shrink-0 tabular-nums">{money(g.usage?.estimatedCostUsd, "USD", tUi)}</span></div><p className="text-[10px] text-muted-foreground">{g.usage?.inputTokens??"—"}{tUi(" input · ")}{g.usage?.outputTokens??"—"}{tUi(" output tokens")}</p></div>)}

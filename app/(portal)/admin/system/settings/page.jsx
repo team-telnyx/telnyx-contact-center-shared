@@ -348,7 +348,7 @@ export default function SystemSettingsPage() {
             </CardHeader>
             <CardContent className="space-y-5">
               <fieldset disabled={saving || sla.saving} className="min-w-0 space-y-5">
-              {selectedId === "notificationSounds" ? <NotificationSoundSettings value={settings.notificationSounds} onChange={notificationSounds => setSettings(current => ({ ...current, notificationSounds }))} embedded disabled={saving} /> : selectedId === "sla" ? <SlaSettingsFields controller={sla} compact showSave={false} /> :
+              {selectedId === "notificationSounds" ? <NotificationSoundSettings value={settings.notificationSounds} onChange={notificationSounds => setSettings(current => ({ ...current, notificationSounds }))} embedded disabled={saving} /> : selectedId === "sla" ? <SlaSettingsFields controller={sla} compact /> :
               lifecycleSelected ? (
                 <div className="divide-y">
                   <section className="space-y-2 pb-5">
@@ -437,8 +437,9 @@ export default function SystemSettingsPage() {
                         language={selected.announcement_language}
                         previewText={selected.announcement_text}
                         voiceApiKeyRef={selected.announcement_voice_api_key_ref || ""}
+                        onVoiceApiKeyRefChange={ref => update({announcement_voice_api_key_ref:ref})}
                         providerModelFullWidth
-                        onChange={({ voice, language }) => update({ announcement_voice: voice, announcement_language: language })}
+                        onChange={({ voice, language, voiceApiKeyRef }) => update({ announcement_voice: voice, announcement_voice_api_key_ref:voiceApiKeyRef, announcement_language: language })}
                       />
                     </div>
                     <div className="space-y-2">

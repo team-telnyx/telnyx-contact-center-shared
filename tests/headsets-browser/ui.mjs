@@ -4,7 +4,7 @@ import path from 'node:path';
 import {createServer} from 'node:http';
 import {build} from 'esbuild';
 import puppeteer from 'puppeteer';
-const output=process.env.HEADSET_UI_OUTPUT || 'the internal documentation';await fs.mkdir(output,{recursive:true});
+const output=process.env.HEADSET_UI_OUTPUT || 'tmp/headsets-reconnect-artwork-2026-10-19';await fs.mkdir(output,{recursive:true});
 const bundle=await build({entryPoints:['tests/headsets-browser/entry.jsx'],bundle:true,write:false,format:'iife',platform:'browser',jsx:'automatic',alias:{'@':process.cwd()},define:{'process.env.NODE_ENV':'"test"'},banner:{js:'window.process={env:{NODE_ENV:"test"}};'},plugins:[{name:'headset-fixtures',setup(b){
  b.onResolve({filter:/client-headset-service$/},()=>({path:path.resolve('tests/headsets-browser/mock-client.mjs')}));
  b.onResolve({filter:/use-ui-text$/},()=>({path:'i18n',namespace:'fixture'}));
@@ -32,6 +32,26 @@ const settled=selector=>page.waitForFunction(selector=>{
 }, {},selector);
 try{
  await page.setViewport({width:1280,height:900});await page.goto(`http://127.0.0.1:${server.address().port}`);await page.waitForFunction(()=>window.testHeadsets?.service.getDevices().length===3);
+ await step('a new headset marks the trigger without taking focus or opening settings',async()=>{
+  await page.waitForFunction(()=>document.querySelector('[data-testid="headset-trigger"]'));
+  await page.evaluate(()=>window.testHeadsets.ready);
+  const plug=()=>page.evaluate(()=>{const button=[...document.querySelectorAll('button')].find(b=>b.textContent==='Connect new test headset');button.focus();button.click()});
+  await plug();
+  await page.waitForSelector('[data-testid="headset-change"]');
+  assert.equal(await page.$('[data-testid="headset-quick-panel"]'),null);
+  assert.equal(await page.evaluate(()=>document.activeElement.textContent),'Connect new test headset');
+  await page.click('[data-testid="headset-trigger"]');
+  await page.waitForFunction(()=>document.querySelector('[data-testid="headset-quick-panel"]')?.textContent.includes('New test headset'));
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('[data-testid="headset-quick-panel"]',{hidden:true});
+  await plug();
+  assert.equal(await page.$('[data-testid="headset-change"]'),null);
+  await page.click('[data-testid="headset-trigger"]');
+  await page.evaluate(()=>[...document.querySelectorAll('button')].find(b=>b.textContent==='Keep current audio').click());
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('[data-testid="headset-quick-panel"]',{hidden:true});
+  await page.evaluate(()=>[...document.querySelectorAll('button')].find(b=>b.textContent==='Connect test headset').click());
+ });
  await step('compact panel anchored under trigger, with three device/audio selectors',async()=>{
   await page.click('[data-testid="headset-trigger"]');await page.waitForSelector('[data-testid="headset-quick-panel"]');await page.waitForFunction(()=>document.querySelectorAll('[data-testid="headset-quick-panel"] select').length===3);
   const rects=await page.evaluate(()=>{const a=document.querySelector('[data-testid="headset-trigger"]').getBoundingClientRect(),b=document.querySelector('[data-testid="headset-quick-panel"]').getBoundingClientRect();return {triggerBottom:a.bottom,panelTop:b.top,width:b.width};});assert(rects.panelTop>=rects.triggerBottom);assert(rects.width<=330);assert.equal(await page.$('[data-testid="headset-dialog"]'),null);

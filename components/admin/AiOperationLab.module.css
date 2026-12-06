@@ -1,0 +1,59 @@
+/* Keep the tab strip pinned under the section heading in the sheet scroller. */
+.section > [data-slot="accordion-content"][data-state="open"] {
+  overflow: visible;
+}
+
+/* The webhook viewer normally scrolls horizontally. Chat messages can span
+   thousands of characters, so wrap them while keeping the gutter separate. */
+.viewer {
+  --gutter: 3.25rem;
+}
+
+.viewer > div:first-child {
+  min-width: 0;
+}
+
+.viewer pre,
+.viewer code {
+  font-family: var(--font-geist-mono, ui-monospace), monospace !important;
+  line-height: 1.25rem !important;
+  white-space: pre-wrap !important;
+  overflow-wrap: anywhere;
+  word-break: normal !important;
+  background: transparent !important;
+}
+
+.viewer pre {
+  padding: 0.75rem 1rem 0.75rem 0 !important;
+}
+
+.viewer code {
+  display: block;
+  padding-left: var(--gutter) !important;
+}
+
+.viewer :global(.linenumber) {
+  width: var(--gutter);
+  min-width: 0 !important;
+  margin-left: calc(-1 * var(--gutter));
+  color: var(--muted-foreground) !important;
+  font-size: 0.75rem;
+  font-style: normal !important;
+  user-select: none;
+}
+
+@media (max-width: 640px) {
+  .viewer {
+    --gutter: 2rem;
+  }
+  .viewer pre {
+    font-size: 0.75rem !important;
+  }
+  .viewer :global(.linenumber) {
+    padding-right: 0.5rem !important;
+  }
+}
+
+:global(html:not(.dark)) .viewer pre {
+  filter: brightness(0.8);
+}

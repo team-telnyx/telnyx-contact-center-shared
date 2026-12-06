@@ -37,8 +37,16 @@ export default function AiCopilotPage(){
   const [models,setModels]=useState([]),[catalogError,setCatalogError]=useState(''),[catalogLoading,setCatalogLoading]=useState(true);
   const editor=useRef(null);
   const [defaultDraft,setDefaultDraft]=useState(null),[savingDefault,setSavingDefault]=useState(false),[confirmApply,setConfirmApply]=useState(false),[applying,setApplying]=useState(false);
-  async function load(){setLoading(true);setError('');try{const next=await api();setData(next);setDraft(null);}catch(err){setError(err.message);}finally{setLoading(false);}}
-  useEffect(()=>{load();},[]);
+  const [imageDraft,setImageDraft]=useState(null),[savingImage,setSavingImage]=useState(false);
+  const [loadAttempt,setLoadAttempt]=useState(0);
+  function load(){setLoading(true);setError('');setLoadAttempt(attempt=>attempt+1);}
+  useEffect(()=>{
+    let active=true;
+    api().then(next=>{if(active){setData(next);setDraft(null);}})
+      .catch(err=>{if(active)setError(err.message);})
+      .finally(()=>{if(active)setLoading(false);});
+    return()=>{active=false;};
+  },[loadAttempt]);
   useEffect(()=>{const controller=new AbortController();fetch('/api/admin/system-settings?catalog=copilot',{cache:'no-store',signal:controller.signal})
     .then(async response=>{const next=await response.json();if(!response.ok||next.error)throw Error(next.error||'Model catalog unavailable');setModels(next.models);})
     .catch(err=>{if(err.name!=='AbortError')setCatalogError(err.message);}).finally(()=>{if(!controller.signal.aborted)setCatalogLoading(false);});return()=>controller.abort();},[]);
@@ -46,13 +54,25 @@ export default function AiCopilotPage(){
   const value=draft||operation?.config;
   const effectiveCopilot=copilot||data?.copilots[channel]||data?.copilots.chat;
   const dirty=Boolean(draft||copilot);
+  const unsavedChanges=dirty || (defaultDraft!==null && defaultDraft!==(data?.defaultModel?.saved||'')) ||
+    (imageDraft!==null && imageDraft.model!==data?.imageGeneration?.model);
   const writable=data?.canEdit&&!saving;
   function choose(id){if(id===selected)return;if(dirty&&!window.confirm(tUi("Discard unsaved changes?")))return;setSelected(id);setDraft(null);setCopilot(null);setChannel('chat');setInherit(false);requestAnimationFrame(()=>{editor.current?.scrollTo({top:0});if(window.innerWidth<1280)editor.current?.scrollIntoView({behavior:'smooth'});});}
   function chooseChannel(next){if(dirty&&!window.confirm(tUi("Discard unsaved changes?")))return;setDraft(null);setCopilot(null);setChannel(next);setInherit(next!=='chat'&&!data.copilots[next]);}
-  useEffect(()=>{if(!dirty)return;const guard=event=>{event.preventDefault();event.returnValue='';};window.addEventListener('beforeunload',guard);return()=>window.removeEventListener('beforeunload',guard);},[dirty]);
+  useEffect(()=>{if(!unsavedChanges)return;const guard=event=>{event.preventDefault();event.returnValue='';};window.addEventListener('beforeunload',guard);return()=>window.removeEventListener('beforeunload',guard);},[unsavedChanges]);
   async function save(){setSaving(true);try{const next=await api({id:selected,revision:operation.revision,config:value,...(selected==='reply-suggestions'?{channel,copilot:inherit?null:effectiveCopilot}:{})});setData(next);setDraft(null);setCopilot(null);notify({title:'AI settings saved',description:'Applies to subsequent AI requests.',variant:'success'});}catch(err){notify({title:'Save failed',description:err.message,variant:'error'});}finally{setSaving(false);}}
   const options=operation&&value?.model&&!models.some(m=>m.id===value.model)?[{id:value.model,name:value.model},...models]:models;
   const platform=data?.defaultModel;
+  const image=data?.imageGeneration;
+  async function saveImageModel(){
+    setSavingImage(true);
+    try {
+      const next=await api({id:'image-generation',revision:imageDraft.revision,config:{model:imageDraft.model}});
+      setData(next);setImageDraft(null);
+      notify({title:'AI settings saved',description:'Applies to subsequent AI requests.',variant:'success'});
+    } catch(err){notify({title:'Save failed',description:err.message,variant:'error'});}
+    finally{setSavingImage(false);}
+  }
   const defaultValue=defaultDraft??platform?.saved??'';
   const defaultOptions=defaultValue&&!models.some(m=>m.id===defaultValue)?[{id:defaultValue,name:defaultValue},...models]:models;
   const defaultDirty=defaultDraft!==null&&defaultDraft!==(platform?.saved||'');
@@ -70,6 +90,17 @@ export default function AiCopilotPage(){
           {defaultDirty&&<p className="text-xs text-amber-600 dark:text-amber-400">{tUi("Save the default model before applying it to all operations.")}</p>}
         </CardContent></Card>
         <AlertDialog open={confirmApply} onOpenChange={open=>{if(!applying)setConfirmApply(open);}}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>{tUi("Apply the default model to all AI operations?")}</AlertDialogTitle><AlertDialogDescription>{tUi("All {value0} AI operations listed in AI Copilot and every reply suggestion channel will stop using their own model and inherit {value1}. This overwrites their current model settings. Business instructions, token limits and knowledge buckets are kept. Workflow and scorecard models are not changed.", { value0: data.operations.length, value1: platform?.model||'' })}</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel disabled={applying}>{tUi("Cancel")}</AlertDialogCancel><AlertDialogAction onClick={event=>{event.preventDefault();applyToAll();}} disabled={applying}>{applying?tUi("Applying…"):tUi("Apply to all")}</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
+        <Card><CardHeader><CardTitle>{tUi("Image generation")}</CardTitle></CardHeader>
+          <CardContent className="space-y-3">
+            <Label htmlFor="ai-image-model">{tUi("Image generation model")}</Label>
+            <AIModels id="ai-image-model" value={imageDraft?.model ?? image.model} models={image.models}
+              onValueChange={model=>setImageDraft({model,revision:imageDraft?.revision ?? image.revision})}
+              placeholder={image.model} disabled={!data.canEdit || savingImage || !image.models.length} triggerClassName="border bg-background"/>
+            <p className="text-xs text-muted-foreground">{tUi("AI Copilot uses this model for illustrations in admin conversations, independently of the chat model.")}</p>
+            {!image.provider && <p role="status" className="text-sm text-destructive">{tUi("The configured image generator is unavailable. Check its provider credentials or select another model.")}</p>}
+            {data.canEdit && <Button onClick={saveImageModel} disabled={!imageDraft || imageDraft.model===image.model || savingImage}>
+              <Save className="mr-2 size-4"/>{savingImage?tUi("Saving…"):tUi("Save image model")}</Button>}
+          </CardContent></Card>
         <div><h2 className="text-lg font-semibold">{tUi("AI operations ")}<span className="ml-2 text-sm text-muted-foreground">{data.operations.length}</span></h2><p className="mt-1 text-sm text-muted-foreground">{tUi("Each card is one platform feature that uses an LLM. Select a card to choose its model (empty = platform default) and business guidance in the side panel.")}</p></div>
         {[...new Set(data.operations.map(item=>item.group))].map(group=><div key={group} className="space-y-3"><h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{group}</h3><div className="grid gap-3 2xl:grid-cols-2">{data.operations.filter(item=>item.group===group).map(item=><button type="button" key={item.id} aria-pressed={selected===item.id} aria-controls="ai-operation-editor" onClick={()=>choose(item.id)} className={cn('rounded-2xl border bg-card p-5 text-left transition-colors hover:border-foreground/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',selected===item.id&&'border-telnyx-green bg-telnyx-green/5')}>
           <div className="mb-3 flex items-center gap-3"><span className="rounded-xl bg-violet-500/10 p-2.5 text-violet-500"><Brain className="size-5"/></span><span className="flex-1 font-semibold">{item.title}</span>{selected===item.id?<Check className="size-4 text-telnyx-green"/>:<ChevronRight className="size-4 text-muted-foreground"/>}</div>
@@ -81,7 +112,7 @@ export default function AiCopilotPage(){
           {!data.canEdit&&<p className="text-sm text-muted-foreground"><LockKeyhole className="mr-2 inline size-4"/>{tUi("Read-only. Updating requires System settings permission.")}</p>}
           {selected==='reply-suggestions'&&<div className="flex flex-wrap gap-1">{channels.map(item=><Button key={item} disabled={saving} type="button" size="sm" variant={channel===item?'secondary':'ghost'} onClick={()=>chooseChannel(item)}>{item==='sms'?tUi("SMS"):item==='whatsapp'?tUi("WhatsApp"):item==='email'?tUi("Email"):tUi("Chat")}</Button>)}</div>}
           <div className="rounded-xl border p-3"><h3 className="mb-2 text-sm font-semibold">{tUi("Where this is used")}</h3><ul className="list-inside list-disc space-y-1 text-xs text-muted-foreground">{operation.usage?.screens.map(screen=><li key={screen}>{screen}</li>)}</ul><p className="mt-2 text-xs text-muted-foreground">{operation.usage?.context}</p></div>
-          <AiOperationLab key={selected} operation={operation} config={value} copilot={selected==='reply-suggestions'?effectiveCopilot:undefined} models={options} canTest={data.canEdit}/>
+          <AiOperationLab key={selected} operation={operation} config={value} copilot={selected==='reply-suggestions'?effectiveCopilot:undefined} models={options} defaultModel={platform?.model} catalogLoading={catalogLoading} catalogError={catalogError} canTest={data.canEdit}/>
           <fieldset disabled={!writable} className="min-w-0 space-y-5">
           {selected==='reply-suggestions'?<>
             {channel!=='chat'&&<label className="flex items-center justify-between gap-3 text-sm">{tUi("Use Chat defaults")}<Switch checked={inherit} onCheckedChange={checked=>{setInherit(checked);setCopilot({...effectiveCopilot});}}/></label>}

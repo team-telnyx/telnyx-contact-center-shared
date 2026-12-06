@@ -1,5 +1,7 @@
 "use client";
+import { isBusinessIntent } from "@/lib/agent-assist/turn-analysis-config.mjs";
 import { operationalStatusLabel } from "@/lib/i18n/interaction-labels.mjs";
+import { TranscriptTranslation } from "./TranscriptTranslation";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
@@ -91,7 +93,7 @@ function calculateSummary(transcriptions) {
   const intentCounts = new Map();
   const tagCounts = new Map();
   for (const item of transcriptions) {
-    if (item.intent) {
+    if (isBusinessIntent(item.intent)) {
       intentCounts.set(item.intent, (intentCounts.get(item.intent) || 0) + 1);
     }
     if (Array.isArray(item.tags)) {
@@ -179,6 +181,7 @@ function TranscriptionBubble({ transcription }) {
         <p className="text-sm leading-relaxed mb-2">
           {transcription.transcript}
         </p>
+        <TranscriptTranslation turn={transcription} isCustomer={isInbound} />
 
         {Array.isArray(transcription.tags) && transcription.tags.length > 0 && (
           <div className="flex flex-wrap gap-1">

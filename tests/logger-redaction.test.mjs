@@ -2,6 +2,14 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { sanitizeLogPayload } from "../lib/logger/redaction.mjs";
 
+test("actor correlation keeps account UUIDs and redacts token-shaped strings", () => {
+  const uuid = "00000000-0000-4000-8000-000000000001";
+  assert.equal(sanitizeLogPayload({actorId: uuid}).actorId, uuid);
+  assert.equal(sanitizeLogPayload({actor_id: uuid}).actor_id, uuid);
+  const token = "testSecret01234567890123456789012345";
+  assert.notEqual(sanitizeLogPayload({actorId: token}).actorId, token);
+});
+
 test("safe debug identifier keys only bypass token-shaped string redaction", () => {
   const safeString = "018f0ef2-9a2c-7c6b-a5a6-8327b631d771";
   assert.equal(sanitizeLogPayload({ flowId: safeString }).flowId, safeString);

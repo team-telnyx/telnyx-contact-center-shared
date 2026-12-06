@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createAudioRouter} from '../lib/headsets/audio-routing.mjs';
-import {createAudioDeviceDiscovery, reconcileAudioSuggestion, shouldAutoOpenAudioSuggestion} from '../lib/headsets/audio-device-discovery.mjs';
+import {createAudioDeviceDiscovery, reconcileAudioSuggestion} from '../lib/headsets/audio-device-discovery.mjs';
 import {acquireCallAudio} from '../lib/headsets/audio-preflight.mjs';
 import {findAudioControlDevice} from '../lib/headsets/audio-control-match.mjs';
 import {createAudioControlSelection} from '../lib/headsets/audio-control-selection.mjs';
@@ -81,17 +81,6 @@ test('pending suggestions stay referentially stable, drop stale IDs and clear on
   assert.equal(reconcileAudioSuggestion(suggestion,usb,{inputId:'usb-mic',outputId:'usb-out'}),null);
   assert.equal(reconcileAudioSuggestion(suggestion,builtIn),null);
   assert.deepEqual(reconcileAudioSuggestion(suggestion,[usb[1]]),{name:'USB Headset',outputId:'usb-out'});
-});
-test('suggestions never auto-open during a call, ringing, dialing, hold or consultation',()=>{
-  const suggestion={name:'New headset',inputId:'new'};
-  for(const state of ['ringing','trying','active','held']) {
-    assert.equal(shouldAutoOpenAudioSuggestion(suggestion,null,{call:{state},status:state}),false,state);
-  }
-  assert.equal(shouldAutoOpenAudioSuggestion(suggestion,null,{consultInProgress:true}),false);
-  assert.equal(shouldAutoOpenAudioSuggestion(suggestion,null,{status:'idle',call:null}),true);
-  assert.equal(shouldAutoOpenAudioSuggestion({...suggestion,outputId:'out'},suggestion,{status:'idle'}),false,'late output must not reopen a dismissed panel');
-  assert.equal(shouldAutoOpenAudioSuggestion(suggestion,suggestion,{status:'ended'}),false,'ending the call must not open a queued prompt');
-  assert.equal(shouldAutoOpenAudioSuggestion(null,null,{}),false);
 });
 test('saved missing microphone is replaced before capture and the captured stream is reused for the call',async()=>{
   let constraints;

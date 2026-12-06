@@ -1,0 +1,32 @@
+---
+title: AI Decision
+description: Select a queue, priority and skills using Telnyx Decision Models and the available conversation context.
+audiences: [admin, owner]
+keywords: [decision models, routing, queue, skills, priority, handoff]
+owner: contact-center
+lastReviewed: 2026-10-24
+---
+
+Place **AI Decision** after [Agent Assist](/help/administration/call-flows/nodes/agent-assist) and before [Enqueue Call](/help/administration/call-flows/nodes/enqueue). Write routing instructions, select allowed active queues and skills, and choose a fallback queue from the allowed list. Set the fallback priority, request timeout and a unique result variable such as `service_routing`.
+
+The node uses a matching pre-transfer handoff brief and available user/assistant messages from the original AI conversation. It does not wait for post-conversation Insights. Optional additional context supplements the prepared brief or provides context when no brief is available. Only configured queues and skills can be selected. The priority is normalized to the application's 1–5 scale.
+
+Connect both **Decision** and **Fallback** outputs. In Enqueue Call, select the same AI routing result variable. The node exposes `queue_name`, `queue_id`, `call_priority`, `required_skills`, `status` and a fallback `reason`; the selected queue's existing routing policy still determines how priority and skills are enforced. A FIFO or priority-based queue does not become skill-based simply because a decision includes skills.
+
+Missing context, provider errors, timeout and invalid model responses use the configured fallback without added skills. Enqueue rechecks resource availability, so a queue or skill deactivated after inference is rejected rather than silently substituted. Test both outputs, model/API failure, caller hangup and the agent desktop before enabling a flow.
+
+## App and Process flows
+
+AI Decision is available in Call, App and Process flows. Supply the decision context in an App or Process flow using variables such as `{{ticket.summary}}`. In a process, the worker stores the result in the configured case variable. Connect **Decision** for a validated result and **Fallback** for the configured alternative. Later stages can read fields such as `ai_decision.queue_id` and `ai_decision.call_priority` or branch on them with **Check Case Field**.
+
+If the fallback queue is deactivated after publication, the case stops at AI Decision with an incident for supervisor review.
+
+## Inspect the decision in Call Monitor
+
+The collapsed **AI Decision** event shows the selected queue, required skills and proficiency levels, and the applied priority on the 1–5 scale. When available, it also shows the queue's match score and confidence, each required skill's yes-score, and priority confidence. A **Fallback** event shows the actual fallback queue and priority, no required skills, and its reason. It does not attribute rejected model scores to the fallback choice.
+
+Expand the event to inspect and copy the complete **Model response payload**, including answers, distributions, confidence and usage fields returned by Telnyx. The **Routing result** shows what the application applied; **Question mapping** resolves `q0`, `q1` and `skill_0` identifiers to the queue and skill names used in that evaluation. The payload is retained only in Monitor, not in the routing variable or downstream call client state.
+
+For a single configured queue, no queue-choice question is sent, so no queue match score is shown. Timeout, missing context and older events can have no recorded model payload; Monitor says so explicitly. HTTP error and invalid responses remain inspectable when a response was received.
+
+These are model scores, not measured routing accuracy. Confidence describes how concentrated the answer distribution is and differs from the selected queue's score. See [Telnyx Decision Models](https://developers.telnyx.com/docs/inference/decision-models) for the score definitions.

@@ -1,4 +1,6 @@
 "use client";
+import { fetchConversationByCallControlId } from "@/lib/ai/conversation-lookup.mjs";
+import { ConversationRecording, useConversationRecordings } from "@/components/contact-center/ConversationRecording";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
@@ -19,10 +21,7 @@ import {
   IconCheck,
   IconMessageCircle,
 } from "@tabler/icons-react";
-import { Play, Pause } from "lucide-react";
-import WaveSurfer from "wavesurfer.js";
-import { Card, CardContent } from "@/components/ui/card";
-import { notify } from "@/components/ToastNotify";
+import { Skeleton } from "@/components/ui/skeleton";
 import AiConversationMessagesTab from "./AiConversationMessagesTab";
 import AiConversationInsightsTab from "./AiConversationInsightsTab";
 import AiConversationMetadataTab from "./AiConversationMetadataTab";
@@ -56,20 +55,6 @@ function getAiCallIdFromEvents(events) {
   return null;
 }
 
-function findNestedValue(input, keys, seen = new Set()) {
-  if (!input || typeof input !== "object" || seen.has(input)) return "";
-  seen.add(input);
-  for (const key of keys) {
-    const value = input[key];
-    if (value !== undefined && value !== null && String(value).trim()) return String(value);
-  }
-  for (const value of Object.values(input)) {
-    const found = findNestedValue(value, keys, seen);
-    if (found) return found;
-  }
-  return "";
-}
-
 function CopyInline({ value }) {
   const tUi = useUiText();
   const [copied, setCopied] = useState(false);
@@ -95,40 +80,6 @@ function CopyInline({ value }) {
       )}
     </Button>
   );
-}
-
-/**
- * Helper function to fetch AI conversation by call_control_id with fallback to demo API key
- * @param {string} callControlId - The call_control_id to search for
- * @param {boolean} useDemoApiKey - Whether to use demo API key
- * @returns {Promise<{ok: boolean, conversation: any|null, status: number}>}
- */
-async function fetchConversationByCallControlId(callControlId, useDemoApiKey = false) {
-  const params = new URLSearchParams();
-  params.set("metadata->call_control_id", `eq.${callControlId}`);
-  params.set("limit", "1");
-  params.set("order", "created_at.desc");
-  if (useDemoApiKey) {
-    params.set("useDemoApiKey", "true");
-  }
-
-  try {
-    const res = await fetch(`/api/ai/conversations?${params.toString()}`, {
-      cache: "no-store",
-    });
-    const data = await res.json();
-
-    if (res.ok && data?.ok) {
-      const items = Array.isArray(data?.items) ? data.items : [];
-      if (items.length > 0) {
-        return { ok: true, conversation: items[0], status: res.status };
-      }
-    }
-
-    return { ok: false, conversation: null, status: res.status };
-  } catch (err) {
-    return { ok: false, conversation: null, status: 0 };
-  }
 }
 
 export default function AiConversationSheet({
@@ -179,19 +130,18 @@ export default function AiConversationSheet({
     );
   }, [interaction?.conversation_id, interaction?.metadata?.conversation_id]);
 
-  const [aiCallControlId, setAiCallControlId] = useState(
-    initialAiCallControlId,
-  );
+  const [discoveredAiCall, setDiscoveredAiCall] = useState(null);
+  const aiCallControlId = initialAiCallControlId ||
+    (discoveredAiCall?.sessionId === interaction?.call_session_id ? discoveredAiCall?.id : null);
   const [conversation, setConversation] = useState(null);
-  const [loadingConversation, setLoadingConversation] = useState(false);
+  const [loadingConversation, setLoadingConversation] = useState(true);
+  const [conversationError, setConversationError] = useState(false);
   const [usedDemoApiKey, setUsedDemoApiKey] = useState(false);
   const [messages, setMessages] = useState([]);
-  const [recording, setRecording] = useState(suppliedRecording);
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
-  const [duration, setDuration] = useState(0);
-  const waveformRef = useRef(null);
   const wavesurferRef = useRef(null);
+  const media = useConversationRecordings(isOpen, conversation?.id, usedDemoApiKey, suppliedRecording);
 
   const isInbound = useMemo(() => {
     const direction = String(interaction?.direction || "").toLowerCase();
@@ -211,18 +161,12 @@ export default function AiConversationSheet({
     aiCallControlId,
   ]);
 
-  // Update aiCallControlId when interaction changes
-  useEffect(() => {
-    setAiCallControlId(initialAiCallControlId);
-  }, [initialAiCallControlId]);
-
   useEffect(() => {
     // If we already have it from metadata, don't fetch
     if (initialAiCallControlId) {
       return;
     }
     if (!interaction?.call_session_id || !isInbound) {
-      setAiCallControlId(null);
       return;
     }
     let cancelled = false;
@@ -244,12 +188,12 @@ export default function AiConversationSheet({
         if (!cancelled && data?.ok) {
           const events = Array.isArray(data?.data) ? data.data : [];
           const aiId = getAiCallIdFromEvents(events);
-          setAiCallControlId(aiId || null);
+          setDiscoveredAiCall({ sessionId: interaction.call_session_id, id: aiId || null });
         } else if (!cancelled) {
-          setAiCallControlId(null);
+          setDiscoveredAiCall(null);
         }
       } catch {
-        if (!cancelled) setAiCallControlId(null);
+        if (!cancelled) setDiscoveredAiCall(null);
       }
     }
     loadCallHeader();
@@ -261,24 +205,24 @@ export default function AiConversationSheet({
   useEffect(() => {
     if (!isOpen) return;
 
-    // Use agent_call_control_id (from X-AI-Call-ID header) for conversation lookup
+    // The original AI leg is authoritative; the human agent leg is unrelated.
     const agentCallControlId =
-      interaction?.metadata?.agent_call_control_id || aiCallControlId;
-
-    if (!agentCallControlId && !conversationId) return;
-
-    // Reset demo API key flag when starting a new fetch
-    setUsedDemoApiKey(false);
+      aiCallControlId || interaction?.metadata?.agent_call_control_id;
 
     let cancelled = false;
     async function loadConversation() {
+      setConversation(null);
+      setConversationError(false);
+      setMessages([]);
+      setUsedDemoApiKey(false);
+      if (!agentCallControlId && !conversationId) { setLoadingConversation(false); return; }
       setLoadingConversation(true);
       try {
         let res;
         let conversationFound = false;
 
         // If we have conversation_id, load directly by ID
-        if (conversationId) {
+        if (conversationId && !aiCallControlId) {
           res = await fetch(
             `/api/ai/conversations/${encodeURIComponent(conversationId)}`,
             {
@@ -289,14 +233,14 @@ export default function AiConversationSheet({
             const data = await res.json();
             // Handle API response format: { ok: true, data: {...} }
             const conversation = data?.data || data;
-            if (conversation) {
+            if (conversation?.id === conversationId && (!aiCallControlId || conversation.metadata?.call_control_id === aiCallControlId)) {
               setConversation(conversation);
               conversationFound = true;
             }
           }
 
           // If not found and this is an AI call, try with demo API key
-          if (!conversationFound && hasAiCallControlId && (!res.ok || res.status === 403 || res.status === 404)) {
+          if (!conversationFound && hasAiCallControlId) {
             const demoRes = await fetch(
               `/api/ai/conversations/${encodeURIComponent(conversationId)}?useDemoApiKey=true`,
               {
@@ -306,7 +250,7 @@ export default function AiConversationSheet({
             if (!cancelled && demoRes.ok) {
               const demoData = await demoRes.json();
               const demoConversation = demoData?.data || demoData;
-              if (demoConversation) {
+              if (demoConversation?.id === conversationId && (!aiCallControlId || demoConversation.metadata?.call_control_id === aiCallControlId)) {
                 setConversation(demoConversation);
                 setUsedDemoApiKey(true);
                 conversationFound = true;
@@ -316,10 +260,11 @@ export default function AiConversationSheet({
 
           if (!cancelled && !conversationFound) {
             setConversation(null);
+            setConversationError(!res.ok && res.status !== 404);
           }
         } else if (agentCallControlId) {
           // Load by filtering with call_control_id from metadata
-          // Try agent_call_control_id first (matches the recording lookup)
+          // Resolve only the original AI leg before trying the secondary account.
           let result = await fetchConversationByCallControlId(agentCallControlId, false);
           let shouldTryDemo = !result.ok || result.status === 403 || result.status === 404;
 
@@ -360,11 +305,12 @@ export default function AiConversationSheet({
 
             if (!cancelled && !conversationFound) {
               setConversation(null);
+              setConversationError(result.status === 0 || (result.status >= 400 && result.status !== 404));
             }
           }
         }
       } catch {
-        if (!cancelled) setConversation(null);
+        if (!cancelled) { setConversation(null); setConversationError(true); }
       } finally {
         if (!cancelled) setLoadingConversation(false);
       }
@@ -376,6 +322,7 @@ export default function AiConversationSheet({
   }, [
     isOpen,
     aiCallControlId,
+    hasAiCallControlId,
     conversationId,
     interaction?.metadata?.agent_call_control_id,
     interaction?.metadata?.ai_call_control_id,
@@ -385,183 +332,11 @@ export default function AiConversationSheet({
     if (!isOpen) {
       setActiveTab("conversation");
       setMessages([]);
-      setRecording(null);
       setIsPlaying(false);
       setCurrentTime(0);
-      setDuration(0);
       setUsedDemoApiKey(false);
     }
   }, [isOpen]);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    let cancelled = false;
-
-    const fetchRecording = async () => {
-      if (suppliedRecording) {
-        if (!cancelled) setRecording(suppliedRecording);
-        return;
-      }
-
-      try {
-        let callSessionId = findNestedValue(
-          [conversation, interaction],
-          ["call_session_id", "telnyx_call_session_id"],
-        );
-        let callControlId = aiCallControlId || findNestedValue(
-          [conversation, interaction],
-          ["ai_call_control_id", "call_control_id"],
-        );
-
-        if (!callSessionId && conversationId) {
-          const logsResponse = await fetch(
-            `/api/ai/conversations/${encodeURIComponent(conversationId)}/webhook-logs?page[size]=100`,
-            { cache: "no-store" },
-          );
-          const logsData = await logsResponse.json().catch(() => ({}));
-          if (logsResponse.ok && logsData?.ok) {
-            callSessionId = findNestedValue(logsData.data, ["call_session_id", "telnyx_call_session_id"]);
-            callControlId ||= findNestedValue(logsData.data, ["ai_call_control_id", "call_control_id"]);
-          }
-        }
-
-        const recordingQuery = callSessionId
-          ? `call_session_id=${encodeURIComponent(callSessionId)}`
-          : callControlId
-          ? `call_control_id=${encodeURIComponent(callControlId)}`
-          : "";
-        if (!recordingQuery) {
-          if (!cancelled) setRecording(null);
-          return;
-        }
-
-        const recordingsRes = await fetch(`/api/voice/recordings?${recordingQuery}`, { cache: "no-store" });
-        const recordingsData = await recordingsRes.json();
-
-        if (!cancelled &&
-          recordingsData.ok &&
-          recordingsData.data &&
-          recordingsData.data.length > 0
-        ) {
-          setRecording(recordingsData.data[0]);
-        } else if (!cancelled) {
-          setRecording(null);
-        }
-      } catch (error) {
-        console.error(
-          "[AiConversationSheet] Error fetching recording by ai_call_control_id:",
-          error,
-        );
-        if (!cancelled) setRecording(null);
-      }
-    };
-
-    fetchRecording();
-    return () => { cancelled = true; };
-  }, [isOpen, aiCallControlId, suppliedRecording, conversation, conversationId, interaction]);
-
-  useEffect(() => {
-    if (!recording || !waveformRef.current || !isOpen) return;
-
-    const timer = setTimeout(async () => {
-      const wavesurfer = WaveSurfer.create({
-        container: waveformRef.current,
-        waveColor: "#6b7280",
-        progressColor: "#22c55e",
-        cursorColor: "#16a34a",
-        barWidth: 2,
-        barRadius: 3,
-        responsive: true,
-        height: 50,
-        normalize: true,
-        backend: "WebAudio",
-        mediaControls: false,
-      });
-
-      wavesurferRef.current = wavesurfer;
-
-      wavesurfer.on("ready", () => {
-        setDuration(wavesurfer.getDuration());
-      });
-
-      wavesurfer.on("play", () => {
-        setIsPlaying(true);
-      });
-
-      wavesurfer.on("pause", () => {
-        setIsPlaying(false);
-      });
-
-      wavesurfer.on("finish", () => {
-        setIsPlaying(false);
-      });
-
-      wavesurfer.on("timeupdate", (time) => {
-        setCurrentTime(time);
-      });
-
-      wavesurfer.on("error", (error) => {
-        console.error("WaveSurfer error:", error);
-        notify({ title: "Failed to load recording", variant: "error" });
-      });
-
-      try {
-        // Always use proxy endpoint to avoid CORS issues
-        let audioUrl = null;
-        if (recording.id || recording.recording_id) {
-          // Use recording ID proxy endpoint (preferred)
-          const recordingId = recording.id || recording.recording_id;
-          audioUrl = `/api/voice/recordings/${encodeURIComponent(
-            recordingId,
-          )}/stream`;
-        } else if (recording.recording_url) {
-          const url = recording.recording_url;
-          if (url.startsWith("http://") || url.startsWith("https://")) {
-            // Use URL proxy endpoint for direct URLs to avoid CORS
-            audioUrl = `/api/voice/recordings/proxy?url=${encodeURIComponent(
-              url,
-            )}`;
-          } else {
-            // Fallback to relative URL
-            audioUrl = url;
-          }
-        }
-
-        if (audioUrl) {
-          wavesurfer.load(audioUrl);
-        } else {
-          console.warn("No recording URL or ID available");
-          notify({ title: "No recording URL available", variant: "error" });
-        }
-      } catch (error) {
-        console.error("Error loading recording:", error);
-        notify({ title: "Failed to load recording", variant: "error" });
-      }
-    }, 100);
-
-    return () => {
-      clearTimeout(timer);
-      if (wavesurferRef.current) {
-        if (wavesurferRef.current.isPlaying()) {
-          wavesurferRef.current.stop();
-        }
-        wavesurferRef.current.destroy();
-        wavesurferRef.current = null;
-      }
-    };
-  }, [recording, isOpen]);
-
-  const togglePlayPause = () => {
-    if (wavesurferRef.current) {
-      wavesurferRef.current.playPause();
-    }
-  };
-
-  const formatTime = (time) => {
-    const minutes = Math.floor(time / 60);
-    const seconds = Math.floor(time % 60);
-    return `${minutes}:${seconds.toString().padStart(2, "0")}`;
-  };
 
   const latencyMetrics = useMemo(() => {
     const assistantMessages = messages.filter(
@@ -709,6 +484,7 @@ export default function AiConversationSheet({
           </SheetDescription>
         </SheetHeader>
         <div className="flex-1 min-h-0 flex flex-col px-4 pb-4">
+          <ConversationRecording media={media} player={wavesurferRef} onTime={setCurrentTime} onPlaying={setIsPlaying} />
           <Tabs
             value={activeTab}
             onValueChange={setActiveTab}
@@ -727,19 +503,22 @@ export default function AiConversationSheet({
               className="flex-1 min-h-0 flex flex-col overflow-hidden"
             >
               {!loadingConversation && !conversation && (
-                <div className="text-sm text-muted-foreground p-2">{tUi("No AI conversation found for this call.")}</div>
+                <div className="text-sm text-muted-foreground p-2">{tUi(conversationError ? "Unable to load conversation" : "No AI conversation found for this call.")}</div>
               )}
-              <AiConversationMessagesTab
+              {loadingConversation && <Skeleton className="mt-4 h-40 w-full" />}
+              {!loadingConversation && conversation && <AiConversationMessagesTab
+                key={conversation.id}
                 conversation={conversation}
                 enabled={isOpen && activeTab === "conversation"}
-                recording={recording}
+                recording={media.recording}
                 currentTime={currentTime}
                 isPlaying={isPlaying}
                 useDemoApiKey={usedDemoApiKey}
                 hasAiCallControlId={hasAiCallControlId}
                 onMessagesLoaded={setMessages}
+                aiCallControlId={aiCallControlId}
                 onSeek={(timeInSeconds) => {
-                  const playbackDuration = wavesurferRef.current?.getDuration?.() || duration;
+                  const playbackDuration = wavesurferRef.current?.getDuration() || 0;
                   if (wavesurferRef.current && playbackDuration > 0) {
                     const seekPosition = Math.min(timeInSeconds / playbackDuration, 1);
                     wavesurferRef.current.seekTo(seekPosition);
@@ -748,7 +527,7 @@ export default function AiConversationSheet({
                     }
                   }
                 }}
-              />
+              />}
             </TabsContent>
 
             <TabsContent
@@ -756,14 +535,16 @@ export default function AiConversationSheet({
               className="flex-1 min-h-0 overflow-auto py-2 space-y-2"
             >
               {!loadingConversation && !conversation && (
-                <div className="text-sm text-muted-foreground p-2">{tUi("No AI conversation found for this call.")}</div>
+                <div className="text-sm text-muted-foreground p-2">{tUi(conversationError ? "Unable to load conversation" : "No AI conversation found for this call.")}</div>
               )}
-              <AiConversationInsightsTab
+              {loadingConversation && <Skeleton className="h-40 w-full" />}
+              {!loadingConversation && conversation && <AiConversationInsightsTab
+                key={conversation.id}
                 conversation={conversation}
                 enabled={isOpen && activeTab === "insights"}
                 useDemoApiKey={usedDemoApiKey}
                 hasAiCallControlId={hasAiCallControlId}
-              />
+              />}
             </TabsContent>
 
             <TabsContent
@@ -795,42 +576,6 @@ export default function AiConversationSheet({
               <AiConversationCostsTab conversation={conversation || interaction} useDemoApiKey={usedDemoApiKey} />
             </TabsContent>
           </Tabs>
-
-          {recording && activeTab === "conversation" && (
-            <div className="pt-3 mb-3">
-              <Card>
-                <CardContent className="px-3 space-y-2">
-                  <div className="flex items-center justify-between text-xs text-muted-foreground">
-                    <span className="font-medium">{tUi("Recording", undefined, "saved media")}</span>
-                    <span>
-                      {formatTime(currentTime)} / {formatTime(duration)}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <div className="flex-1">
-                      <div
-                        ref={waveformRef}
-                        className="w-full rounded border border-telnyx-green"
-                        style={{ borderWidth: "1px" }}
-                      />
-                    </div>
-                    <Button
-                      onClick={togglePlayPause}
-                      size="icon"
-                      variant="outline"
-                      className="shrink-0"
-                    >
-                      {isPlaying ? (
-                        <Pause className="w-4 h-4" />
-                      ) : (
-                        <Play className="w-4 h-4" />
-                      )}
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
-            </div>
-          )}
         </div>
       </SheetContent>
     </Sheet>

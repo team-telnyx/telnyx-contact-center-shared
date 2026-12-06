@@ -10,10 +10,14 @@ import {
 } from "../lib/acd/artifacts.mjs";
 import { ensureAcdArtifactSchema } from "../lib/acd/artifact-schema.mjs";
 import { recordHoldIntent } from "../lib/acd/hold-intents.mjs";
-import { applySagaEvent } from "../lib/acd/saga-engine.mjs";
+import { applySagaEvent, clearSagaDeadlineWakeups, startSaga } from "../lib/acd/saga-engine.mjs";
+import { routeAcdVoiceEvent } from '../lib/acd/live-intake.mjs';
+import { recordNativeHoldObservation } from '../lib/telephony/native-hold.mjs';
+import { admitAcdVoiceEvent } from '../lib/acd/admission.mjs';
+import { drainInboxOnce } from '../lib/acd/worker.mjs';
 
 const pool = await prepareAcdTestPool("acd_core_test_artifacts");
-after(() => pool.end());
+after(() => { clearSagaDeadlineWakeups(); return pool.end(); });
 
 async function coreCall({ sessionId = `session-${randomUUID()}`, terminal = false, agentId = null } = {}) {
   const workItemId = randomUUID();
@@ -298,7 +302,7 @@ test("routed call hold still rejects a missing customer leg and rolls back its s
   const agentId = randomUUID(); await seedAgent(pool, agentId);
   const call = await coreCall({ agentId });
   await pool.query("DELETE FROM acd_legs WHERE id=$1", [call.customerLegId]);
-  await assert.rejects(recordHoldIntent(pool, { interactionId: call.workItemId, agentId, action: "hold", provider: makeFakeProvider() }), /Live customer leg unavailable/);
+  await assert.rejects(recordHoldIntent(pool, { interactionId: call.workItemId, agentId, action: "hold", provider: makeFakeProvider(), holdSettings:{announcement_enabled:true} }), /Live opposite call leg unavailable/);
   assert.equal((await pool.query("SELECT state FROM acd_legs WHERE id=$1", [call.agentLegId])).rows[0].state, "bridged");
   assert.equal((await pool.query("SELECT id FROM acd_events WHERE work_item_id=$1 AND type='hold_started'", [call.workItemId])).rowCount, 0);
 });
@@ -349,4 +353,130 @@ test("agent hold plays configured customer media and stops it on unhold", async 
     (await pool.query(`SELECT state FROM acd_sagas WHERE id=$1`, [held.sagaId])).rows[0].state,
     "succeeded",
   );
+});
+
+async function internalCall() {
+  const caller=randomUUID(),recipient=randomUUID();
+  await seedAgent(pool,caller); await seedAgent(pool,recipient);
+  const call=await coreCall({agentId:caller});
+  await pool.query(`UPDATE acd_work_items SET direction='internal',attributes=$2 WHERE id=$1`,
+    [call.workItemId,JSON.stringify({voice_occupancy_kind:'manual_outbound',dial_target:{type:'user',internal:true,userId:recipient}})]);
+  for(const agent of [caller,recipient])await pool.query(`INSERT INTO acd_reservations(id,agent_id,work_item_id,channel,state)
+    VALUES($1,$2,$3,'voice','active')`,[randomUUID(),agent,call.workItemId]);
+  return {...call,caller,recipient};
+}
+
+test('both internal participants own independent hold media on the opposite leg',async()=>{
+  const c=await internalCall(),provider=makeFakeProvider();
+  const args={interactionId:c.workItemId,action:'hold',provider,holdSettings:{announcement_enabled:true,media_name:'hold.wav'}};
+  const a=await recordHoldIntent(pool,{...args,agentId:c.caller});
+  const b=await recordHoldIntent(pool,{...args,agentId:c.recipient});
+  assert.notEqual(a.sagaId,b.sagaId);
+  const speech=provider.calls.filter(c=>c.operation==='agent_hold_speak_announcement');
+  assert.deepEqual(speech.map(c=>c.endpoint),[c.customerCallId,c.agentCallId].map(id=>`/calls/${encodeURIComponent(id)}/actions/speak`));
+  await routeAcdVoiceEvent(pool,provider,{eventId:randomUUID(),eventType:'call.speak.ended',payload:{call_control_id:c.agentCallId}});
+  assert.equal(provider.calls.filter(c=>c.operation==='agent_hold_start_music').length,1);
+  assert.match(provider.calls.at(-1).endpoint,new RegExp(encodeURIComponent(c.agentCallId)));
+  await recordHoldIntent(pool,{...args,action:'unhold',agentId:c.caller});
+  assert.equal((await pool.query('SELECT state FROM acd_sagas WHERE id=$1',[a.sagaId])).rows[0].state,'succeeded');
+  assert.equal((await pool.query('SELECT state FROM acd_sagas WHERE id=$1',[b.sagaId])).rows[0].state,'running');
+  assert.match(provider.calls.at(-1).endpoint,new RegExp(encodeURIComponent(c.customerCallId)));
+  await recordHoldIntent(pool,{...args,action:'unhold',agentId:c.recipient});
+  assert.match(provider.calls.at(-1).endpoint,new RegExp(encodeURIComponent(c.agentCallId)));
+});
+
+test('internal recipient ownership requires a live reservation and rejects unrelated users',async()=>{
+  const c=await internalCall();
+  const args={interactionId:c.workItemId,action:'hold',provider:makeFakeProvider(),holdSettings:{media_name:'hold.wav'}};
+  await assert.rejects(recordHoldIntent(pool,{...args,agentId:randomUUID()}),{status:403});
+  await pool.query("UPDATE acd_reservations SET state='released' WHERE work_item_id=$1 AND agent_id=$2",[c.workItemId,c.recipient]);
+  await assert.rejects(recordHoldIntent(pool,{...args,agentId:c.recipient}),{status:403});
+});
+
+test('disabled global hold audio stays silent for either participant, including unhold',async()=>{
+  const c=await internalCall(),provider=makeFakeProvider();
+  for(const agentId of [c.caller,c.recipient])for(const action of ['hold','unhold']) {
+    const result=await recordHoldIntent(pool,{interactionId:c.workItemId,agentId,action,provider,
+      holdSettings:{announcement_enabled:false,media_name:null}});
+    assert.equal(result.sagaId,null);
+  }
+  assert.deepEqual(provider.calls,[]);
+});
+
+test('direct inbound hold uses its signed bridge peer and receives media evidence across work items',async()=>{
+  const agentId=randomUUID();await seedAgent(pool,agentId);
+  const c=await coreCall({agentId}),provider=makeFakeProvider(),peer=`v3:peer-${randomUUID()}`;
+  await pool.query('DELETE FROM acd_legs WHERE id=$1',[c.customerLegId]);
+  await pool.query('UPDATE acd_legs SET bridged_peer_call_id=$2 WHERE id=$1',[c.agentLegId,peer]);
+  await pool.query('UPDATE acd_work_items SET attributes=$2 WHERE id=$1',[c.workItemId,JSON.stringify({voice_occupancy_kind:'direct_inbound',direct_agent_id:agentId})]);
+  await recordHoldIntent(pool,{interactionId:c.workItemId,agentId,action:'hold',provider,holdSettings:{announcement_enabled:true,media_name:'hold.wav'}});
+  assert.match(provider.calls.at(-1).endpoint,new RegExp(encodeURIComponent(peer)));
+  await routeAcdVoiceEvent(pool,provider,{eventId:randomUUID(),eventType:'call.speak.ended',payload:{call_control_id:peer}});
+  assert.equal(provider.calls.at(-1).operation,'agent_hold_start_music');
+  await recordHoldIntent(pool,{interactionId:c.workItemId,agentId,action:'unhold',provider});
+  assert.equal(provider.calls.at(-1).operation,'agent_hold_stop_audio');
+});
+
+test('native physical hold observations use global media once; remote hold and unknown state do not originate audio',async()=>{
+  const c=await internalCall(),provider=makeFakeProvider();
+  const options={provider,loadSettings:async()=>({media_name:'hold.wav'})};
+  const view=held=>({ok:true,callStateKnown:true,call:[{Ref:'physical-dialog',CallState:held?'held':'connected',LocalHeld:held}]});
+  await recordNativeHoldObservation(pool,c.recipient,view(false),options);
+  assert.deepEqual(provider.calls,[]);
+  await recordNativeHoldObservation(pool,c.recipient,view(true),options);
+  await recordNativeHoldObservation(pool,c.recipient,view(true),options);
+  assert.equal(provider.calls.length,1);assert.equal(provider.calls[0].operation,'agent_hold_start_music');
+  assert.match(provider.calls[0].endpoint,new RegExp(encodeURIComponent(c.agentCallId)));
+  await recordNativeHoldObservation(pool,c.recipient,{...view(false),callStateKnown:false},options);
+  assert.equal(provider.calls.length,1);
+  await recordNativeHoldObservation(pool,c.recipient,view(false),options);
+  assert.equal(provider.calls.at(-1).operation,'agent_hold_stop_audio');
+  await recordNativeHoldObservation(pool,c.recipient,{ok:true,call:[{Ref:'physical-dialog',CallState:'remote_hold',LocalHeld:false}]},options);
+  assert.equal(provider.calls.length,2);
+});
+
+test('an internal queue caller owns hold even though its leg is the queue customer',async()=>{
+  const c=await internalCall(),provider=makeFakeProvider();
+  await pool.query("UPDATE acd_work_items SET attributes=$2 WHERE id=$1",[c.workItemId,JSON.stringify({voice_occupancy_kind:'queue',dial_target:{type:'queue',internal:true}})]);
+  await pool.query('UPDATE acd_legs SET agent_id=$2 WHERE id=$1',[c.customerLegId,c.recipient]);
+  await recordHoldIntent(pool,{interactionId:c.workItemId,agentId:c.recipient,action:'hold',provider,holdSettings:{media_name:'hold.wav'}});
+  assert.match(provider.calls.at(-1).endpoint,new RegExp(encodeURIComponent(c.agentCallId)));
+  await recordHoldIntent(pool,{interactionId:c.workItemId,agentId:c.recipient,action:'unhold',provider});
+});
+
+test('durable inbox delivers hold media before direct-capacity consumes the caller leg',async()=>{
+  const c=await internalCall(),provider=makeFakeProvider();
+  const reservation=(await pool.query('SELECT id FROM acd_reservations WHERE work_item_id=$1 AND agent_id=$2',[c.workItemId,c.caller])).rows[0];
+  await pool.query(`INSERT INTO acd_direct_intents(id,agent_id,reservation_id,work_item_id,target,purpose,provider_call_id,state)
+    VALUES($1,$2,$3,$4,'sip:fixture@sip.telnyx.com','manual_outbound',$5,'active')`,
+  [randomUUID(),c.caller,reservation.id,c.workItemId,c.agentCallId]);
+  const held=await recordHoldIntent(pool,{interactionId:c.workItemId,agentId:c.recipient,action:'hold',provider,holdSettings:{announcement_enabled:true,media_name:'hold.wav'}});
+  const event={eventId:randomUUID(),eventType:'call.speak.ended',payload:{call_control_id:c.agentCallId}};
+  assert.equal((await admitAcdVoiceEvent(pool,event)).durable,true);
+  await drainInboxOnce(pool,provider,{node:'hold-acceptance'});
+  assert.equal(provider.calls.at(-1).operation,'agent_hold_start_music');
+  assert.equal((await pool.query('SELECT step FROM acd_sagas WHERE id=$1',[held.sagaId])).rows[0].step,'held');
+  const count=provider.calls.length;
+  await admitAcdVoiceEvent(pool,event);await drainInboxOnce(pool,provider,{node:'hold-acceptance'});
+  assert.equal(provider.calls.length,count,'redelivery cannot restart the playlist');
+  await recordHoldIntent(pool,{interactionId:c.workItemId,agentId:c.recipient,action:'unhold',provider});
+});
+
+test('an exact direct SIP hold peer is admitted even without a local leg or session',async()=>{
+  const agentId=randomUUID();await seedAgent(pool,agentId);
+  const c=await coreCall({agentId}),provider=makeFakeProvider(),peer=`v3:remote-${randomUUID()}`;
+  await pool.query('DELETE FROM acd_legs WHERE id=$1',[c.customerLegId]);
+  await pool.query('UPDATE acd_legs SET bridged_peer_call_id=$2 WHERE id=$1',[c.agentLegId,peer]);
+  await pool.query('UPDATE acd_work_items SET attributes=$2 WHERE id=$1',[c.workItemId,JSON.stringify({voice_occupancy_kind:'direct_inbound',direct_agent_id:agentId})]);
+  const lifecycle=await startSaga(pool,{type:'manual_outbound',workItemId:c.workItemId,conflictKey:'call-control',data:{agentProviderCallId:c.agentCallId},actor:'test'});
+  await pool.query("UPDATE acd_sagas SET step='handling' WHERE id=$1",[lifecycle.sagaId]);
+  await recordHoldIntent(pool,{interactionId:c.workItemId,agentId,action:'hold',provider,holdSettings:{announcement_enabled:true,media_name:'hold.wav'}});
+  assert.equal((await admitAcdVoiceEvent(pool,{eventId:randomUUID(),eventType:'call.speak.ended',payload:{call_control_id:peer}})).durable,true);
+  await drainInboxOnce(pool,provider,{node:'hold-peer-acceptance'});
+  assert.equal(provider.calls.at(-1).operation,'agent_hold_start_music');
+  const hangup={eventId:randomUUID(),eventType:'call.hangup',payload:{call_control_id:peer}};
+  await admitAcdVoiceEvent(pool,hangup);await drainInboxOnce(pool,provider,{node:'hold-peer-acceptance'});
+  assert.equal((await pool.query('SELECT status FROM acd_webhook_events WHERE event_id=$1',[hangup.eventId])).rows[0].status,'applied');
+  assert.equal((await pool.query('SELECT step FROM acd_sagas WHERE id=$1',[lifecycle.sagaId])).rows[0].step,'handling','scoped hold evidence must not terminate an unrelated lifecycle');
+  assert.equal(provider.calls.some(c=>c.operation==='manual_outbound_hangup_agent'),false);
 });

@@ -8,6 +8,8 @@ import { Input } from "@/components/ui/input";
 import { ChannelFilter } from "./InteractionChannel";
 
 export default function AnalyticsReportFilters({
+  heading,
+  actions,
   channel,
   onChannelChange,
   range,
@@ -31,10 +33,11 @@ export default function AnalyticsReportFilters({
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 flex-wrap items-center gap-3">
-          <ChannelFilter value={channel} onChange={onChannelChange} />
-          {queueFilter}
+          {heading || <ChannelFilter value={channel} onChange={onChannelChange} />}
+          {!heading && queueFilter}
         </div>
         <div className="ml-auto flex flex-wrap items-center gap-2">
+          {heading && queueFilter}
           <div
             role="group"
             aria-label={tUi("Reporting period")}
@@ -53,6 +56,7 @@ export default function AnalyticsReportFilters({
               </button>
             ))}
           </div>
+          {actions}
           <Button variant="outline" size="sm" onClick={onRefresh} disabled={loading}>
             <RefreshCw className={`size-3.5 ${loading ? "animate-spin" : ""}`} />{tUi("Refresh")}</Button>
         </div>

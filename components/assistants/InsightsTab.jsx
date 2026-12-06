@@ -3,6 +3,8 @@ import { useUiText } from "@/components/i18n/use-ui-text";
 
 
 import { useEffect, useMemo, useState } from "react";
+import AIModels from "./AIModels";
+import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -14,6 +16,8 @@ import {
   HoverCardContent,
   HoverCardTrigger,
 } from "@/components/ui/hover-card";
+
+const insightModels = ["zai-org/GLM-5.3-Flash", "meta-llama/Llama-3.3-70B-Instruct"].map(id => ({ id, name: id }));
 
 export default function InsightsTab({ values, setValues, isCreate = false }) {
   const tUi = useUiText();
@@ -108,6 +112,15 @@ export default function InsightsTab({ values, setValues, isCreate = false }) {
 
   return (
     <div className="space-y-3">
+      <Card className="gap-2 p-5" data-setting-path="insight_settings.model">
+        <Label htmlFor="assistant-insight-model">{tUi("Insight generation model")}</Label>
+        <div className="flex items-center gap-2">
+          <AIModels id="assistant-insight-model" models={insightModels} value={values.insight_settings?.model || ""}
+            placeholder={isCreate && values.insight_settings?.model !== null ? insightModels[0].id : "Telnyx default models"}
+            onValueChange={model => setValues(current => ({ ...current, insight_settings: { ...current.insight_settings, model } }))} />
+          <Button variant="outline" onClick={() => setValues(current => ({ ...current, insight_settings: { ...current.insight_settings, model: null } }))}>{tUi("Use Telnyx defaults")}</Button>
+        </div>
+      </Card>
       <div className="text-sm text-muted-foreground">{tUi("Select an Insight Group to run automatically for this assistant’s conversations.")}</div>
       <Card className="gap-4 p-5">
         <div className="flex flex-wrap items-center justify-between gap-3"><Input className="max-w-sm" aria-label={tUi("Search insight groups")} placeholder={tUi("Search insight groups…")} value={search} onChange={e => setSearch(e.target.value)} /><span className="text-xs text-muted-foreground">{loading ? <Skeleton className="h-4 w-32" /> : groups.find(group => String(group.id) === String(selectedId))?.name || tUi("No group selected")}</span></div>

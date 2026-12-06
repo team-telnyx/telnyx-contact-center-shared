@@ -1,4 +1,5 @@
 "use client";
+import { webrtcRegionOptions } from "@/lib/telephony/webrtc-regions.mjs";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { TelnyxAIAgent } from "@telnyx/ai-agent-lib";
@@ -8,6 +9,7 @@ import { requestFreshWidgetBootstrap } from "@/lib/widgets/bootstrap-client";
 import { widgetDynamicVariableHeaders } from "@/lib/widgets/dynamic-variables";
 import { mergeTranscript } from "@/lib/widgets/voice-transcript";
 import { telnyxCallControlId } from "@/lib/widgets/voice-call";
+import { widgetVoiceConnectionType } from "@/lib/widgets/voice-connection.mjs";
 import { useAvatarPlayback } from "@/hooks/use-avatar-playback";
 import { AvatarBridgeProvider, readAvatarSessionResponse } from "@/components/avatar/avatar-bridge";
 import { AvatarMediaPanel, latestTranscriptLine } from "@/components/avatar/avatar-media-panel";
@@ -15,6 +17,7 @@ import { getAvatarExpandGeometry, normalizeAIMediaSettings } from "@/lib/ai/avat
 import { stripTtsExpressionTags } from "@/lib/ai/tts-expression-text.mjs";
 import { TtsExpressionMarkdown } from "@/components/tts-expression-text";
 import AudioWaveform from "./AudioWaveform";
+import VoiceMessageComposer from "./VoiceMessageComposer";
 import HandoffTimeline from "./HandoffTimeline";
 import WidgetIcon from "./WidgetIcon";
 import CobrowseVisitorConsent from "./CobrowseVisitorConsent";
@@ -118,9 +121,12 @@ export default function VoiceWidgetRuntime({ widget, preview = false, onClose, o
   const [connectionStatus, setConnectionStatus] = useState(preview ? "active" : "connecting");
   const [agentState, setAgentState] = useState(null);
   const [conversation, setConversation] = useState(null);
-  const [transcript, setTranscript] = useState(preview ? previewTranscript(config.locale) : []);
-  const [input, setInput] = useState("");
+  const [liveTranscript, setTranscript] = useState([]);
+  const transcript = useMemo(() => preview ? previewTranscript(config.locale) : liveTranscript, [preview, config.locale, liveTranscript]);
   const [muted, setMuted] = useState(false);
+  const [capabilities, setCapabilities] = useState({ textInput: true });
+  const [playbackBlocked, setPlaybackBlocked] = useState(false);
+  const [warning, setWarning] = useState("");
   const [error, setError] = useState("");
   const [sessionToken, setSessionToken] = useState(null);
   const [cobrowseTabKey, setCobrowseTabKey] = useState(null);
@@ -137,7 +143,6 @@ export default function VoiceWidgetRuntime({ widget, preview = false, onClose, o
   const callAttemptRef = useRef(0);
   const clientRecycleScheduledRef = useRef(false);
   const messagesEndRef = useRef(null);
-  const messageInputRef = useRef(null);
   const callState = conversation?.call?.state || null;
   const active = connectionStatus === "active" || callState === "active";
   // Real-time avatar configured for the voice assistant (Admin -> AI Assistants ->
@@ -148,7 +153,7 @@ export default function VoiceWidgetRuntime({ widget, preview = false, onClose, o
     [config.channels.voice.avatar]
   );
   const avatarEnabled = avatarSettings.avatarEnabled;
-  const nativeAvatar = avatarEnabled && avatarSettings.avatarConfig.provider === "telnyx";
+  const nativeAvatar = widgetVoiceConnectionType(config.channels.voice) === "telnyx-avatar";
   const {
     abortConversationStart,
     beginConversation,
@@ -170,14 +175,10 @@ export default function VoiceWidgetRuntime({ widget, preview = false, onClose, o
   }, []);
 
   useEffect(() => {
-    if (preview) setTranscript(previewTranscript(config.locale));
-  }, [config.locale, preview]);
-
-  useEffect(() => {
     const audio = audioRef.current;
-    if (!audio) return;
+    if (!audio || nativeAvatar) return;
     if (conversation?.call?.remoteStream) audio.srcObject = conversation.call.remoteStream;
-  }, [conversation]);
+  }, [conversation, nativeAvatar]);
 
   // The playback controller keeps the element muted while the avatar speaks
   // or the speaker is held.
@@ -214,12 +215,10 @@ export default function VoiceWidgetRuntime({ widget, preview = false, onClose, o
       // The avatar stage is fed from the assistant pre-playout audio stream.
       streamingAudio: avatarEnabled,
     };
-    if (config.channels.voice.region && config.channels.voice.region !== "auto") {
-      agentOptions.region = config.channels.voice.region;
-    }
+    Object.assign(agentOptions, webrtcRegionOptions(config.channels.voice.region));
     const client = nativeAvatar ? new TelnyxAvatarClient() : new TelnyxAIAgent(agentOptions);
     clientRef.current = client;
-    setVoiceClient(client);
+    queueMicrotask(() => { if (!disposed) { setVoiceClient(client); setCapabilities({ textInput: true }); setPlaybackBlocked(false); setWarning(""); } });
 
     const onConnected = () => {
       if (!disposed) setConnectionStatus((current) => current === "connecting" ? "ready" : current);
@@ -262,6 +261,10 @@ export default function VoiceWidgetRuntime({ widget, preview = false, onClose, o
       }
     };
 
+    const onCapabilities = value => { if (!disposed) setCapabilities(value); };
+    const onPlayback = state => { if (!disposed) setPlaybackBlocked(state === "blocked"); };
+    const onWarning = value => { if (!disposed) setWarning(value); };
+    client.on("conversation.capabilities", onCapabilities); client.on("avatar.playback", onPlayback); client.on("conversation.warning", onWarning);
     client.on("agent.connected", onConnected);
     client.on("agent.disconnected", onDisconnected);
     client.on("agent.error", onError);
@@ -277,6 +280,7 @@ export default function VoiceWidgetRuntime({ widget, preview = false, onClose, o
         endReportedRef.current = true;
         void reportVoiceState(sessionTokenRef.current, { status: "completed" });
       }
+      client.off("conversation.capabilities", onCapabilities); client.off("avatar.playback", onPlayback); client.off("conversation.warning", onWarning);
       void client.endConversation()?.catch(() => undefined);
       void client.disconnect().catch(() => undefined);
       clientRef.current = null;
@@ -359,7 +363,7 @@ export default function VoiceWidgetRuntime({ widget, preview = false, onClose, o
     const attempt = ++callAttemptRef.current;
     let token;
     try {
-      const freshWidget = await requestFreshWidgetBootstrap(widget.id);
+      const freshWidget = await requestFreshWidgetBootstrap(widget.id, "voice");
       if (!client.isAuthenticated) {
         await clientConnectPromiseRef.current;
       }
@@ -521,21 +525,6 @@ export default function VoiceWidgetRuntime({ widget, preview = false, onClose, o
     [transcript]
   );
 
-  const sendText = (event) => {
-    event.preventDefault();
-    const value = input.trim();
-    if (!value || !active || !clientRef.current) return;
-    try {
-      clientRef.current.sendConversationMessage(value);
-      setInput("");
-      window.requestAnimationFrame(() => {
-        if (active) messageInputRef.current?.focus({ preventScroll: true });
-      });
-    } catch {
-      setError(config.content.sendFailedMessage);
-    }
-  };
-
   const close = async () => {
     if (active || connectionStatus === "starting") await endCall().catch(() => undefined);
     onClose?.();
@@ -561,7 +550,6 @@ export default function VoiceWidgetRuntime({ widget, preview = false, onClose, o
   const voice = config.components.voice;
   const avatarLook = voice.avatar || {};
   const controls = voice.controls;
-  const footer = config.components.footer;
   const callInProgress = active || connectionStatus === "starting";
   const failed = connectionStatus === "error" || Boolean(error);
   const callControlDisabled = preview || connectionStatus === "connecting" || connectionStatus === "ending" || isPreparingAvatar;
@@ -815,30 +803,15 @@ avatarEnabled ? (
       </section>
       )}
 
+      {warning && <p role="status" className="px-3 py-2 text-sm">{warning}</p>}
+      {playbackBlocked && <button type="button" className="mx-3 rounded border px-3 py-2" onClick={() => void voiceClient?.resumePlayback().catch(() => {})}>Resume playback</button>}
       {config.features.voiceTextInput && (
-        <footer className="shrink-0 border-t" style={{ minHeight: config.dimensions.footerHeight + edgeInsets.bottom, paddingTop: 10, paddingBottom: 10 + edgeInsets.bottom, paddingLeft: config.dimensions.footerPaddingX + edgeInsets.left, paddingRight: config.dimensions.footerPaddingX + edgeInsets.right, borderColor: config.theme.colors.border, backgroundColor: config.theme.colors.footerBackground, color: config.theme.colors.footerText }}>
-          <form className="flex items-center gap-2" onSubmit={sendText}>
-            <input
-              ref={messageInputRef}
-              disabled={!active}
-              value={input}
-              onChange={(event) => setInput(event.target.value)}
-              maxLength={8000}
-              className="min-w-0 flex-1 border px-4 disabled:opacity-60"
-              style={{ height: footer.buttonSize, backgroundColor: config.theme.colors.inputBackground, color: config.theme.colors.inputText, borderColor: config.theme.colors.border, borderRadius: config.theme.shape.inputRadius, fontSize: config.theme.typography.messageSize }}
-              placeholder={config.content.inputPlaceholder}
-              aria-label={config.content.inputPlaceholder}
-            />
-            <button
-              disabled={!active || !input.trim()}
-              type="submit"
-              className="grid place-items-center disabled:opacity-50"
-              style={{ width: footer.buttonSize, height: footer.buttonSize, backgroundColor: footer.buttonBackgroundColor, color: footer.buttonTextColor, borderRadius: config.theme.shape.buttonRadius }}
-              aria-label={ui.aria.send}
-            >
-              <WidgetIcon name={footer.sendIcon} fallback="send" size={footer.iconSize} />
-            </button>
-          </form>
+        <footer className="mt-auto shrink-0 border-t" style={{ minHeight: config.dimensions.footerHeight + edgeInsets.bottom, paddingTop: 10, paddingBottom: 10 + edgeInsets.bottom, paddingLeft: config.dimensions.footerPaddingX + edgeInsets.left, paddingRight: config.dimensions.footerPaddingX + edgeInsets.right, borderColor: config.theme.colors.border, backgroundColor: config.theme.colors.footerBackground, color: config.theme.colors.footerText }}>
+          <VoiceMessageComposer
+            key={`${config.channels.voice.assistantId}:${nativeAvatar}:${clientEpoch}`}
+            client={voiceClient} active={active} config={config} ui={ui} textInput={!nativeAvatar || capabilities.textInput} imagesAvailable={!nativeAvatar || capabilities.images === true}
+            connectionType={nativeAvatar ? "telnyx-avatar" : "webrtc"}
+          />
         </footer>
       )}
       <CobrowseVisitorConsent config={config} sessionToken={sessionToken} tabKey={cobrowseTabKey} preview={preview} />

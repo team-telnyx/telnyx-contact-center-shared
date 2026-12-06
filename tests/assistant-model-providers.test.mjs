@@ -8,8 +8,8 @@ test('token credential options exclude basic secrets and identify their type',()
  assert.equal(integrationSecretOptions(secrets,null).length,3);
 });
 test('hosting provider comes from owned_by, not model author prefix',()=>{
- const models=[{id:'deepseek/deepseek-v3',raw:{owned_by:'Telnyx'}},{id:'llama',raw:{owned_by:'groq'}}];
- assert.equal(modelProvider({model:models[0].id},models),'telnyx');assert.equal(providerOptions(models).length,7);
+ const models=[{id:'deepseek/deepseek-v3',recommended_for_assistants:true,raw:{owned_by:'Telnyx'}},{id:'llama',raw:{owned_by:'groq'}}];
+ assert.equal(modelProvider({model:models[0].id},models),'telnyx');assert.deepEqual(providerOptions(models).map(p=>p.value),['telnyx','fastrouter','custom']);
  assert.equal(modelProvider({model:'retired-model'},models),'unlisted');
 });
 test('FastRouter catalog excludes non-text outputs without interpreting unknown tools as unsupported',()=>{

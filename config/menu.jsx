@@ -13,6 +13,7 @@ import {
   IconMail,
   IconMessage,
   IconBrandWhatsapp,
+  IconCalendarStats,
 } from "@tabler/icons-react";
 
 // Menu configuration for Contact Center.
@@ -30,11 +31,13 @@ export const menuConfig = {
       items: [
         {
           title: "Desktop",
-          description: "Handle calls and customer conversations",
+          description: "Customer conversations",
           url: "/agent/desktop",
           icon: IconDeviceDesktop,
           screen: "agent.desktop",
         },
+        { title: "AI Copilot", description: "My work and help", url: "/agent/ai-copilot", icon: IconRobot, screen: "agent.ai-copilot" },
+        { title: "My Workforce", description: "Shifts and requests", url: "/agent/workforce", icon: IconCalendarStats, screen: "agent.workforce" },
       ],
     },
     {
@@ -42,29 +45,34 @@ export const menuConfig = {
       icon: null,
       items: [
         {
+          title: "AI Copilot", description: "Queue insights and help", url: "/supervisor/ai-copilot", icon: IconRobot, screen: "supervisor.ai-copilot",
+        },
+        {
           title: "Monitoring",
-          description: "Watch live agent and queue activity",
+          description: "Live queue activity",
           url: "/supervisor/monitor",
           icon: IconActivity,
           screen: "supervisor.monitor",
         },
         {
           title: "Analytics",
-          description: "Explore performance and operational trends",
+          description: "Performance trends",
           url: "/supervisor/analytics",
           icon: IconChartBar,
           screen: "supervisor.analytics",
         },
+        { title: "AI reporting", description: "Conversational reports", url: "/supervisor/ai-reporting", icon: IconRobot, screen: "supervisor.ai-reporting" },
         {
           title: "Quality",
-          description: "Review conversations and coaching results",
+          description: "Reviews and coaching",
           url: "/supervisor/quality",
           icon: IconClipboardCheck,
           screen: "supervisor.quality",
         },
+        { title: "Workforce", description: "Staffing and schedules", url: "/supervisor/workforce", icon: IconCalendarStats, screen: "supervisor.workforce" },
         {
           title: "Outbound Dialer",
-          description: "Run and monitor outbound campaigns",
+          description: "Outbound campaigns",
           url: "/supervisor/outbound-dialer",
           icon: IconSpeakerphone,
           // Decision D-13 (2026-09-15): the system admin role includes the dialer.
@@ -77,8 +85,15 @@ export const menuConfig = {
       icon: null,
       items: [
         {
+          title: "AI Copilot",
+          description: "Configuration and help",
+          url: "/admin/administration-chat",
+          icon: IconRobot,
+          screen: "admin.administration-chat",
+        },
+        {
           title: "Configuration",
-          description: "Manage users, routing, and shared resources",
+          description: "Users and routing",
           url: "/admin/users",
           activeUrls: [
             "/admin/teams", "/admin/queues", "/admin/skills", "/admin/statuses", "/admin/wrapup-codes",
@@ -90,7 +105,7 @@ export const menuConfig = {
         },
         {
           title: "Automations",
-          description: "Design flows, workflows, and forms",
+          description: "Flows and forms",
           url: "/admin/call-flows",
           activeUrls: ["/admin/workflows", "/admin/forms"],
           icon: IconGitBranch,
@@ -98,7 +113,7 @@ export const menuConfig = {
         },
         {
           title: "AI Assistants",
-          description: "Build and manage AI-powered assistants",
+          description: "Assistants and tools",
           url: "/admin/ai-assistants",
           activeUrls: ["/admin/tools-library", "/admin/insights", "/supervisor/scheduled-events", "/admin/mcp-servers"],
           icon: IconRobot,
@@ -106,35 +121,35 @@ export const menuConfig = {
         },
         {
           title: "Email",
-          description: "Manage mailboxes, domains and email delivery",
+          description: "Mailboxes and delivery",
           url: "/admin/email",
           icon: IconMail,
           screen: "admin.email",
         },
         {
           title: "SMS",
-          description: "Map SMS numbers to queues and manage delivery",
+          description: "Numbers and delivery",
           url: "/admin/sms",
           icon: IconMessage,
           screen: "admin.sms",
         },
         {
           title: "WhatsApp",
-          description: "Connect the WhatsApp Business Account, templates and numbers",
+          description: "Templates and numbers",
           url: "/admin/whatsapp",
           icon: IconBrandWhatsapp,
           screen: "admin.whatsapp",
         },
         {
           title: "Web Widgets",
-          description: "Configure website messaging and voice widgets",
+          description: "Messaging and voice",
           url: "/admin/widgets",
           icon: IconWorld,
           screen: "admin.widgets",
         },
         {
           title: "System",
-          description: "Control platform operations and appearance",
+          description: "Platform settings",
           url: "/admin/system/dashboard",
           activeUrls: ["/admin/system", "/admin/call-generator", "/admin/logging", "/admin/phones-provisioning", "/settings"],
           icon: IconSettings,

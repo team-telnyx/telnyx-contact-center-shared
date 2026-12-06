@@ -56,7 +56,7 @@ test("transcription studio card offers model, language, and nova-3 toggles", () 
   // Model select + language combobox
   assert.match(studioCard, /TRANSCRIPTION_MODELS\.map/);
   assert.match(studioCard, /buildLanguageOptions/);
-  assert.match(studioCard, /<Combobox/);
+  assert.match(studioCard, /<SpeechLanguageSelect[^>]*options=\{languageOptions\}/);
   // Nova-3 switches
   assert.match(studioCard, /Diarize speakers/);
   assert.match(studioCard, /Smart format/);

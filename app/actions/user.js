@@ -5,12 +5,19 @@ import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 import { PgDb } from "@/lib/pgdb";
 import { getPostgresPool } from "@/lib/postgres.mjs";
 import { revalidatePath } from "next/cache";
+import { profileTranslationVoiceUpdate } from "@/lib/agent-assist/translation-voices.mjs";
 import { cookies } from "next/headers";
 import { isUiLocale, normalizeUiLocale, UI_LOCALE_COOKIE, uiLocaleCookieOptions } from "@/lib/i18n/locales.mjs";
 import {
   readEffectiveAgentStatus,
   setManualAgentStatus,
 } from "@/lib/acd/agent-state.mjs";
+
+async function canConfigureVoiceRef(user, ref) {
+  if (!ref || ref === user.translation_voice_api_key_ref || ref === process.env.ELEVENLABS_API_KEY_REF) return false;
+  const { effectiveAccess, can } = await import("@/lib/authz/effective.mjs");
+  return can(await effectiveAccess(user), "secrets:read");
+}
 
 async function getCurrentAgentStatus(userId) {
   if (!userId) return "Available";
@@ -45,6 +52,8 @@ export async function getProfileAction() {
       lastName: user.last_name || user.lastName || "",
       nick: user.nick || "",
       language: user.language || "en-US",
+      translationVoiceApiKeyRef: user.translation_voice_api_key_ref || "",
+      translationVoice: user.translation_voice || "",
       uiLocale: normalizeUiLocale(user.ui_locale),
       status,
       mobile: user.mobile || "",
@@ -105,6 +114,10 @@ async function updateProfileWithId(idForQuery, formData, current) {
     if (formData.has("language")) {
       update.language = (formData.get("language") || "en-US").toString();
     }
+    Object.assign(update, await profileTranslationVoiceUpdate(current, update.language,
+      formData.has("translationVoice") ? formData.get("translationVoice") : undefined,
+      formData.has("translationVoiceApiKeyRef") ? formData.get("translationVoiceApiKeyRef") : undefined,
+      await canConfigureVoiceRef(current, formData.get("translationVoiceApiKeyRef"))));
     if (formData.has("mobile")) {
       update.mobile = (formData.get("mobile") || "").toString();
     }

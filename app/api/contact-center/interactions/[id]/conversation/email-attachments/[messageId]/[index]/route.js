@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getPostgresPool } from "@/lib/postgres.mjs";
+import { readAgentJourney } from "@/lib/contact-center/agent-customer-journey.mjs";
 import { authorizeInteractionRead } from "@/lib/acd/conversation-preview.mjs";
 import { fetchEmailContent, emailError } from "@/lib/email/provider.mjs";
 import { readEmailFile } from "@/lib/email/private-storage.mjs";
@@ -13,7 +14,12 @@ async function GET_handler(request, context, authz) {
     const { id, messageId, index } = await context.params,
       pool = getPostgresPool();
     const supervisor = Boolean(authz.elevated) && (await workItemInScope(pool, authz.scope, id));
-    const work = await authorizeInteractionRead(pool, id, user, { supervisor });
+    const query = new URL(request.url).searchParams;
+    const work = query.has("journey") || query.has("journeyContact")
+      ? await readAgentJourney(pool, authz, {
+          interactionId: query.get("journey"), contactId: query.get("journeyContact"), workId: id, signal: request.signal,
+        })
+      : await authorizeInteractionRead(pool, id, user, { supervisor });
     const row = (
       await pool.query(
         `SELECT e.envelope,s.data FROM cc_email_messages e JOIN acd_messages m ON m.id=e.message_id

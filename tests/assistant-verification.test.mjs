@@ -61,3 +61,12 @@ test('read-back detects removed nested properties against the pre-write snapshot
  assert.deepEqual(assistantWriteDifferences(expected,{...before,voice_settings:{voice:'test',api_key_ref:null,speed:1}},'',before),[]);
  assert.deepEqual(assistantWriteDifferences({name:'renamed'},{...before,name:'renamed'},'',before),[]);
 });
+
+test('replacing a tool and changing providers verifies the new applicable settings', () => {
+  const previous = {tools: [{type: 'transfer', timeout_ms: 5000}], transcription: {model: 'azure/fast', region: 'latency'}};
+  const expected = {tools: [{type: 'hangup'}], transcription: {model: 'deepgram/flux'}};
+  const stored = {tools: [{type: 'hangup', timeout_ms: 10000}], transcription: {...expected.transcription, region: 'latency'}};
+  assert.deepEqual(assistantWriteDifferences(expected, stored, '', previous), []);
+  expected.tools[0].timeout_ms = 6000;
+  assert.deepEqual(assistantWriteDifferences(expected, stored, '', previous), ['tools[0].timeout_ms']);
+});

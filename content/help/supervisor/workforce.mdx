@@ -1,0 +1,85 @@
+---
+title: Workforce planning
+description: Configure workload groups and agents, import history, approve a forecast and publish named-agent schedules.
+audiences: [supervisor, admin, owner, workforce-manager]
+keywords: [workforce, WFM, forecasting, schedules, traffic import, shift bidding]
+owner: contact-center
+lastReviewed: 2026-11-08
+---
+
+Open **Supervisor → Workforce**. The Dashboard summarizes all planning units you are authorized to read. The unit selector chooses the context for the other sections. A selected unit is preserved in the URL, including after reload.
+
+The left rail follows the setup sequence: **Dashboard → Units → Configuration → Traffic data → Forecasting → Schedules**, followed by Requests, Shift market, Intraday, Engagement and Reports. The center contains the object list and its summaries; select an object to edit it in **Properties** on the right. On narrow screens, use **Open properties**, or select a list row to open the drawer.
+
+## 1. Create a planning unit
+
+In **Units**, select **New unit**. Enter its name, planning timezone, business/management unit and time-off allowance in Properties, then **Save settings**.
+
+Use an operational unit for actual agent publication. Use a sandbox for imported examples and simulations. A unit cannot change between these modes after creation. Sandbox publication retains reviewable schedule revisions but does not update real employee calendars or send publication notifications.
+
+## 2. Define workload groups
+
+Open **Configuration → Workload groups**. Use **Add workload group** in Properties and configure each queue/channel/direction/skill/language combination. Set its service goal, answer threshold or deferred deadline, occupancy ceiling, residual shrinkage, concurrency and any explicit effort assumption. Save settings.
+
+Use separate groups for voice, video, chat, email, SMS and WhatsApp where applicable. Handling time and digital active effort have different meanings. Do not count elapsed chat session duration as continuous active agent work. Residual shrinkage should exclude breaks already represented in schedules.
+
+## 3. Define work plans
+
+Open **Configuration → Work plans**. Add plans for the desired working patterns. Set local start time, working days, shift duration, start flexibility and paid/unpaid breaks or activities. Select a plan in the center to edit only that plan in Properties. Save settings.
+
+Example: an Early plan, Monday–Friday, 09:00–17:00, with a paid 15-minute break, unpaid 30-minute meal and paid 15-minute coaching session.
+
+## 4. Assign agents and planning rules
+
+Open **Configuration → Agents**. Select an existing agent, add them to the unit, assign a work plan and configure availability, preferred channels/start time, contract weekly paid minutes, maximum weekly paid minutes, minimum rest and maximum consecutive days. The contract amount is used for capacity planning and must not exceed the scheduling limit. To reduce an existing weekly limit below the current contract, edit both fields before saving. Save settings.
+
+Planning preferences do not grant routing skills, queue membership or channel permissions. Configure those in the existing Contact Center routing/user modules. If generation cannot assign an agent, inspect their work plan, routing eligibility, availability and hard-rule diagnostics.
+
+Events can increase or reduce forecast volume for a specified interval. Advanced configuration retains the bulk editor for availability windows, resources and activity/status mappings.
+
+## 5. Import, validate and commit traffic history
+
+Open **Traffic data → CSV import**, or choose **Native history** for this system's recorded traffic. The form appears in Properties while datasets remain visible in the center.
+
+For CSV imports:
+
+1. Set a dataset name and choose Historical traffic or External forecast.
+2. Upload the CSV, choose duration units and handling-time basis.
+3. Map columns, optionally apply Genesys column hints and select a single workload group for the file. Review the source preview.
+4. Select **Validate import**. The standard toast confirms that processing started. **Traffic data → Jobs** shows its status and errors.
+5. Return to **Datasets**, select the completed dataset and review accepted/rejected rows and warnings in Properties.
+6. Select **Commit dataset** once the data is valid. Invalid batches cannot be committed.
+
+Intervals are 15 minutes with explicit UTC timestamps. Missing intervals remain unknown rather than becoming zero demand. If historical sources overlap, resolve ownership explicitly when creating the forecast. Historical AHT requires its handled count. Digital active effort must be measured or supported by an explicit planning assumption.
+
+## 6. Generate, inspect and approve a forecast
+
+Open **Forecasting → New forecast**. In Properties, enter a name, select the future period and model selection, check the committed datasets, and resolve any overlap. Optionally specify a volume multiplier and its reason. Select **Generate forecast**.
+
+After its job completes, select the forecast in the center. Review its workload-group chart, contacts, missing intervals, volume/capacity completeness and backtest diagnostics. In Properties, acknowledge the assumptions and select **Approve forecast**. Approval requires complete capacity information.
+
+A forecast predicts demand and staffing requirements; it does not assign named employees. Create a new scenario when workload definitions or assumptions change.
+
+## 7. Generate and review named-agent schedules
+
+Open **Schedules → Build schedule**. In Properties:
+
+1. Enter a schedule name.
+2. Select an approved forecast. Its period automatically populates the schedule dates.
+3. Keep that period or choose a subset covered by the forecast.
+4. Select **Generate schedule** and inspect its job status if processing is still in progress.
+
+Select the generated schedule in the center. Review the named-agent timelines, breaks, hard-rule status, uncovered demand and unknown intervals. Filter by day to inspect long periods. Selecting a shift opens its agent, activity boundaries, workload assignment and lock in Properties.
+
+Resolve conflicts, save edited drafts and review coverage again. The deterministic allocator respects configured rules; it does not promise an optimal schedule. Insufficient eligible staff can leave uncovered demand even when all hard rules are satisfied.
+
+## 8. Publish and operate
+
+In Schedule properties, acknowledge coverage and select **Publish and notify agents**, or **Publish sandbox revision** for a sandbox. Publication creates an immutable revision. Draft changes alone never change an employee calendar.
+
+For operational units, employees see published schedules in **Agent → My Workforce** and through the same authenticated mobile API. Requests, shift-market participation and notification acknowledgements remain bound to the signed-in employee.
+
+Use **Requests** for approvals and HR balances, **Shift market** for bidding/recognition rounds, **Intraday** for actual-versus-forecast comparisons and **Reports** for adherence, conformance and fairness. Intraday and report filters and KPI tiles remain stationary; only table rows scroll inside the table card.
+
+
+For employee procedures, see [My Workforce](/help/agent/workforce). Access depends on assigned screen and operation permissions and the permitted planning-unit scope. The Workforce Manager preset grants planning and personal workforce access without granting live Agent Desktop or unrelated administration.

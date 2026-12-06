@@ -6,6 +6,8 @@
  * Creates or updates insights for slot extraction, call summary, and sentiment analysis.
  */
 
+import { workflowAssistantApiKey } from "@/lib/ai/workflow-assistant-account.mjs";
+import { withInsightsApiKey } from "@/lib/ai/insights-account-context.mjs";
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/app/api/auth/[...nextauth]/route";
@@ -146,7 +148,8 @@ async function POST_handler(request, { params }) {
 
     // Sync insights with Telnyx
     workflowLogger.info("admin_workflow_operation", { ...agentAssistRuntimePayload({ workflowId: typeof workflowId !== "undefined" ? workflowId : undefined, stageId: typeof stageId !== "undefined" ? stageId : undefined, itemId: typeof itemId !== "undefined" ? itemId : undefined, error: typeof error !== "undefined" ? error : typeof err !== "undefined" ? err : typeof syncErr !== "undefined" ? syncErr : undefined }) });
-    const result = await syncWorkflowInsights(workflowWithStages, webhookUrl);
+    const apiKey = await workflowAssistantApiKey(workflow.ai_assistant_id, {db: pool});
+    const result = await withInsightsApiKey(apiKey, () => syncWorkflowInsights(workflowWithStages, webhookUrl));
 
     // Update workflow with new insight IDs
     await pool.query(
@@ -169,7 +172,7 @@ async function POST_handler(request, { params }) {
     // Update AI assistant with insight_settings if we have a new group
     if (result.groupId && workflow.ai_assistant_id) {
       try {
-        await updateAssistantInsightSettings(workflow.ai_assistant_id, result.groupId);
+        await updateAssistantInsightSettings(workflow.ai_assistant_id, result.groupId, apiKey);
         workflowLogger.info("admin_workflow_operation", { ...agentAssistRuntimePayload({ workflowId: typeof workflowId !== "undefined" ? workflowId : undefined, stageId: typeof stageId !== "undefined" ? stageId : undefined, itemId: typeof itemId !== "undefined" ? itemId : undefined, error: typeof error !== "undefined" ? error : typeof err !== "undefined" ? err : typeof syncErr !== "undefined" ? syncErr : undefined }) });
       } catch (err) {
         workflowLogger.warn("admin_workflow_warning", { ...agentAssistRuntimePayload({ workflowId: typeof workflowId !== "undefined" ? workflowId : undefined, stageId: typeof stageId !== "undefined" ? stageId : undefined, itemId: typeof itemId !== "undefined" ? itemId : undefined, error: typeof error !== "undefined" ? error : typeof err !== "undefined" ? err : typeof syncErr !== "undefined" ? syncErr : undefined }) });
@@ -207,8 +210,7 @@ async function POST_handler(request, { params }) {
  * @param {string} assistantId - Telnyx AI assistant ID
  * @param {string} insightGroupId - Insight group ID
  */
-async function updateAssistantInsightSettings(assistantId, insightGroupId) {
-  const apiKey = process.env.TELNYX_API_KEY;
+async function updateAssistantInsightSettings(assistantId, insightGroupId, apiKey) {
   if (!apiKey) {
     throw new Error("TELNYX_API_KEY not configured");
   }

@@ -100,7 +100,11 @@ function EmailMessage({ message, preview }) {
   );
 }
 
-export function ConversationReader({ workItemId, onSelectEpisode }) {
+export function ConversationReader(props) {
+  return <ConversationReaderContent key={props.workItemId} {...props}/>;
+}
+
+function ConversationReaderContent({ workItemId, onSelectEpisode, compact = false, snapshotUrl }) {
   const tUi = useUiText();
   const [data, setData] = useState(null),
     [error, setError] = useState(null),
@@ -120,13 +124,23 @@ export function ConversationReader({ workItemId, onSelectEpisode }) {
     setNewMessages(0);
   };
   useEffect(() => {
-    setData(null);
-    setError(null);
-    setConnected(false);
-    setNewMessages(0);
     following.current = true;
     messageIds.current = new Set();
     let active = true;
+    if (snapshotUrl) {
+      const controller = new AbortController();
+      fetch(snapshotUrl, { signal: controller.signal, cache: "no-store" })
+        .then(async response => {
+          if (!response.ok) throw Error();
+          const { snapshot } = await response.json();
+          if (!controller.signal.aborted) {
+            setData(snapshot);
+            setError(null);
+            requestAnimationFrame(scrollEnd);
+          }
+        }).catch(() => { if (!controller.signal.aborted) setError("Conversation unavailable."); });
+      return () => { controller.abort(); olderRequest.current?.abort(); };
+    }
     const events = new EventSource(
       `/api/contact-center/interactions/${encodeURIComponent(workItemId)}/conversation?stream=1`,
     );
@@ -171,7 +185,7 @@ export function ConversationReader({ workItemId, onSelectEpisode }) {
       events.close();
       olderRequest.current?.abort();
     };
-  }, [workItemId, retry]);
+  }, [workItemId, retry, snapshotUrl]);
   async function loadOlder() {
     olderRequest.current?.abort();
     const controller = new AbortController();
@@ -181,7 +195,7 @@ export function ConversationReader({ workItemId, onSelectEpisode }) {
       height = el?.scrollHeight || 0;
     try {
       const response = await fetch(
-        `/api/contact-center/interactions/${workItemId}/conversation?before=${data.before}`,
+        snapshotUrl ? `${snapshotUrl}&before=${encodeURIComponent(data.before)}` : `/api/contact-center/interactions/${workItemId}/conversation?before=${data.before}`,
         { signal: controller.signal, cache: "no-store" },
       );
       if (!response.ok)
@@ -234,7 +248,7 @@ export function ConversationReader({ workItemId, onSelectEpisode }) {
     email = definition.viewer === "email";
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <header className="flex shrink-0 flex-wrap items-center justify-between gap-4 border-b bg-card px-4 py-3 pr-12">
+      <header className={compact ? "hidden" : "flex shrink-0 flex-wrap items-center justify-between gap-4 border-b bg-card px-4 py-3 pr-12"}>
         <div className="flex min-w-0 items-center gap-3">
           <InteractionChannel channel={work.channel} />
           <div className="min-w-0">
@@ -264,18 +278,18 @@ export function ConversationReader({ workItemId, onSelectEpisode }) {
           >{tUi("Context")}</Button>
         </div>
       </header>
-      <div className="grid min-h-0 flex-1 lg:grid-cols-[minmax(0,1fr)_260px]">
+      <div className={compact ? "grid min-h-0 flex-1" : "grid min-h-0 flex-1 lg:grid-cols-[minmax(0,1fr)_260px]"}>
         <section className="relative flex min-h-0 flex-col bg-muted/20">
           <div className="flex shrink-0 items-center justify-between border-b px-3 py-2 text-[11px] text-muted-foreground">
             <span>{tUi("Conversation · ")}{data.messages.length}
               {data.hasMore ? "+" : ""}{tUi(" messages")}{email&&data.drafts?.length>0&&tUi(" · {value0} draft", { value0: data.drafts.length })}
             </span>
-            <span className="flex items-center gap-1.5">
+            {!snapshotUrl && <span className="flex items-center gap-1.5">
               <Radio
                 className={`size-3 ${connected ? "text-emerald-600" : "text-amber-600"}`}
               />
               {connected ? tUi("Connected") : tUi("Reconnecting")}
-            </span>
+            </span>}
           </div>
           {error && (
             <div
@@ -355,7 +369,7 @@ export function ConversationReader({ workItemId, onSelectEpisode }) {
           )}
         </section>
         <aside
-          className={`${contextOpen ? "absolute inset-x-0 bottom-10 top-28 z-20 block" : "hidden"} space-y-6 overflow-y-auto border-l bg-card p-5 lg:static lg:block`}
+          className={compact ? "hidden" : `${contextOpen ? "absolute inset-x-0 bottom-10 top-28 z-20 block" : "hidden"} space-y-6 overflow-y-auto border-l bg-card p-5 lg:static lg:block`}
         >
           <div>
             <p className="mb-3 text-[10px] font-semibold uppercase tracking-[.16em] text-muted-foreground">{tUi("Interaction context")}</p>
@@ -451,7 +465,7 @@ export function ConversationReader({ workItemId, onSelectEpisode }) {
         </aside>
       </div>
       <footer className="flex shrink-0 items-center gap-2 border-t bg-card px-3 py-2 text-[11px] text-muted-foreground">
-        <LockKeyhole className="size-3" />{tUi("Observation only. Messages")}{email?tUi(", saved agent drafts"):''}{tUi(" and delivery evidence refresh automatically.")}</footer>
+        <LockKeyhole className="size-3" />{snapshotUrl ? tUi("Read only") : <>{tUi("Observation only. Messages")}{email?tUi(", saved agent drafts"):''}{tUi(" and delivery evidence refresh automatically.")}</>}</footer>
     </div>
   );
 }

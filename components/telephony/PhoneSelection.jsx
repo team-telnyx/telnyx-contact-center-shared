@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Check } from "lucide-react";
 import { useUiText } from "@/components/i18n/use-ui-text";
 import { directoryRequest } from "./ExtensionAssignment";
+import { takeOverWebRtcPhone } from "@/lib/telephony/webrtc-takeover-client";
 import CompactPhonePicker from "./CompactPhonePicker";
 import { adoptStationRegistration, browserVoiceDeviceId, resetVoiceEndpoint, setVoiceLoginChoice } from "@/lib/telephony/endpoint-client";
 
@@ -13,7 +14,7 @@ export default function PhoneSelection() {
   const tUi = useUiText(), router = useRouter();
   const [busy, setBusy] = useState(false);
   async function choose(station) {
-    const result = await directoryRequest("/api/telephony/stations", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ stationId: station?.id, kind: station?.kind || "none", deviceId: browserVoiceDeviceId() }) });
+    const result = station?.can_take_over ? await takeOverWebRtcPhone(station) : await directoryRequest("/api/telephony/stations", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ stationId: station?.id, kind: station?.kind || "none", deviceId: browserVoiceDeviceId() }) });
     resetVoiceEndpoint(); setVoiceLoginChoice(result.choice);
     if (result.registration) adoptStationRegistration(result);
     router.replace("/"); router.refresh();

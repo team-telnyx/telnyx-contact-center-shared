@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { access, readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import sharp from 'sharp';
 import { findHeadsetCatalogEntry, getHeadsetDisplay, HEADSET_DEVICE_CATALOG } from '../lib/headsets/headset-device-catalog.js';
 
@@ -11,7 +12,7 @@ test('catalog identifies named models and never substitutes a related headset or
   assert.equal(findHeadsetCatalogEntry({ vendor:'epos', productId:'1000227' })?.role, 'dongle');
   assert.equal(findHeadsetCatalogEntry({ vendor:'jabra', model:'Jabra Evolve2 65 MS Stereo' })?.id, 'jabra-evolve2-65-stereo');
   assert.equal(findHeadsetCatalogEntry({ vendor:'poly', model:'Plantronics Voyager Focus 2 UC' })?.id, 'poly-voyager-focus-2');
-  for (const model of ['MB Pro 1', 'SC320 USB CTRL II', 'SC2300 USB CTRL II', 'Evolve2 65 Flex', 'Evolve2 65 Mono', 'Jabra Link 380', 'BT700', 'Voyager Focus 20']) {
+  for (const model of ['MB Pro 1', 'SC320 USB CTRL II', 'SC2300 USB CTRL II', 'Jabra Link 380', 'BT700', 'Voyager Focus 20']) {
     assert.equal(findHeadsetCatalogEntry({model}), null, model);
   }
   assert.equal(findHeadsetCatalogEntry({vendor:'poly',model:'Sennheiser SC230 USB CTRL II'}),null);
@@ -55,12 +56,9 @@ test('expanded catalog matches named variants without substituting mono, ANC, or
   };
   for (const [model, id] of Object.entries(models)) assert.equal(findHeadsetCatalogEntry({model})?.id, id, model);
   for (const model of [
-    'Jabra PRO 930 DUO', 'Jabra PRO 930 Stereo', 'Jabra PRO 9300',
-    'Jabra Evolve 20 Mono', 'Jabra Evolve 20 SE Stereo', 'Jabra Evolve 40',
-    'Jabra Evolve2 40 Stereo', 'Jabra Engage 65 Convertible', 'Jabra Engage 65 Stereo SE',
-    'Jabra Evolve2 65 Stereo Flex', 'EPOS SC660 USB ML ANC', 'EPOS SC260 USB',
-    'EPOS IMPACT 860 ANC', 'EPOS ADAPT 261', 'Poly Blackwire 3210',
-    'Poly Blackwire 5210', 'Poly Voyager 5200X', 'Poly Savi 8210', 'Poly BT600 USB-C',
+    'Jabra PRO 9300', 'Jabra Evolve 40', 'Jabra Evolve2 40 Stereo',
+    'Jabra Engage 65 Convertible', 'EPOS SC260 USB', 'Poly Voyager 5200X', 'Poly BT600 USB-C',
+    'Jabra Evolve2 65', 'Jabra Evolve3 65', 'Jabra Engage 75 SE', 'EPOS IMPACT 10300',
   ]) assert.equal(findHeadsetCatalogEntry({model}), null, model);
   // Conflicting explicit variant metadata must not be hidden by a matching product label.
   assert.equal(findHeadsetCatalogEntry({model:'Mono',productName:'Jabra Evolve 40 MS Stereo'}),null);
@@ -77,8 +75,16 @@ test('BT600 artwork never infers its paired headset or capabilities', () => {
 });
 test('every catalog entry has matching transparent 320px theme assets and a saved original', async () => {
   assert.equal(new Set(HEADSET_DEVICE_CATALOG.map(entry=>entry.id)).size,HEADSET_DEVICE_CATALOG.length);
+  const hashes = new Set();
   for (const entry of HEADSET_DEVICE_CATALOG) {
-    await access(new URL('../public/images/headsets/source/' + entry.id + '.png', import.meta.url));
+    const source = await readFile(new URL('../public/images/headsets/source/' + entry.id + '.png', import.meta.url));
+    const sourceMetadata = await sharp(source).metadata();
+    assert.equal(sourceMetadata.format, 'png', entry.id);
+    assert.equal(sourceMetadata.hasAlpha, true, entry.id);
+    assert.ok(Math.min(sourceMetadata.width, sourceMetadata.height) >= 1024, entry.id);
+    const hash = createHash('sha256').update(source).digest('hex');
+    assert.ok(!hashes.has(hash), entry.id + ': another physical model uses the same source');
+    hashes.add(hash);
     const buffers = [];
     for (const theme of ['light','dark']) {
       assert.match(entry.images[theme], new RegExp(`^/images/headsets/${theme}/[a-z0-9-]+\\.webp$`));
@@ -89,4 +95,56 @@ test('every catalog entry has matching transparent 320px theme assets and a save
     }
     assert.deepEqual(buffers[0],buffers[1],entry.id+' must retain its geometry between themes');
   }
+});
+
+test('every headset illustration has generation provenance and no obsolete public variants remain', async () => {
+  const root = new URL('../public/images/headsets/', import.meta.url);
+  const additions = (await readFile(new URL('generation-2026-10-22.jsonl', root), 'utf8')).trim().split('\n').map(line => JSON.parse(line));
+  const expected = HEADSET_DEVICE_CATALOG.map(entry => entry.id).sort();
+  assert.deepEqual([...new Set(additions.map(entry => entry.id))].sort(), expected);
+  for (const entry of additions) assert.ok(entry.prompt && entry.generatedPath, entry.id);
+  for (const [directory, extension] of [['source', '.png'], ['light', '.webp'], ['dark', '.webp']])
+    assert.deepEqual((await readdir(new URL(directory + '/', root))).sort(), expected.map(id => id + extension).sort(), directory);
+});
+
+
+test('official portfolio product names and SKU numbers map to their reviewed artwork', async () => {
+  const audit = JSON.parse(await readFile(new URL('../public/images/headsets/portfolio-2026-10-22.json', import.meta.url)));
+  for (const entry of audit.models) {
+    for (const product of entry.products) {
+      assert.equal(findHeadsetCatalogEntry({ vendor: entry.vendor, model: product.name })?.id, entry.id, product.name);
+      if (product.productNumber) assert.equal(findHeadsetCatalogEntry({ vendor: entry.vendor, productId: product.productNumber })?.id, entry.id, product.productNumber);
+    }
+  }
+});
+
+test('portfolio variants have exact artwork and contradictory variants keep the neutral fallback', () => {
+  const examples = {
+    'Jabra Evolve2 65 Flex': 'jabra-evolve2-65-flex-stereo',
+    'Jabra Evolve2 65 Mono': 'jabra-evolve2-65-mono',
+    'Jabra Engage 65 Stereo SE': 'jabra-engage-65-se-stereo',
+    'Jabra PRO 930 DUO': 'jabra-pro-930-stereo',
+    'Jabra Evolve 20 SE Stereo': 'jabra-evolve-20-se-stereo',
+    'EPOS SC660 USB ML ANC': 'epos-impact-sc-660-anc-usb',
+    'EPOS IMPACT 860 ANC': 'epos-impact-860-anc',
+    'EPOS ADAPT 261': 'epos-adapt-260',
+    'Poly Mission 415 Classic': 'poly-mission-410-classic',
+    'Poly Voyager Focus 625 Fold': 'poly-voyager-focus-620-fold',
+    'Poly Blackwire 3210': 'poly-blackwire-3210',
+  };
+  for (const [model, id] of Object.entries(examples)) assert.equal(findHeadsetCatalogEntry({ model })?.id, id, model);
+  for (const model of ['Jabra Evolve2 65 Mono Stereo', 'Jabra Engage 65 SE Mono Convertible', 'Poly Mission 999', 'Jabra Link 390'])
+    assert.equal(findHeadsetCatalogEntry({ model }), null, model);
+  assert.equal(findHeadsetCatalogEntry({ vendor: 'poly', model: 'Jabra Evolve2 65 Mono' }), null);
+});
+
+test('wireless abbreviations select the wireless artwork without falling back to a wired model', () => {
+  for (const model of ['EPOS IMPACT 400 ANC WL', 'EPOS IMPACT 400 ANC Wireless', 'EPOS IMPACT 400 ANC (wl)']) {
+    assert.equal(findHeadsetCatalogEntry({ model })?.id, 'epos-impact-400-anc-wireless', model);
+  }
+  assert.equal(findHeadsetCatalogEntry({ model: 'EPOS IMPACT 400 ANC' })?.id, 'epos-impact-400-anc');
+  for (const model of ['EPOS IMPACT 860 ANC WL', 'EPOS IMPACT 860 ANC Wireless']) {
+    assert.equal(findHeadsetCatalogEntry({ model }), null, model);
+  }
+  assert.equal(findHeadsetCatalogEntry({ model: 'EPOS IMPACT 400 ANC wired', productName: 'IMPACT 400 ANC WL' }), null);
 });

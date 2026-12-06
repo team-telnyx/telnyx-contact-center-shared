@@ -47,21 +47,11 @@ test("campaign AMD settings are gated by mode and expose detection, thresholds, 
   assert.match(amdSettings, /disconnect/, "AMD actions should include disconnect");
   assert.match(amdSettings, /leave_message/, "AMD actions should include leave message");
   assert.match(amdSettings, /Voicemail message/, "leave-message mode should expose message text");
-  assert.match(amdSettings, /Provider/, "leave-message mode should expose TTS provider");
-  assert.match(amdSettings, /Model/, "leave-message mode should expose TTS model");
-  assert.match(amdSettings, /Language Filter/, "leave-message mode should expose language filter");
-  assert.match(amdSettings, /CommandInput[\s\S]*placeholder=\"Search languages\.\.\.\"/, "AMD language filter should use the same searchable command popover as Speak Text");
-  assert.match(amdSettings, /IconWorld[\s\S]*All languages/, "AMD language filter trigger should show the same All languages state as Speak Text");
-  assert.match(amdSettings, /CommandItem[\s\S]*value=\"__any__\"[\s\S]*<span>Any<\/span>/, "AMD language filter should expose the same Any option as Speak Text");
-  assert.match(amdSettings, /languageOptions\.length > 0 \|\| languageFilter/, "AMD language filter should remain visible so a stale persisted language can be cleared");
-  assert.match(amdSettings, /Filter voices by language \(\{languageOptions\.length\} language/, "AMD language filter should show the same availability helper text as Speak Text");
-  assert.doesNotMatch(amdSettings, /ConfigSelect label=\"Language Filter\"/, "AMD language filter must not use the compact ConfigSelect dropdown");
-  assert.match(amdSettings, /Voice/, "leave-message mode should expose voice picker");
-  assert.match(amdSettings, /Test Voice/, "leave-message mode should expose a test voice button");
-  assert.match(amdSettings, /\/api\/tts\/voices/, "AMD TTS config should load the same voice catalog as Speak Text");
+  assert.match(amdSettings, /<TtsCatalogFields idPrefix="amd-tts"/);
+  assert.match(amdSettings, /updateTts\(\{provider: voice.provider, model: voice.model, voice: voice.id, language, voice_api_key_ref:ref\}\)/);
+  assert.match(amdSettings, /Test text/, "leave-message mode should expose a message preview");
+  assert.match(amdSettings, /useTtsCatalog\("standalone", enabled && action === "leave_message"\)/, "AMD TTS config should load the same voice catalog as Speak Text");
   assert.match(amdSettings, /\/api\/tts\/speech/, "AMD TTS config should test audio through the same endpoint as Speak Text");
-  assert.match(amdSettings, /label="Provider"[\s\S]*?setLanguageFilter\(""\)[\s\S]*?updateTts\(\{ provider: value, model: "", voice: "", language: "" \}\)/, "changing provider should reset the local language filter along with persisted TTS language");
-  assert.match(amdSettings, /label="Model"[\s\S]*?setLanguageFilter\(""\)[\s\S]*?updateTts\(\{ model: value, voice: "", language: "" \}\)/, "changing model should reset the local language filter along with persisted TTS language");
 });
 
 test("voice webhook can start outbound AI assistant from ledger columns when event metadata is sparse", async () => {

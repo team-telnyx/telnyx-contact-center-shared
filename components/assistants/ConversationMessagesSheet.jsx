@@ -1,4 +1,5 @@
 "use client";
+import { ConversationRecording, useConversationRecordings } from "@/components/contact-center/ConversationRecording";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
@@ -15,10 +16,6 @@ import { IconCopy, IconCheck } from "@tabler/icons-react";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent } from "@/components/ui/card";
-import { Play, Pause } from "lucide-react";
-import WaveSurfer from "wavesurfer.js";
-import { notify } from "@/components/ToastNotify";
 import AiConversationMessagesTab from "@/components/contact-center/AiConversationMessagesTab";
 import AiConversationInsightsTab from "@/components/contact-center/AiConversationInsightsTab";
 import AiConversationMetadataTab from "@/components/contact-center/AiConversationMetadataTab";
@@ -78,19 +75,18 @@ function CopyInline({ value }) {
   );
 }
 
-export default function ConversationMessagesSheet({ conversation, children }) {
+export default function ConversationMessagesSheet({ conversation, children, useDemoApiKey = false, embedded = false }) {
   const tUi = useUiText();
-  const [open, setOpen] = useState(false);
+  const [sheetOpen, setOpen] = useState(false);
+  const open = embedded || sheetOpen;
   const [activeTab, setActiveTab] = useState("conversation");
-  const [recording, setRecording] = useState(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
-  const [duration, setDuration] = useState(0);
   const [messages, setMessages] = useState([]);
   const [fullConversation, setFullConversation] = useState(conversation);
   const [loadingConversation, setLoadingConversation] = useState(false);
-  const waveformRef = useRef(null);
   const wavesurferRef = useRef(null);
+  const media = useConversationRecordings(open, conversation?.id, useDemoApiKey);
 
   // Calculate average latency metrics
   const latencyMetrics = useMemo(() => {
@@ -155,229 +151,45 @@ export default function ConversationMessagesSheet({ conversation, children }) {
   useEffect(() => {
     if (!open || !conversation?.id) return;
 
+    let cancelled = false;
     const fetchFullConversation = async () => {
       setLoadingConversation(true);
       try {
-        // Fetch conversation using list endpoint with ID filter
+        // Read details from the same account that supplied the history row.
         const convRes = await fetch(
-          `/api/ai/conversations?id=${encodeURIComponent(conversation.id)}&pageSize=1`,
+          `/api/ai/conversations/${encodeURIComponent(conversation.id)}${useDemoApiKey ? "?useDemoApiKey=true" : ""}`,
           { cache: "no-store" }
         );
         const convData = await convRes.json();
 
-        if (convData.ok && convData.items && convData.items.length > 0) {
-          setFullConversation(convData.items[0]);
-        } else if (convData.ok && convData.data && convData.data.length > 0) {
-          setFullConversation(convData.data[0]);
+        if (cancelled) return;
+        if (convData.ok && convData.data) {
+          setFullConversation(convData.data);
         } else {
           // Fallback to passed conversation if fetch fails
           setFullConversation(conversation);
         }
       } catch (err) {
+        if (cancelled) return;
         console.error("[ConversationMessagesSheet] Error fetching conversation:", err);
         // Fallback to passed conversation
         setFullConversation(conversation);
       } finally {
-        setLoadingConversation(false);
+        if (!cancelled) setLoadingConversation(false);
       }
     };
 
     fetchFullConversation();
-  }, [open, conversation?.id]);
-
-  // Fetch recording when sheet opens and conversation is loaded
-  useEffect(() => {
-    if (!open || !fullConversation?.id) return;
-
-    const fetchRecording = async () => {
-      try {
-        // Check if this is a phone call conversation
-        const channel =
-          fullConversation?.metadata?.telnyx_conversation_channel ||
-          fullConversation?.metadata?.channel ||
-          fullConversation?.channel;
-        const isPhoneCall = channel === "phone_call" || channel === "call";
-
-        if (!isPhoneCall) {
-          console.log("[ConversationMessagesSheet] Not a phone call conversation, skipping recording fetch");
-          return;
-        }
-
-        // Get call_session_id from metadata
-        let callSessionId =
-          fullConversation?.metadata?.call_session_id ||
-          fullConversation?.metadata?.telnyx_call_session_id ||
-          fullConversation?.call_session_id;
-
-        if (!callSessionId) {
-          // Try to fetch from webhook logs as fallback
-          try {
-            const webhookRes = await fetch(
-              `/api/ai/conversations/${encodeURIComponent(
-                fullConversation.id
-              )}/webhook-logs?page[size]=100`,
-              { cache: "no-store" }
-            );
-            const webhookData = await webhookRes.json();
-
-            if (webhookData.ok && webhookData.data?.data) {
-              for (const log of webhookData.data.data) {
-                const payload = log?.payload || log?.data || log;
-                if (payload?.call_session_id) {
-                  callSessionId = payload.call_session_id;
-                  break;
-                }
-                // Also check nested structures
-                if (payload?.call?.call_session_id) {
-                  callSessionId = payload.call.call_session_id;
-                  break;
-                }
-              }
-            }
-          } catch (err) {
-            console.error("[ConversationMessagesSheet] Error fetching webhook logs:", err);
-          }
-        }
-
-        if (!callSessionId) {
-          console.log("[ConversationMessagesSheet] No call_session_id found for conversation:", fullConversation.id);
-          return;
-        }
-
-        // Fetch recordings
-        const recordingsRes = await fetch(
-          `/api/voice/recordings?call_session_id=${callSessionId}`,
-          { cache: "no-store" }
-        );
-        const recordingsData = await recordingsRes.json();
-
-        if (
-          recordingsData.ok &&
-          recordingsData.data &&
-          recordingsData.data.length > 0
-        ) {
-          console.log("[ConversationMessagesSheet] Found recording:", recordingsData.data[0]);
-          setRecording(recordingsData.data[0]);
-        } else {
-          console.log("[ConversationMessagesSheet] No recordings found for call_session_id:", callSessionId);
-        }
-      } catch (error) {
-        console.error("[ConversationMessagesSheet] Error fetching recording:", error);
-      }
-    };
-
-    fetchRecording();
-  }, [open, fullConversation]);
-
-  // Initialize WaveSurfer
-  useEffect(() => {
-    if (!recording || !waveformRef.current || !open) return;
-
-    const timer = setTimeout(async () => {
-      const wavesurfer = WaveSurfer.create({
-        container: waveformRef.current,
-        waveColor: "#6b7280",
-        progressColor: "#22c55e",
-        cursorColor: "#16a34a",
-        barWidth: 2,
-        barRadius: 3,
-        responsive: true,
-        height: 50,
-        normalize: true,
-        backend: "WebAudio",
-        mediaControls: false,
-      });
-
-      wavesurferRef.current = wavesurfer;
-
-      wavesurfer.on("ready", () => {
-        setDuration(wavesurfer.getDuration());
-      });
-
-      wavesurfer.on("play", () => {
-        setIsPlaying(true);
-      });
-
-      wavesurfer.on("pause", () => {
-        setIsPlaying(false);
-      });
-
-      wavesurfer.on("finish", () => {
-        setIsPlaying(false);
-      });
-
-      wavesurfer.on("timeupdate", (time) => {
-        setCurrentTime(time);
-      });
-
-      wavesurfer.on("error", (error) => {
-        // Ignore expected abort errors when component unmounts during fetch
-        if (error && (error.name === "AbortError" || String(error).includes("aborted"))) {
-          return;
-        }
-        console.error("WaveSurfer error:", error);
-        notify({ title: "Failed to load recording", variant: "error" });
-      });
-
-      try {
-        const proxyUrl = `/api/voice/recordings/${recording.id}/stream`;
-        wavesurfer.load(proxyUrl);
-      } catch (error) {
-        console.error("Error loading recording:", error);
-        notify({ title: "Failed to load recording", variant: "error" });
-      }
-    }, 100);
-
-    return () => {
-      clearTimeout(timer);
-      if (wavesurferRef.current) {
-        try {
-          // Check if playing first to avoid DOMException if not ready
-          if (wavesurferRef.current.isPlaying()) {
-            wavesurferRef.current.pause();
-          }
-        } catch (e) {
-          // ignore
-        }
-
-        try {
-          wavesurferRef.current.destroy();
-        } catch (e) {
-          // Ignore AbortError thrown synchronously during destroy
-          if (e && e.name !== "AbortError" && !String(e).includes("aborted")) {
-            console.error("WaveSurfer cleanup error:", e);
-          }
-        }
-        wavesurferRef.current = null;
-      }
-    };
-  }, [recording, open]);
-
-  // Reset state when sheet closes
-  useEffect(() => {
-    if (!open) {
-      setRecording(null);
-      setIsPlaying(false);
-      setCurrentTime(0);
-      setDuration(0);
-      setFullConversation(conversation);
-      setMessages([]);
-    }
-  }, [open, conversation]);
-
-  const togglePlayPause = () => {
-    if (wavesurferRef.current) {
-      wavesurferRef.current.playPause();
-    }
-  };
-
-  const formatTime = (time) => {
-    const minutes = Math.floor(time / 60);
-    const seconds = Math.floor(time % 60);
-    return `${minutes}:${seconds.toString().padStart(2, "0")}`;
-  };
+    return () => { cancelled = true; };
+  }, [open, conversation, useDemoApiKey]);
 
   const handleOpenChange = (newOpen) => {
+    setFullConversation(conversation);
+    if (!newOpen) {
+      setIsPlaying(false);
+      setCurrentTime(0);
+      setMessages([]);
+    }
     // Stop playback when closing the sheet
     if (!newOpen && wavesurferRef.current) {
       try {
@@ -390,6 +202,90 @@ export default function ConversationMessagesSheet({ conversation, children }) {
     }
     setOpen(newOpen);
   };
+
+  const body = (
+        <div className="flex-1 min-h-0 flex flex-col px-4">
+          <ConversationRecording media={media} player={wavesurferRef} onTime={setCurrentTime} onPlaying={setIsPlaying} />
+          <Tabs
+            value={activeTab}
+            onValueChange={setActiveTab}
+            className="flex-1 min-h-0 flex flex-col"
+          >
+            <TabsList className={embedded ? "mt-2 flex-wrap gap-x-4 gap-y-0" : "mt-2"}>
+              <TabsTrigger value="conversation">{tUi("Conversation")}</TabsTrigger>
+              <TabsTrigger value="insights">{tUi("Insights")}</TabsTrigger>
+              <TabsTrigger value="metadata">{tUi("Metadata")}</TabsTrigger>
+              <TabsTrigger value="dynamic">{tUi("Dynamic Variables")}</TabsTrigger>
+              <TabsTrigger value="costs">{tUi("Costs")}</TabsTrigger>
+            </TabsList>
+
+            <TabsContent
+              value="conversation"
+              className="flex-1 min-h-0 flex flex-col"
+            >
+              <AiConversationMessagesTab
+                useDemoApiKey={useDemoApiKey}
+                conversation={fullConversation || conversation}
+                enabled={open && activeTab === "conversation"}
+                recording={media.recording}
+                currentTime={currentTime}
+                isPlaying={isPlaying}
+                onMessagesLoaded={setMessages}
+                onSeek={(timeInSeconds) => {
+                  const duration = wavesurferRef.current?.getDuration();
+                  if (wavesurferRef.current && duration > 0) {
+                    const seekPosition = Math.min(timeInSeconds / duration, 1);
+                    wavesurferRef.current.seekTo(seekPosition);
+                    if (!isPlaying) {
+                      wavesurferRef.current.play();
+                    }
+                  }
+                }}
+              />
+            </TabsContent>
+
+            <TabsContent
+              value="insights"
+              className="flex-1 min-h-0 overflow-auto py-2 space-y-2"
+            >
+              <AiConversationInsightsTab
+                useDemoApiKey={useDemoApiKey}
+                conversation={fullConversation || conversation}
+                enabled={open && activeTab === "insights"}
+              />
+            </TabsContent>
+
+            <TabsContent
+              value="metadata"
+              className="flex-1 min-h-0 overflow-auto py-2"
+            >
+              <AiConversationMetadataTab
+                conversation={fullConversation || conversation}
+                loading={loadingConversation}
+              />
+            </TabsContent>
+
+            <TabsContent
+              value="dynamic"
+              className="flex-1 min-h-0 overflow-auto py-2"
+            >
+              <AiConversationDynamicVariablesTab
+                useDemoApiKey={useDemoApiKey}
+                conversation={fullConversation || conversation}
+                enabled={open && activeTab === "dynamic"}
+              />
+            </TabsContent>
+
+            <TabsContent
+              value="costs"
+              className="flex-1 min-h-0 overflow-auto py-2"
+            >
+              <AiConversationCostsTab useDemoApiKey={useDemoApiKey} conversation={fullConversation || conversation} />
+            </TabsContent>
+          </Tabs>
+        </div>
+  );
+  if (embedded) return body;
 
   return (
     <Sheet open={open} onOpenChange={handleOpenChange}>
@@ -457,118 +353,7 @@ export default function ConversationMessagesSheet({ conversation, children }) {
             </div>
           </SheetDescription>
         </SheetHeader>
-        <div className="flex-1 min-h-0 flex flex-col px-4">
-          <Tabs
-            value={activeTab}
-            onValueChange={setActiveTab}
-            className="flex-1 min-h-0 flex flex-col"
-          >
-            <TabsList className="mt-2">
-              <TabsTrigger value="conversation">{tUi("Conversation")}</TabsTrigger>
-              <TabsTrigger value="insights">{tUi("Insights")}</TabsTrigger>
-              <TabsTrigger value="metadata">{tUi("Metadata")}</TabsTrigger>
-              <TabsTrigger value="dynamic">{tUi("Dynamic Variables")}</TabsTrigger>
-              <TabsTrigger value="costs">{tUi("Costs")}</TabsTrigger>
-            </TabsList>
-
-            <TabsContent
-              value="conversation"
-              className="flex-1 min-h-0 flex flex-col"
-            >
-              <AiConversationMessagesTab
-                conversation={fullConversation || conversation}
-                enabled={open && activeTab === "conversation"}
-                recording={recording}
-                currentTime={currentTime}
-                isPlaying={isPlaying}
-                onMessagesLoaded={setMessages}
-                onSeek={(timeInSeconds) => {
-                  if (wavesurferRef.current && duration > 0) {
-                    const seekPosition = Math.min(timeInSeconds / duration, 1);
-                    wavesurferRef.current.seekTo(seekPosition);
-                    if (!isPlaying) {
-                      wavesurferRef.current.play();
-                    }
-                  }
-                }}
-              />
-            </TabsContent>
-
-            <TabsContent
-              value="insights"
-              className="flex-1 min-h-0 overflow-auto py-2 space-y-2"
-            >
-              <AiConversationInsightsTab
-                conversation={fullConversation || conversation}
-                enabled={open && activeTab === "insights"}
-              />
-            </TabsContent>
-
-            <TabsContent
-              value="metadata"
-              className="flex-1 min-h-0 overflow-auto py-2"
-            >
-              <AiConversationMetadataTab
-                conversation={fullConversation || conversation}
-                loading={loadingConversation}
-              />
-            </TabsContent>
-
-            <TabsContent
-              value="dynamic"
-              className="flex-1 min-h-0 overflow-auto py-2"
-            >
-              <AiConversationDynamicVariablesTab
-                conversation={fullConversation || conversation}
-                enabled={open && activeTab === "dynamic"}
-              />
-            </TabsContent>
-
-            <TabsContent
-              value="costs"
-              className="flex-1 min-h-0 overflow-auto py-2"
-            >
-              <AiConversationCostsTab conversation={fullConversation || conversation} />
-            </TabsContent>
-          </Tabs>
-
-          {/* Recording Player - Compact Bottom Dock */}
-          {recording && activeTab === "conversation" && (
-            <div className="pt-3 mb-3">
-              <Card>
-                <CardContent className="px-3 space-y-2">
-                  <div className="flex items-center justify-between text-xs text-muted-foreground">
-                    <span className="font-medium">{tUi("Recording", undefined, "saved media")}</span>
-                    <span>
-                      {formatTime(currentTime)} / {formatTime(duration)}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <div className="flex-1">
-                      <div
-                        ref={waveformRef}
-                        className="w-full rounded border border-telnyx-green"
-                        style={{ borderWidth: "1px" }}
-                      />
-                    </div>
-                    <Button
-                      onClick={togglePlayPause}
-                      size="icon"
-                      variant="outline"
-                      className="shrink-0"
-                    >
-                      {isPlaying ? (
-                        <Pause className="w-4 h-4" />
-                      ) : (
-                        <Play className="w-4 h-4" />
-                      )}
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
-            </div>
-          )}
-        </div>
+        {body}
       </SheetContent>
     </Sheet>
   );

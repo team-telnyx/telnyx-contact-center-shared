@@ -249,12 +249,18 @@ password entered by the user is passed only to the native setup helper.
 
 ## Setting up one home agent
 
-1. Connect the computer and phone to the same LAN and open Contact Center Desktop.
+1. Ask an administrator to add the phone's MAC address and prepare its phone
+   provisioning configuration on the intended Contact Center server. An entry
+   on a development server does not authorize setup on production. Connect the
+   computer and phone to the same LAN and open Contact Center Desktop.
 2. Sign in. The compact phone picker adds **Nearby**, **My phones** and
    **Organization stations**. These groups filter the existing authorized
    station inventory; discovery does not grant access to another user's phone.
 3. Choose **Find / configure phones**, or use the app menu **Find and configure
-   phones**. Select **Find phones**, then select a discovered handset.
+   phones**. Select **Find phones**, then select a discovered handset. Phones
+   missing from this server's inventory show **Not provisioned** and administrator
+   instructions instead of password entry or configuration actions. Server
+   lookup failures and missing MAC addresses also block setup until resolved.
 4. For a previously enrolled phone, the app uses its encrypted credentials.
    For a new phone, it tries the documented factory password once. If rejected,
    it asks for the phone's administrator password. Model, MAC and supported

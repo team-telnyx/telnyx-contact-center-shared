@@ -5,12 +5,13 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { AI_OPERATIONS, applyOperationConfig, operationConfigSchema, readOperationConfig } from '../lib/ai-operations/catalog.mjs';
 import { loadRoute } from './helpers/route-harness.mjs';
+import * as imageModels from '../lib/ai-operations/image-model.mjs';
 import * as catalog from '../lib/ai-operations/catalog.mjs';
 import * as copilot from '../lib/contact-center/chat-copilot-settings.mjs';
 import * as settingsPayload from '../lib/ai-operations/settings-payload.mjs';
 const body={model:'existing/model',temperature:0.2,max_tokens:4000,response_format:{type:'json_object'},messages:[{role:'system',content:'Mandatory schema and step rules.'},{role:'user',content:'Synthetic transcript.'}]};
-test('15 unique operations preserve explicit model precedence and all execution controls',()=>{
- assert.equal(AI_OPERATIONS.length,15);assert.equal(new Set(AI_OPERATIONS.map(x=>x.id)).size,15);
+test('19 unique operations preserve explicit model precedence and all execution controls',()=>{
+ assert.equal(AI_OPERATIONS.length,19);assert.equal(new Set(AI_OPERATIONS.map(x=>x.id)).size,19);
  for(const operation of AI_OPERATIONS){
   const custom=applyOperationConfig(operation.id,body,{model:'central/model',instructions:'Use clear language.'});
   assert.equal(custom.model,'central/model');assert.equal(custom.max_tokens,4000);assert.deepEqual(custom.response_format,body.response_format);
@@ -45,6 +46,7 @@ async function setup(initial={},routePath='app/api/admin/ai-operations/route.js'
  const pool={...tx,connect:async()=>tx};
  const route=await loadRoute(routePath,{
   env,
+  '@/lib/ai-operations/image-model.mjs':{imageProvider:model=>imageModels.imageProvider(model,env)},
   zod:{z},'node:crypto':{createHash},
   '@/lib/postgres.mjs':{getPostgresPool:()=>pool},'@/lib/ai-operations/catalog.mjs':catalog,'@/lib/contact-center/chat-copilot-settings.mjs':copilot,'@/lib/ai-operations/settings-payload.mjs':settingsPayload,
   '@/lib/authz/guard':{withPermission:(permission,handler)=>async(req,auth={read:true,write:true})=>{
@@ -57,7 +59,7 @@ async function setup(initial={},routePath='app/api/admin/ai-operations/route.js'
 const request=body=>new Request('http://localhost/api/admin/ai-operations',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
 test('settings save is permission-gated, preserves unrelated settings and detects stale editors',async()=>{
  const {route,read}=await setup({consult_hold:{media_name:'keep'},chat_copilot:copilot.DEFAULT_CHAT_COPILOT_SETTINGS});
- const fetched=await route.GET();assert.equal(fetched.body.operations.length,15);
+ const fetched=await route.GET();assert.equal(fetched.body.operations.length,19);
  const item=fetched.body.operations.find(x=>x.id==='call-summary');
  const change={id:item.id,revision:item.revision,config:{model:'new/model',instructions:'Write in Polish.'}};
  assert.equal((await route.PUT(request(change),{read:true,write:false})).status,403);
@@ -105,7 +107,7 @@ test('the platform default model is saved with a revision and every operation in
  assert.equal(saved.ai_operations['call-summary'].instructions,'Write in Polish.','instructions are kept');
  assert.equal(saved.chat_copilot.model,'');assert.deepEqual(saved.chat_copilot.bucketIds,['kb']);assert.equal(saved.sms_copilot.model,'');assert.equal(saved.sms_copilot.maxTokens,4000);
  assert.deepEqual(saved.consult_hold,{media_name:'keep'});
- assert.deepEqual(result.body.applied,{operations:15,clearedOperationModels:2,clearedChannelModels:2});
+ assert.deepEqual(result.body.applied,{operations:19,clearedOperationModels:2,clearedChannelModels:2});
  for(const op of result.body.operations)assert.deepEqual(op.effective,{model:'moonshotai/Kimi-K2.5',source:'default'},op.id);
  // Without TELNYX_AI_DEFAULT_MODEL an empty value would leave inheriting operations without a model.
  assert.equal((await route.PUT(put({model:'',revision:result.body.defaultModel.revision}))).status,409);
@@ -131,4 +133,21 @@ test('AI Copilot page: env reset only with an env model, apply-to-all asks befor
  assert.match(page,/platform\?\.saved&&platform\?\.envModel&&<Button variant="outline" onClick=\{\(\)=>saveDefault\(''\)\}/);
  assert.match(page,/if\(dirty&&!window\.confirm\(tUi\("Discard unsaved changes\?"\)\)\)return;setConfirmApply\(true\);/);
  assert.match(page,/defaultApi\('POST',\{action:'apply-to-all',revision:platform\.revision\}\)/);
+});
+
+test('image settings validate the generator, require write access, and preserve the text operation default',async()=>{
+ const initial={ai_default_model:'text/default'},id='image-generation';
+ const {route,read}=await setup(initial,undefined,{GEMINI_API_KEY:'test'});
+ const payload=(await route.GET()).body;
+ assert.equal(payload.imageGeneration.model,'openai/gpt-5.6-luna');
+ const change=model=>request({id,revision:payload.imageGeneration.revision,config:{model}});
+ assert.equal((await route.PUT(change('google/gemini-2.5-flash-image'),{read:true,write:false})).status,403);
+ assert.equal((await route.PUT(change('zai-org/GLM-5.3-Flash'))).status,400);
+ assert.equal((await route.PUT(change('google/gemini-2.5-flash-image'))).status,200);
+ assert.equal((await route.PUT(change('google/gemini-2.5-flash-image'))).status,409);
+ assert.equal(read().ai_default_model,'text/default');
+ assert.equal(read().ai_operations[id].model,'google/gemini-2.5-flash-image');
+ const defaults=await setup(read(),'app/api/admin/ai-operations/default/route.js');
+ assert.equal((await defaults.route.POST(new Request('http://localhost',{method:'POST',body:JSON.stringify({action:'apply-to-all',revision:settingsPayload.defaultModelRevision(read())})}))).status,200);
+ assert.equal(defaults.read().ai_operations[id].model,'google/gemini-2.5-flash-image');
 });

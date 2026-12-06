@@ -1,0 +1,165 @@
+---
+title: AI Copilot
+description: Explore Contact Center settings and configuration guides through a conversation.
+audiences: [admin, owner]
+keywords: [chat, MCP, prompts, attachments, search]
+owner: contact-center
+lastReviewed: 2026-12-01
+---
+
+Open **Admin → AI Copilot → Chat with AI Agent**. Select a conversational model from the Telnyx account catalog. Search by model or provider, including OpenAI and Google. Externally hosted models use a provider-specific Telnyx integration key. The server can supply a configured reference. Administrators with access to secrets can also use a matching bearer reference from the account. Choose a prompt group and click an example to put it in the composer. Edit the question and press Enter to send it. Shift+Enter adds a line.
+
+Click an underlined placeholder such as `<QUEUE_A>` to search the corresponding directory by name or ID. Select a result to insert its name. For a comparison, choose each queue separately. The agent receives the selected IDs along with the names. Choose **Edit as text** to type your own value. Free-form placeholders such as `<DESCRIPTION>` can be edited directly.
+
+The agent can read queue settings within your queue permissions and consult Contact Center configuration guides. Expand **Tool calls** on a reply to see its steps in order. Expand an individual step to inspect its JSON input and output or its error. Tool payloads and code examples use the syntax-highlighted viewer from Call Session Details. Its copy button copies the original code. Linked citations show the source title and destination. The source list and change approvals remain visible with the steps collapsed. Configuration tools prepare a review with the affected objects, the current values and the requested change. The operations view shows the outcome.
+
+Attach up to three UTF-8 text, Markdown, CSV, JSON, log or YAML files, each up to 24 KB. The selected model receives their contents with the message. Turning on **Search** sends ordinary chat questions to Telnyx Web Search. Queue report templates use the internal reporting service. Files and previous messages are excluded from the search query.
+
+The current browser tab restores its conversation after reload. Contact Center keeps the most recent 24 messages in the thread and checks the user's permissions before returning history. Stop ends the current response. Clear input clears the draft and its attachments.
+
+Each built-in group contains up to ten editable examples. You can also type a question directly. Teams, skills, email mailboxes, wrap-up codes and business schedules have live directory tools. Authorized administrators can also look up Telnyx Call Control applications, TeXML applications, AI assistants and messaging profiles. To change a queue description, ask for the new wording, review the queue and both descriptions, then choose **Apply change** or **Decline**. Proposals expire after ten minutes. A concurrent queue edit requires a fresh proposal.
+
+Open **Profile → Voice** to choose your transcription provider, model and language and your synthesis voice. Enter preview text to hear an unsaved selection. **Start echo** records your microphone until you stop, shows the transcript and reads it back. In the admin chat, the microphone inserts finalized words into the draft. The bottom indicator shows the transcription language, microphone level and incoming transcript. Use the speaker beside a reply to listen, or enable **Read replies aloud** to hear new replies sentence by sentence.
+
+## Queue reports
+
+Open **Queue reports** to choose a traffic or service-level template. Select one or more queues with reporting history, then choose the reporting period and a compatible visualization. **Edit as text** lets you type a value directly. The date range includes both selected days in your browser’s time zone. **Last 7 completed days** ends yesterday.
+
+The chart uses the same historical data and visualization engine as AI Reporting. Open **View report data** to inspect exact values. Users with export access can copy or download a chart as PNG and its data as CSV. Tables and pivots export as CSV. Static exports of 3D views use the gallery’s corresponding 2D projection.
+
+## Consoles and workspace permissions
+
+Claude Code and Codex can open the same tools with a Contact Center login. Open **MCP access** in AI Copilot to review your connected clients and revoke a connection. Tool discovery and every operation use the permissions of the signed-in account. Agents can ask about their own work and the product manual. Supervisors can also ask about live traffic and reports within their scope. Changes to configuration require an authorized administrative workspace.
+
+Use the **Connect an MCP client** help button beside the composer to copy the installation URL and commands for your account. See [Connect an MCP client](/help/connect-mcp).
+
+## Prompt library
+
+Open **AI Copilot → Prompt library**. In **Shared templates**, an administrator with **Manage prompt groups** can select the audience (Admin, Supervisor or Agent) and language. Create a group, set its display order, add individual requests, and enable **Publish to workspace** in **Group settings**. Shared drafts stay in the editor until published. A published shared group has 1 to 10 distinct templates. For older shared groups with more than ten entries, the chat shows the first ten in their saved order. The shared editor retains every entry. Save the group as a draft to reorganize it before publishing. Editing a built-in group affects only the selected audience and language. **Restore default group** discards that override.
+
+In **My templates**, any Copilot user can create personal groups, starting with a single request. Users can also copy a shared group into their own library. Personal groups belong to the signed-in account, workspace and language. They appear alongside published shared groups above the message composer. Shared groups are read-only for supervisors and agents.
+
+Type an opening angle bracket in the template editor to see variable suggestions. Filter by typing the first letters, then select with the mouse or the arrow keys and Enter. For example, `<QName>` inserts a queue name, `<QID>` inserts the queue ID and `<USERNAME>` selects an account. The template retains its placeholders. The person using it chooses the actual values in the conversation. Account selection in the agent and supervisor workspaces resolves to the current user. A template grants no extra access to data or operations.
+
+## Administrator tool coverage
+
+Ask **“Which tools can I use in this workspace?”** to run `my_copilot_access`. External clients can also use MCP `tools/list`. The catalog below describes implemented operations. Visibility depends on account permissions, OAuth scopes and the installation's controls for the internal or external surface. Execution checks data scope and, where applicable, managed provider resources. A `propose_` tool prepares a review for the administrator to approve in Contact Center.
+
+| Objects | Queries | Changes available for review |
+| --- | --- | --- |
+| Users | `list_users`, `get_user`, `list_user_roles` | `propose_user_creation`, `propose_user_settings`, `propose_user_roles`, `propose_user_deletion` |
+| Queues and SLA | `list_queues`, `get_queue_configuration`, `live_queue_activity`. Check the effective SLA per channel, overflow, member priorities and wrap-up assignments. | Create a disabled queue. Review names, activation, wait limits, overflow, announcements, routing strategy, skills, agent membership and SLA. Use `propose_queue_agent_priority`, `propose_queue_wrapup_codes`, `propose_queue_channel_policy`, `propose_queue_extension` or `propose_queue_outbound_number` for their respective settings. |
+| Teams | `list_teams`, `get_team` | `propose_team_creation`, `propose_team_settings`, `propose_team_members`, `propose_team_deletion`. Roster replacement shows additions and removals through the before and after lists. |
+| Skills, agent statuses and wrap-up codes | `list_skills`, `get_skill`, `list_statuses`, `get_status`, `list_wrapup_codes`, `get_wrapup_code` | Each directory has creation, settings and deletion proposals. Protected statuses, codes in use and default codes have deletion guards. |
+| Business schedules and calendars | `list_schedules`, `get_schedule_configuration`, `evaluate_opening_hours`. Provide an instant with UTC offset, a schedule ID and the exception calendars in priority order. | Create, edit and publish a draft or archive an unused resource. `propose_calendar_exception` edits a closed interval. Publication shows affected flows. |
+| Call & App Flows and voice applications | `list_call_app_flows`, `inspect_call_app_flow`, `list_voice_applications`. Inspect configured nodes, counts by type, entry and terminal nodes and branches. | `propose_voice_flow_publication`, `propose_call_control_callback`, `propose_texml_webrtc_callback`. Use the graphical editor to change graph wiring. |
+| Phone numbers | `list_phone_numbers`, `get_phone_number`. Voice and messaging configuration each have an availability flag. | Review number tags, customer reference or HD voice through `propose_phone_number_settings`. Submit recording settings separately. `propose_voice_number_binding` reviews the selected account application and affected local flow bindings. |
+| SMS and WhatsApp | `list_messaging_profiles`, `get_messaging_profile`, `list_managed_sms_numbers`, `get_sms_number`, `list_whatsapp_routing`, `get_whatsapp_number`. Inspect the provider identity, local queue and routing and sending state. | `propose_sms_profile_creation`, `propose_sms_profile_connection`, `propose_sms_destinations`, `propose_sms_number_route`, `propose_whatsapp_number_routing` |
+| Email domains and mailboxes | `list_email_domains`, `list_email_mailboxes`, `get_email_mailbox`. Inspect the domain verification status, mailbox address, provider IDs, queue name and sync state. | `propose_email_domain_registration`, `propose_email_domain_verification`, `propose_email_inbox_creation`, `propose_email_inbox_connection`, `propose_email_filter_list`, `propose_email_template_update` |
+| AI assistants and shared tools | `get_ai_assistant_configuration` reads the main or selected version from Telnyx. Ask for one property or the full configuration. `list_assistant_phone_numbers` resolves voice or messaging bindings. `get_assistant_shared_tool` reads an attached library definition. | `propose_ai_assistant_settings` prepares a new version of the selected assistant. Review changes to instructions, greeting, model, voice, transcription, channel settings and shared tool IDs. Nested settings are merged and arrays replaced. Evaluate with `propose_assistant_version_test`, inspect the result and activate the tested version with `propose_assistant_promotion`. |
+| Assistant conversations | `list_assistant_conversations`, `get_assistant_conversation`, `analyze_assistant_conversations`, `analyze_recent_assistant_conversations`, `generate_assistant_period_report` read Telnyx history, dialogue, Insights and timing measurements. | Read access only. |
+| Agent Assist workflows, widgets and processes | `list_workflows`, `inspect_workflow` (linked assistant, LLM settings, stages and collected slots), `list_web_widgets`, `get_web_widget` (draft and published configuration), `list_process_definitions` | `propose_workflow_draft_description`, `propose_widget_welcome`, `propose_process_publication` |
+| Reports and personal work | `list_reporting_queues`, `generate_queue_report`, `my_performance`, `my_schedule` | The report tool produces a report run. Personal queries use the signed-in user. |
+| Help, access and reviews | `contact_center_help`, `configuration_guide`, `my_copilot_access`, `get_operation` | The admin chat also offers `web_search` when Search is enabled. |
+
+Find an assistant or number by name in the prompt picker or ask Copilot to list the objects you can access. New account resources are available through the same directory. Contact Center checks your permissions for the selected object and reads its current configuration from the provider account used by the panel.
+
+Review the before and after values and affected resources, then approve or decline. Before applying an approved change, the worker checks the current permissions, the external connection’s delegated scopes when applicable, and whether the preview still matches. Assistant version tests must belong to the selected assistant. Voice callback changes use the installation’s configured callback destinations.
+
+Try **“Explain what the Support flow does when the office is closed,”** **“Which mailboxes route to Sales?”** or **“Show the change required to switch this assistant’s transcription model.”** The admin prompt library includes searchable flow, workflow and status placeholders.
+
+Roles and permission definitions, campaigns, endpoint devices, and general system settings still use their dedicated administration screens. Prompt-library editing is available in the Copilot web interface.
+
+
+## Reviewing account changes
+
+Choose **User accounts**, find the user by name and check the account ID. To create a user, provide an email and first and last names. An invitation is an explicit choice in the preview. For an existing user, request the fields to change or specify the complete list of roles to retain. The review shows previous and proposed values. Deletion also shows queue memberships and the affected device and draft counts. Use **Verify identity**, then **Apply change**. An external MCP client returns the same review URL. **Decline** leaves the account as it was.
+
+The Users editor and Copilot share the account writes. Queue membership, extensions and role assignment require their additional grants. Role assignment checks delegation limits and protects the last Owner. Owner accounts are protected from deletion. Copilot rechecks the approved preview and current access before saving. A conflicting change requires a fresh preview.
+
+To change a skill level in the admin chat, review **Before** and **After**, then choose **Apply change** or **Decline**. Your current Contact Center session authorizes the decision. The same flow applies to name, nickname, headset control and utilization edits. Sensitive account changes and proposals from external MCP clients retain their additional identity check. You can decline a pending proposal during that check.
+
+## Voice traffic and Telnyx conversation history
+
+Choose **Queue reports → Voice calls entering each queue**, select queues, dates and a chart. The `voice-queue-arrivals` report counts Contact Center ACD voice queue entries by start time. A transfer or repeat visit can create another entry for the same call. The total includes answered, abandoned, pending and other outcomes.
+
+Choose the first template in **Telnyx assistant conversations**, select an assistant and a date range, and send it to receive one report for the entire period. The picker includes both calendar dates in your browser’s time zone. MCP clients call `generate_assistant_period_report` with `assistantId`, inclusive ISO timestamp `from`, and exclusive ISO timestamp `to`. Both surfaces require Assistant and Insights read access. The server uses the account linked to the assistant and verifies the assistant on each conversation.
+
+The report counts distinct conversations started in the interval and reads every available page of their messages and Insights. The mean and nearest-rank p95 use all measured assistant turns with end-user perceived latency, in milliseconds. Each of the ten most frequent topics counts at most once per conversation. The report shows measurement and topic coverage and identifies missing data. If a required page fails, retry the report. It only returns totals after the full read succeeds.
+
+For a recent sample, ask “What was the latency of the last ten conversations with this assistant?” The tool `analyze_recent_assistant_conversations` accepts an assistant ID and a limit of 1–100. It selects distinct conversations by start time, newest first, across all channels by default. To analyze telephone calls specifically, request `phone_call`. Both per-conversation and overall latency use all available measured assistant turns in the selected conversations. A conversation without a timing observation still counts towards the requested sample.
+
+The group also supports the following questions.
+
+| Question | Evidence |
+| --- | --- |
+| Which conversations happened and when? | Conversation list with IDs and timestamps |
+| How many were voice or web chat? | Conversation channel |
+| Which versions handled the traffic? | Assistant version recorded by Telnyx |
+| What was the mean perceived delay? | Recorded assistant turns, weighted by measurement count |
+| What was the p95 delay in each sample? | Per-page nearest-rank p95 |
+| How long did transcription take? | Transcription duration in milliseconds |
+| How long until the first LLM token? | Model time to first token |
+| How long until the first audio? | Audio time to first token |
+| Which topics were recorded? | Named topic, category and intent Insights or structured result fields |
+| Which conversations lack measurements? | Per-conversation coverage |
+| What did the customer request in one conversation? | User and assistant dialogue |
+| Which measured stage took longest? | STT, first-token and first-audio means with separate sample sizes |
+| Which topics recur when Insights have no label? | Short customer excerpts, on request, for qualitative inference |
+
+The conversation list uses `GET /v2/ai/conversations`. For one conversation, the tools read `GET /v2/ai/conversations/{id}`, `/messages` and `/conversations-insights`. Plain-text classifications use the associated Insight definition from `GET /v2/ai/conversations/insights/{insight_id}`. The separate `analyze_assistant_conversations` tool samples up to 25 conversations per page and up to 300 messages per conversation. Follow its `nextPage` to continue. Its result identifies truncated histories. A model can identify additional themes from dialogue when requested.
+
+## Manage assistants and phone numbers
+
+Ask Copilot to create, clone or delete an assistant, test a message in a new chat, edit its tags or adjust traffic across its versions. For example, ask “Preview routing 10% of incoming conversations to this assistant version.” Review the main version, proposed allocation and affected assistant before approving. To test your microphone and speakers, open the assistant in the administrator editor and select **Call**.
+
+For numbers, search availability by country, area code or locality, inspect coverage and requirements, and review the quoted price before ordering. You can also review a SIP or messaging profile assignment, disconnect it, change the deletion lock or release an owned number. An order receipt includes an order ID. Provisioning and any regulatory requirements can still be pending.
+
+## Trace a call or message
+
+Select **Interaction diagnostics** above the composer. For example, ask “Trace calls from this customer to the support assistant yesterday. Which queue received each transfer and which agent answered?” For a voice incident between two numbers, supply both numbers and a time window with your timezone. For a messaging incident, supply the sender, recipient and channel.
+
+The trace puts observed events in time order and identifies the source. It can show assistant turns and latency, webhook delivery, queue entries, offers, answers, call legs, SIP failures and message delivery. Multiple CDRs may describe the same call. If a conversation has no recorded handoff, Copilot reports the missing link. Use a returned work-item, session, conversation or provider-message ID for follow-up. Follow the next page or email cursor for longer histories.
+
+External clients need the diagnostics scope described in [Connect an MCP client](/help/connect-mcp). Administrators with restricted history grants can inspect local interactions within their permitted queue path.
+
+Ask **“Find last email from sender@example.org. Show ingress, queue assignment and delivery receipts.”** Copilot uses `trace_latest_email` to check Contact Center and the configured inboxes. Without a date filter it checks retained history, including older messages. It shows the mailbox, receipt time, local admission, actual queue path and receipts recorded for that message. An unavailable inbox is marked separately. For a single inbox, `search_email_inbox_evidence` accepts its Contact Center ID or its Telnyx ID.
+
+Ask **“Trace last voice call from +12025550122 from today.”** Copilot uses the reporting timezone, finds matching calls by number and traces the latest observed call. For a known session, ask Copilot to compare SIP and Call Control records, the hangup cause and the last confirmed call stage. A written summary remains visible with the tool list collapsed.
+
+| Investigation | MCP tool | What the report measures |
+| --- | --- | --- |
+| Assistant handoffs | `analyze_ai_handoffs` | Transfer attempts, queue entries, queue wait and the confirmed answering agent or abandonment |
+| Voice failures | `analyze_call_failures` | Distinct affected sessions, failed legs, route, country, SIP status and hangup cause |
+| Routing delays | `analyze_routing_delays` | Sample count, median and p95 in milliseconds for each observed stage |
+| Message delivery | `analyze_delivery_discrepancies` | SMS, WhatsApp and email receipt mismatches, failed recipients, callback delay and pending callbacks |
+| Configuration changes | `analyze_change_impact` | Comparable observation windows around a verified change or a supplied timestamp, with traffic volume and latency |
+
+Select an assistant to include its measured turns and transfers. A queue offer alone does not identify an answering agent. Comparisons before and after a change show observed associations. Inspect the reported volumes and coverage before drawing conclusions about cause.
+
+### Audit and operational reporting
+
+Use `get_user_effective_access` to see which assigned role grants a visible user
+a permission. Use `get_object_change_history` for dated domain-audit records and
+verified MCP receipts. It returns an allowlist of before/after fields. Domain audit
+records only identify the originating client when that evidence was retained.
+`search_system_events` searches by time, topic, severity, recorded actor or
+run, call, interaction or event ID. The default source reports the live database
+retention window. Choose `recent-files` for older events retained on this
+application node. This searches up to ten local log files and reports truncation.
+Both sources return event metadata. Message text and payloads stay in the log.
+
+Administrators with reporting access can explore the same datasets, charts,
+staffing and service exceptions available in supervisor reporting. The queue
+deletion proposal previews affected assignments, channel policies, extensions,
+history links and role scopes. Reassign dependent ingress and overflow routes
+before requesting deletion. Approve or decline the preview in Contact Center.
+
+For daily AI handoff checks, request `propose_assistant_handoff_reconciliation`
+with an assistant, channel, enabled flag and a lookback of 1–31 complete UTC days.
+Review the replacement in Contact Center. The worker recomputes each day from
+Telnyx and local evidence so a delayed handoff can update a previous day.
+`get_assistant_handoff_reconciliation` shows the measured days, timestamps,
+completed cycle and source failures. A new revision resets previous snapshots.
+The worker rechecks the approving administrator, the original delegated grant,
+tool controls and the bound Telnyx account. Only aggregates are retained.

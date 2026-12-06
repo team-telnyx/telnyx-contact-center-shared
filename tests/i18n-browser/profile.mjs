@@ -31,11 +31,15 @@ try {
     const email = `i18n-${id}@example.test`;
     await pool.query(`INSERT INTO users(id,username,first_name,last_name,roles,verified,active,language,ui_locale) VALUES($1,$2,'Locale','Test',ARRAY['owner'],true,true,'en-GB',$3)`, [id, email, index ? 'de-DE' : 'en-US']);
     await pool.query(`INSERT INTO cc_agent_channel_policies(agent_id,channel,enabled,max_concurrent,weight) VALUES($1,'voice',false,1,1)`, [id]);
+    const sessionId = randomUUID();
+    await pool.query("INSERT INTO cc_user_sessions(id,user_id,session_token,login_at) VALUES($1,$2,$1,now())", [sessionId,id]);
+    await pool.query("INSERT INTO cc_voice_login_choices(auth_session_id,agent_id,kind,pending_selection) VALUES($1,$2,'none',false)", [sessionId,id]);
     const token = await encode({
       secret: env.NEXTAUTH_SECRET,
       token: {
         id,
         sub: id,
+        authTrackingSessionId: sessionId,
         email,
         name: 'Locale Test'
       },
@@ -83,22 +87,58 @@ try {
     timeout: 120000
   });
   await page.bringToFront();
+  await page.waitForSelector('#nick', {visible:true});
   await page.click('#nick');
   await page.type('#nick', 'Unchanged customer draft');
+  await page.waitForSelector('#agent-translation-voice');
+  const voiceRow = await page.$eval('#agent-translation-voice', voice => {
+    const field = voice.closest('fieldset');
+    const controls = [field.querySelector('#agent-translation-voice-provider'), field.querySelector('#agent-translation-voice-model'), voice, field.querySelector('button[aria-label="Test Voice"]')];
+    return {label:field.querySelector('legend').textContent, boxes:controls.map(el => {
+      const {x,y,width,height} = el.getBoundingClientRect();
+      return {x,y,width,height};
+    })};
+  });
+  assert.equal(voiceRow.label, 'TTS Voice');
+  const [provider, model, voice, play] = voiceRow.boxes;
+  assert(provider.x < model.x && model.x < voice.x && voice.x < play.x);
+  assert(voiceRow.boxes.every(box => Math.abs(box.y - play.y) < 1));
+  assert.equal(play.height, play.width);
+  for (const id of ['language', 'uiLocale']) {
+    const widths = await page.$eval('#' + id, el => [el.clientWidth, el.parentElement.clientWidth]);
+    assert(Math.abs(widths[0] - widths[1]) <= 2, id + ' fills its column');
+    await page.click('#' + id);
+    await page.waitForSelector('[cmdk-input]');
+    const labels = await page.$$eval('[cmdk-item] > span:last-child', els => els.map(el => el.textContent));
+    assert.deepEqual(labels, [...labels].sort(new Intl.Collator('en-US', {numeric: true, sensitivity: 'base'}).compare));
+    if (id === 'uiLocale') {
+      assert.deepEqual(labels, ['Dutch','English','French','German','Italian','Polish','Portuguese','Spanish']);
+      const flags = await page.$$eval('[cmdk-item]', els => Object.fromEntries(els.map(el => [el.dataset.value, el.children[1].textContent])));
+      assert.deepEqual(flags, {'en-US':'🇺🇸','de-DE':'🇩🇪','nl-NL':'🇳🇱','es-ES':'🇪🇸','fr-FR':'🇫🇷','pt-PT':'🇵🇹','it-IT':'🇮🇹','pl-PL':'🇵🇱'});
+      assert.equal(await page.$eval('[cmdk-item][data-value="en-US"] svg:first-child', el => getComputedStyle(el).visibility), 'visible');
+    }
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.querySelector('[cmdk-list]'));
+  }
   await page.click('#uiLocale');
+  await page.type('[cmdk-input]', 'German');
   await page.waitForSelector('[role="option"]');
   for (const option of await page.$$('[role="option"]')) {
-    if ((await option.evaluate(el => el.textContent)).includes('Deutsch')) {
+    if ((await option.evaluate(el => el.textContent)).includes('German')) {
       await option.click();
       break;
     }
   }
   await page.waitForFunction(() => !document.querySelector('[role="listbox"]'));
-  assert.equal(await page.$eval('#uiLocale', e => e.textContent), 'Deutsch');
+  assert.equal(await page.$eval('#uiLocale span.truncate', e => e.textContent), 'German');
   await page.click('form button[type="submit"]');
   await page.waitForFunction(() => document.documentElement.lang === 'de-DE', {
     timeout: 60000
   });
+  await page.click('#uiLocale');
+  await page.waitForSelector('[cmdk-item][data-value="pl-PL"]');
+  assert.equal(await page.$eval('[cmdk-item][data-value="pl-PL"] span:last-child', e => e.textContent), 'Polnisch');
+  await page.keyboard.press('Escape');
   assert.equal(await page.$eval('#nick', e => e.value), 'Unchanged customer draft');
   await tab.bringToFront();
   await tab.waitForFunction(() => document.documentElement.lang === 'de-DE', {
@@ -201,6 +241,7 @@ try {
   throw error;
 } finally {
   await browser?.close();
+  await pool.query('DELETE FROM cc_voice_login_choices WHERE agent_id=ANY($1::text[])', [users]);
   await pool.query('DELETE FROM users WHERE id=ANY($1::text[])', [users]);
   await pool.end();
 }

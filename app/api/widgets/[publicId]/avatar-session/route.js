@@ -39,7 +39,7 @@ export async function POST(request, context) {
       assertAvatarSessionAllowed(settings, body);
       const response = await widgetAiRequest(`/ai/assistants/${encodeURIComponent(widgetSession.assistant_id)}`);
       assertTelnyxAvatarAssistant(response.data || response, widgetSession.config.channels.voice, { requireMatch: true });
-      return NextResponse.json({ ok: true, provider: "telnyx", url: telnyxAvatarSocketUrl(request.url) }, { headers: NO_STORE });
+      return NextResponse.json({ ok: true, provider: "telnyx", transport: "webrtc", avatarEnabled: true, url: telnyxAvatarSocketUrl(request.url) }, { headers: NO_STORE });
     }
     const session = await createAvatarSessionForSettings(settings, {
       avatarId: body.avatarId,

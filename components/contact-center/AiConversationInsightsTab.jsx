@@ -3,13 +3,11 @@ import { useUiText } from "@/components/i18n/use-ui-text";
 
 
 import { useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
-import {
-  CodeBlock,
-  CodeBlockCopyButton,
-} from "@/components/ai-elements/code-block";
-import { Response } from "@/components/ai-elements/response";
+import { InsightResult } from "./InsightMarkdown";
+import { parseInsightResult } from "@/lib/ai/insight-markdown.mjs";
 import { IconBulb } from "@tabler/icons-react";
 
 function formatTimestamp(value) {
@@ -39,88 +37,65 @@ export default function AiConversationInsightsTab({
   hasAiCallControlId = false,
 }) {
   const tUi = useUiText();
-  const [insightsLoading, setInsightsLoading] = useState(false);
-  const [insights, setInsights] = useState([]);
+  const [attempt, setAttempt] = useState(0);
+  const [result, setResult] = useState({ key: null, insights: [], error: false });
   const [insightNames, setInsightNames] = useState({});
+  const loadKey = `${conversation?.id}:${useDemoApiKey}:${hasAiCallControlId}:${attempt}`;
+  const insightsLoading = enabled && Boolean(conversation?.id) && result.key !== loadKey;
+  const insights = result.key === loadKey ? result.insights : [];
+  const loadError = result.key === loadKey && result.error;
 
   useEffect(() => {
-    if (!enabled) return;
-    if (!conversation?.id) return;
-    let cancelled = false;
+    if (!enabled || !conversation?.id) return;
+    const abort = new AbortController();
+    async function readInsights(demo) {
+      const url = `/api/ai/conversations/${encodeURIComponent(conversation.id)}/conversations-insights${demo ? "?useDemoApiKey=true" : ""}`;
+      const res = await fetch(url, { cache: "no-store", signal: abort.signal });
+      const data = await res.json();
+      if (!res.ok || !data?.ok) throw new Error("Insights unavailable");
+      return Array.isArray(data.insights) ? data.insights : Array.isArray(data.data) ? data.data : [];
+    }
     async function loadInsights() {
-      setInsightsLoading(true);
       try {
-        const url = `/api/ai/conversations/${encodeURIComponent(
-          conversation.id
-        )}/conversations-insights${useDemoApiKey ? "?useDemoApiKey=true" : ""}`;
-        const res = await fetch(url, { cache: "no-store" });
+        let next;
+        try { next = await readInsights(useDemoApiKey); }
+        catch (error) {
+          if (abort.signal.aborted || !hasAiCallControlId || useDemoApiKey) throw error;
+          next = await readInsights(true);
+        }
+        if (abort.signal.aborted) return;
+        setResult({ key: loadKey, insights: next, error: false });
+      } catch {
+        if (!abort.signal.aborted) setResult({ key: loadKey, insights: [], error: true });
+        return;
+      }
+      // Insight names are optional enrichment; their failure must not hide results.
+      try {
+        const res = await fetch("/api/ai/conversations/insight-groups", { cache: "no-store", signal: abort.signal });
         const data = await res.json();
-        if (!cancelled && res.ok && data?.ok) {
-          const next = Array.isArray(data?.insights)
-            ? data.insights
-            : data?.data || [];
-          setInsights(next);
-        } else if (!cancelled && hasAiCallControlId && !useDemoApiKey) {
-          // Check if we should retry with demo API key
-          // Retry if: 502 (gateway error), 403, 404, or error message indicates "not found"
-          const shouldRetry = !res.ok || 
-            res.status === 403 || 
-            res.status === 404 || 
-            res.status === 502 ||
-            (data?.error && (
-              data.error.includes("404") || 
-              data.error.includes("not found") || 
-              data.error.includes("Resource not found")
-            ));
-          
-          if (shouldRetry) {
-            // Fallback: try with demo API key if regular fetch failed
-            const demoUrl = `/api/ai/conversations/${encodeURIComponent(
-              conversation.id
-            )}/conversations-insights?useDemoApiKey=true`;
-            const demoRes = await fetch(demoUrl, { cache: "no-store" });
-            const demoData = await demoRes.json();
-            if (!cancelled && demoRes.ok && demoData?.ok) {
-              const next = Array.isArray(demoData?.insights)
-                ? demoData.insights
-                : demoData?.data || [];
-              setInsights(next);
-            }
-          }
-        }
-        
-        // Load insight groups (this doesn't need demo API key as it's a general endpoint)
-        const groupsRes = await fetch(`/api/ai/conversations/insight-groups`, {
-          cache: "no-store",
-        });
-        const groupsData = await groupsRes.json();
-        if (
-          !cancelled &&
-          groupsRes.ok &&
-          groupsData?.ok &&
-          groupsData?.insightNameById
-        ) {
-          setInsightNames(groupsData.insightNameById || {});
-        }
-      } catch (_) {}
-      if (!cancelled) setInsightsLoading(false);
+        if (!abort.signal.aborted && res.ok && data?.ok) setInsightNames(data.insightNameById || {});
+      } catch { /* Keep the already loaded insight results. */ }
     }
     loadInsights();
-    return () => {
-      cancelled = true;
-    };
-  }, [conversation?.id, enabled, useDemoApiKey, hasAiCallControlId]);
+    return () => abort.abort();
+  }, [conversation?.id, enabled, useDemoApiKey, hasAiCallControlId, loadKey]);
 
   return (
     <div className="flex-1 min-h-0 overflow-auto py-2 space-y-2">
       {insightsLoading && (
-        <div className="space-y-2">
+        <div className="space-y-2" aria-label={tUi("Loading...")} aria-busy="true">
           {[...Array(4)].map((_, i) => (
             <Skeleton key={i} className="h-24 w-full" />
           ))}
         </div>
       )}
-      {!insightsLoading && (!insights || insights.length === 0) && (
+      {loadError && (
+        <div role="alert" className="flex items-center gap-2 text-sm text-muted-foreground">
+          {tUi("Error")}
+          <Button variant="outline" size="sm" onClick={() => setAttempt(value => value + 1)}>{tUi("Retry")}</Button>
+        </div>
+      )}
+      {!insightsLoading && !loadError && (!insights || insights.length === 0) && (
         <div className="text-sm text-muted-foreground">{tUi("No insights")}</div>
       )}
       {!insightsLoading &&
@@ -131,17 +106,9 @@ export default function AiConversationInsightsTab({
             ? entry.conversation_insights
             : [];
           return list.map((ins, idx) => {
-            let parsed;
-            let isJson = false;
-            try {
-              parsed = JSON.parse(ins?.result ?? "");
-              isJson = typeof parsed === "object" && parsed !== null;
-            } catch {
-              parsed = ins?.result ?? "";
-              isJson = false;
-            }
+            const parsed = parseInsightResult(ins?.result);
             const title =
-              (isJson && typeof parsed?.title === "string" && parsed.title) ||
+              (typeof parsed?.title === "string" && parsed.title) ||
               (ins?.insight_id && insightNames[ins.insight_id]) ||
               ins?.insight_id ||
               tUi("Insight");
@@ -154,16 +121,7 @@ export default function AiConversationInsightsTab({
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
-                  {isJson ? (
-                    <CodeBlock
-                      code={JSON.stringify(parsed, null, 2)}
-                      language="json"
-                    >
-                      <CodeBlockCopyButton />
-                    </CodeBlock>
-                  ) : (
-                    <Response className="text-sm">{String(parsed)}</Response>
-                  )}
+                  <InsightResult value={parsed} />
                   {created && (
                     <div className="text-[10px] text-muted-foreground mt-2">
                       {formatTimestamp(created)}

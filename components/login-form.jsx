@@ -17,7 +17,7 @@ const subscribeToHydration = () => () => {};
 const clientReadySnapshot = () => true;
 const serverReadySnapshot = () => false;
 
-export function LoginForm({ className, ...props }) {
+export function LoginForm({ className, returnPath = "/signin/phone", ...props }) {
   const tUi = useUiText();
   const clientReady = useSyncExternalStore(subscribeToHydration, clientReadySnapshot, serverReadySnapshot);
   const [submitting, setSubmitting] = useState(false);
@@ -68,7 +68,7 @@ export function LoginForm({ className, ...props }) {
       const res = await signIn("credentials", {
         username,
         password,
-        callbackUrl: "/signin/phone",
+        callbackUrl: returnPath,
         redirect: false,
       });
       console.log("[LOGIN] Response:", res);
@@ -92,7 +92,7 @@ export function LoginForm({ className, ...props }) {
         } catch (_) {}
         // Keep the session on this origin (a local Electron deployment may
         // have a different public OAuth callback URL behind its tunnel).
-        window.location.replace("/signin/phone");
+        window.location.replace(returnPath);
       } else {
         setError("Invalid credentials");
       }
@@ -173,11 +173,11 @@ export function LoginForm({ className, ...props }) {
                 const result = await desktop.signInGoogle();
                 if (result?.ok === false) {
                   if (result.error !== "cancelled") setError(result.error === "expired" ? "Sign-in expired. Try again." : "Desktop sign-in was not completed. Try again.");
-                } else if (!desktop.onSignInStatus) window.location.replace("/signin/phone");
+                } else if (!desktop.onSignInStatus) window.location.replace(returnPath);
               }
               catch { setError("Desktop sign-in was not completed. Try again."); }
               finally { unsubscribe(); setDesktopCode(""); setDesktopStatus(""); setOauthSubmitting(false); }
-            } else signIn("google", { callbackUrl: "/signin/phone" });
+            } else signIn("google", { callbackUrl: returnPath });
           }}
         >
           <IconBrandGoogleFilled className="mr-2 h-5 w-5" aria-hidden="true" />{tUi("Continue with Google")}</Button>

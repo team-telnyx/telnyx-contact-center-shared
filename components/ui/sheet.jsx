@@ -44,6 +44,7 @@ function SheetContent({
   side: requestedSide = "end",
   showCloseButton = true,
   showOverlay = true,
+  overlayClassName,
   portalContainer,
   ...props
 }) {
@@ -53,7 +54,7 @@ function SheetContent({
     : requestedSide === "end" ? (direction === "rtl" ? "left" : "right") : requestedSide;
   return (
     <SheetPortal container={portalContainer}>
-      {showOverlay ? <SheetOverlay /> : null}
+      {showOverlay ? <SheetOverlay className={overlayClassName} /> : null}
       <SheetPrimitive.Content
         data-slot="sheet-content"
         aria-describedby={props["aria-describedby"] ?? undefined}

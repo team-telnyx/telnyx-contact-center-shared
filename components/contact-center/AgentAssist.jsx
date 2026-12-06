@@ -1,4 +1,5 @@
 "use client";
+import { isBusinessIntent } from "@/lib/agent-assist/turn-analysis-config.mjs";
 import { operationalStatusLabel } from "@/lib/i18n/interaction-labels.mjs";
 import { transcriptSpeaker, transcriptSpeakerLabel } from "@/lib/agent-assist/transcription-speaker.mjs";
 import { useUiText } from "@/components/i18n/use-ui-text";
@@ -77,7 +78,7 @@ export function AgentAssist({ interactionId, interaction }) {
   // Search KB articles based on selected transcription's intent
   // All KB articles are shared among all users - no filtering needed
   async function searchKbArticles(intent) {
-    if (!intent || intent.toLowerCase() === "general inquiry") {
+    if (!isBusinessIntent(intent) || intent.toLowerCase() === "general inquiry") {
       setKbArticles([]);
       return;
     }
@@ -1030,7 +1031,7 @@ function calculateAggregateStats(transcriptions) {
 
   const latest = transcriptions[transcriptions.length - 1];
   const currentSentiment = latest.sentiment || "neutral";
-  const currentScore = latest.sentimentScore || 50;
+  const currentScore = latest.sentimentScore ?? 50;
 
   const scores = transcriptions
     .filter((t) => t.sentimentScore != null)
@@ -1052,7 +1053,7 @@ function calculateAggregateStats(transcriptions) {
   let intentCount = 0;
 
   for (let i = transcriptions.length - 1; i >= 0; i--) {
-    if (transcriptions[i].intent) {
+    if (isBusinessIntent(transcriptions[i].intent)) {
       topIntent = transcriptions[i].intent;
       intentCount = transcriptions.filter((t) => t.intent === topIntent).length;
       break;

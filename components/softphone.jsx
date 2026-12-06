@@ -1,4 +1,5 @@
 "use client";
+import { preparedWebRtcCalls } from "@/lib/telephony/webrtc-takeover-client";
 import NativeSoftphone from "@/components/telephony/NativeSoftphone";
 import { usePhoneChoice } from "@/components/telephony/use-phone-choice";
 import { FloatingPhoneSurface } from "@/components/telephony/PhoneSurface";
@@ -73,6 +74,7 @@ export function Softphone() {
 
 function WebrtcSoftphone() {
   const tUi = useUiText();
+  const hydratedTakeoverClient = useRef(null);
   const { client } = useTelnyx();
 
   // Zustand stores - call state (shared with mini phone)
@@ -478,6 +480,10 @@ function WebrtcSoftphone() {
 
     try {
       client.on?.("telnyx.notification", onNotification);
+      if (hydratedTakeoverClient.current !== client) {
+        hydratedTakeoverClient.current = client;
+        for (const call of preparedWebRtcCalls(client)) onNotification({ type: 'callUpdate', call });
+      }
     } catch (_) {}
 
     return () => {

@@ -1,14 +1,16 @@
 "use client";
+import { SpeechSelectContent } from "@/components/speech/SpeechCatalogSelect";
+import { SpeechLanguageSelect } from "@/components/speech/SpeechLanguageSelect";
+import { TranscriptionModelSelect, useTranscriptionCatalog } from "@/components/speech/TranscriptionModelSelect";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
-import { useEffect, useMemo, useState } from "react";
-import { Combobox } from "@/components/ui/combobox";
+import { useMemo } from "react";
+import { SpeechSecretSelect } from "@/components/speech/SpeechSecretSelect";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   Select,
-  SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
@@ -17,7 +19,6 @@ import { Switch } from "@/components/ui/switch";
 import { VariableTextarea } from "@/components/voice-flow/VariableTextarea";
 import { TRANSCRIPTION_PROVIDERS } from "@/config/voice";
 import {
-  ASSISTANT_TRANSCRIPTION_MODELS,
   AZURE_TRANSCRIPTION_REGIONS,
   createTranscriptionOverride,
   validateTranscriptionOverride,
@@ -90,46 +91,6 @@ function BooleanSetting({ id, label, checked, description, onCheckedChange }) {
   );
 }
 
-function SecretsCombobox({ value, onChange }) {
-  const tUi = useUiText();
-  const [options, setOptions] = useState([]);
-
-  useEffect(() => {
-    let mounted = true;
-    (async () => {
-      try {
-        const response = await fetch("/api/integration-secrets", { cache: "no-store" });
-        const data = await response.json();
-        if (mounted && response.ok && data?.ok) {
-          setOptions(
-            (data.secrets || []).map((secret) => ({
-              value: secret.identifier,
-              label: secret.identifier,
-            }))
-          );
-        }
-      } catch (_) {
-        if (mounted) setOptions([]);
-      }
-    })();
-    return () => {
-      mounted = false;
-    };
-  }, []);
-
-  return (
-    <Combobox
-      value={value || ""}
-      onChange={onChange}
-      options={options}
-      placeholder={tUi("Select Azure API key reference…")}
-      emptyLabel={tUi("No integration secrets found")}
-      triggerClassName="w-full"
-      searchable
-    />
-  );
-}
-
 export default function WorkflowTranscriptionPicker({
   nodeId,
   value,
@@ -141,13 +102,14 @@ export default function WorkflowTranscriptionPicker({
   const settings = value?.settings || {};
   const issues = validateTranscriptionOverride(value);
 
+  const {models: liveModels} = useTranscriptionCatalog("ai_assistant");
   const languages = useMemo(() => {
     const provider = TRANSCRIPTION_PROVIDERS.find((entry) => entry.model_name === model);
-    const values = Array.isArray(provider?.languages) ? provider.languages : [];
+    const values = liveModels?.find(row => row.id === model)?.languages || provider?.languages || [];
     const current = value?.language;
     const unique = Array.from(new Set([...(current ? [current] : []), ...values]));
     return unique.map((code) => ({ value: code, label: languageLabel(code) }));
-  }, [model, value?.language]);
+  }, [liveModels, model, value?.language]);
 
   function updateTranscription(patch) {
     onChange?.(cleanObject({ ...(value || {}), ...patch }));
@@ -165,35 +127,14 @@ export default function WorkflowTranscriptionPicker({
     <div className="space-y-4">
       <div className="space-y-1.5">
         <Label className="text-xs font-medium text-muted-foreground">{tUi("Transcription Model")}</Label>
-        <Select
-          value={model}
-          onValueChange={(nextModel) => onChange?.(createTranscriptionOverride(nextModel))}
-        >
-          <SelectTrigger className="w-full text-sm">
-            <SelectValue placeholder={tUi("Select transcription model")} />
-          </SelectTrigger>
-          <SelectContent>
-            {ASSISTANT_TRANSCRIPTION_MODELS.map((modelName) => (
-              <SelectItem key={modelName} value={modelName}>
-                {modelName}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <TranscriptionModelSelect id={idPrefix+"-model"} value={model} onChange={(nextModel) => onChange?.(createTranscriptionOverride(nextModel))} />
       </div>
 
       {languages.length > 0 && (
         <div className="space-y-1.5">
           <Label className="text-xs font-medium text-muted-foreground">{tUi("Transcription Language")}</Label>
-          <Combobox
-            value={value?.language || ""}
-            onChange={(language) => updateTranscription({ language: language || undefined })}
-            options={languages}
-            placeholder={tUi("Use provider default")}
-            emptyLabel={tUi("No matching language")}
-            triggerClassName="w-full"
-            searchable
-          />
+          <SpeechLanguageSelect label={tUi("Transcription Language")} value={value?.language || ""} options={languages}
+            onChange={language => updateTranscription({ language: language || undefined })} placeholder={tUi("Use provider default")} />
         </div>
       )}
 
@@ -321,18 +262,20 @@ export default function WorkflowTranscriptionPicker({
               <SelectTrigger className="w-full text-sm">
                 <SelectValue />
               </SelectTrigger>
-              <SelectContent>
+              <SpeechSelectContent>
                 {AZURE_TRANSCRIPTION_REGIONS.map((region) => (
                   <SelectItem key={region} value={region}>
                     {region === "latency" ? tUi("Latency (auto-select closest region)") : region}
                   </SelectItem>
                 ))}
-              </SelectContent>
+              </SpeechSelectContent>
             </Select>
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs font-medium text-muted-foreground">{tUi("Azure API Key Reference")}</Label>
-            <SecretsCombobox
+            <SpeechSecretSelect
+              placeholder={tUi("Select Azure API key reference…")}
+              emptyLabel={tUi("No integration secrets found")}
               value={value?.api_key_ref || ""}
               onChange={(apiKeyRef) =>
                 updateTranscription({ api_key_ref: apiKeyRef || undefined })

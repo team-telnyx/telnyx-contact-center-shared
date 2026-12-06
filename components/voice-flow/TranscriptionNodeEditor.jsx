@@ -1,4 +1,9 @@
 "use client";
+import { SpeechLanguageSelect } from "@/components/speech/SpeechLanguageSelect";
+import { useTranscriptionCatalog } from "@/components/speech/TranscriptionModelSelect";
+import { Skeleton } from "@/components/ui/skeleton";
+import { AZURE_TRANSCRIPTION_REGIONS } from "@/lib/ai/assistant-transcription.mjs";
+import { SpeechCatalogSelect, SpeechSelectContent } from "@/components/speech/SpeechCatalogSelect";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
@@ -6,12 +11,10 @@ import { useState, useEffect, useMemo, useRef } from "react";
 import { Label } from "@/components/ui/label";
 import {
   Select,
-  SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Combobox } from "@/components/ui/combobox";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -251,8 +254,13 @@ const INTERIM_RESULTS_MODELS = new Set([
   "xai/grok-stt",
 ]);
 
+function engineName(provider) {
+  return {telnyx:"Telnyx",parakeet:"Parakeet",azure:"Azure",openai:"Telnyx",deepgram:"Deepgram",assemblyai:"AssemblyAI",speechmatics:"Speechmatics",soniox:"Soniox",xai:"xAI",humain:"Humain",reson8:"Reson8",nvidia:"Parakeet","omi-health":"Parakeet",cohere:"Cohere"}[provider];
+}
+
 function getEngineForModel(modelName) {
   const provider = VOICE_TRANSCRIPTION_PROVIDERS.find((p) => p.model_name === modelName);
+  if (engineName(modelName?.split("/")[0])) return engineName(modelName.split("/")[0]);
   switch (provider?.provider) {
     case "deepgram":
       return "Deepgram";
@@ -273,23 +281,6 @@ function getEngineForModel(modelName) {
   }
 }
 
-function getModelsForProvider(provider) {
-  if (provider === "Google") return GOOGLE_MODELS;
-  return VOICE_TRANSCRIPTION_PROVIDERS
-    .filter(
-      (p) =>
-        p.voiceApiSupported !== false &&
-        getEngineForModel(p.model_name) === provider
-    )
-    .map((p) => ({ value: p.model_name, label: p.label || p.model_name }));
-}
-
-function getLanguagesForProviderModel(provider, model) {
-  if (provider === "Google") return GOOGLE_LANGUAGES;
-  const found = VOICE_TRANSCRIPTION_PROVIDERS.find((p) => p.model_name === model);
-  return found?.languages || [];
-}
-
 function supportsInterimResults(provider, model) {
   return provider === "Google" || INTERIM_RESULTS_MODELS.has(model);
 }
@@ -298,20 +289,41 @@ function getDefaultInterimResults(provider) {
   return provider === "Google";
 }
 
-function getDefaultVoiceApiLanguage(provider, model) {
-  const languages = getLanguagesForProviderModel(provider, model);
-  if (languages.includes("en")) return "en";
-  if (languages.includes("auto_detect")) return "auto_detect";
-  if (languages.includes("auto")) return "auto";
-  return getDefaultTranscriptionLanguage(model, "en");
-}
-
 function coerceCurrentModelIntoOptions(provider, model, models) {
   if (!model || models.some((m) => m.value === model)) return models;
   return [{ value: model, label: `${model} (saved value)` }, ...models];
 }
 
 export default function TranscriptionNodeEditor({ config = {}, onChange }) {
+  const {models: liveModels, loading: loadingModels, error: catalogError} = useTranscriptionCatalog("in_call");
+  const providerOptions = liveModels ? [...new Set(["Google", ...liveModels.map(row => engineName(row.provider)).filter(Boolean), config.transcription_engine].filter(Boolean))]
+    .map(value => ({value, label: value === "Google" ? "Google (legacy)" : value})) : TRANSCRIPTION_PROVIDERS;
+  function getModelsForProvider(provider) {
+    if (provider === "Google") return GOOGLE_MODELS;
+    if (liveModels) return liveModels.filter(row => engineName(row.provider) === provider).map(row => ({value:row.id, label:row.id}));
+    return VOICE_TRANSCRIPTION_PROVIDERS
+      .filter(
+        (p) =>
+          p.voiceApiSupported !== false &&
+          getEngineForModel(p.model_name) === provider
+      )
+      .map((p) => ({ value: p.model_name, label: p.label || p.model_name }));
+  }
+
+  function getLanguagesForProviderModel(provider, model) {
+    if (provider === "Google") return GOOGLE_LANGUAGES;
+    const live = liveModels?.find(row => row.id === model);
+    const found = VOICE_TRANSCRIPTION_PROVIDERS.find((p) => p.model_name === model);
+    return ["AssemblyAI", "Parakeet"].includes(provider) ? [] : (live?.languages || found?.languages || []);
+  }
+
+  function getDefaultVoiceApiLanguage(provider, model) {
+    const languages = getLanguagesForProviderModel(provider, model);
+    if (languages.includes("en")) return "en";
+    if (languages.includes("auto_detect")) return "auto_detect";
+    if (languages.includes("auto")) return "auto";
+    return getDefaultTranscriptionLanguage(model, "en");
+  }
   const tUi = useUiText();
   // Read from transcription_engine_config first (new structure), then fall back to flat structure (backward compatibility)
   const engineConfig = config.transcription_engine_config || {};
@@ -322,6 +334,8 @@ export default function TranscriptionNodeEditor({ config = {}, onChange }) {
   let initialModel = "";
   if (initialProvider === "Google") {
     initialModel = engineConfig.model || config.model || "phone_call";
+  } else if (initialProvider === "Azure") {
+    initialModel = "azure/fast";
   } else if (initialProvider === "Deepgram") {
     initialModel = savedModel || "deepgram/nova-3";
   } else {
@@ -382,7 +396,7 @@ export default function TranscriptionNodeEditor({ config = {}, onChange }) {
       model,
       getModelsForProvider(provider)
     );
-  }, [provider, model]);
+  }, [provider, model, liveModels]);
 
   // Get available languages for current provider/model
   const availableLanguages = useMemo(() => {
@@ -391,7 +405,7 @@ export default function TranscriptionNodeEditor({ config = {}, onChange }) {
       value: code,
       label: getLanguageLabel(code),
     }));
-  }, [provider, model]);
+  }, [provider, model, liveModels]);
 
   const interimResultsSupported = supportsInterimResults(provider, model);
 
@@ -419,7 +433,7 @@ export default function TranscriptionNodeEditor({ config = {}, onChange }) {
       setModel(newModel);
     } else {
       const newModel =
-        engineConfig.transcription_model || config.transcription_model || "";
+        engineConfig.transcription_model || config.transcription_model || (currentProvider === "Azure" ? "azure/fast" : "");
       setModel(newModel);
     }
 
@@ -545,6 +559,15 @@ export default function TranscriptionNodeEditor({ config = {}, onChange }) {
       delete newConfig.max_speaker_count;
       delete newConfig.profanity_filter;
       delete newConfig.use_enhanced;
+    } else if (currentProvider === "Azure") {
+      newConfig.transcription_engine_config = {
+        ...(configProvider === "Azure" ? configuredEngineConfig : {}),
+        transcription_engine: "Azure",
+        region: overrides.region || (configProvider === "Azure" && configuredEngineConfig.region) || "eastus",
+        ...(shouldIncludeLanguage && {language: currentLanguage}),
+      };
+      delete newConfig.transcription_model;
+      delete newConfig.language;
     } else {
       // Telnyx, Deepgram, AssemblyAI, Speechmatics, Soniox and xAI share the transcription_model shape.
       newConfig.transcription_engine_config = {
@@ -675,23 +698,25 @@ export default function TranscriptionNodeEditor({ config = {}, onChange }) {
     onChange?.(buildConfig(updates));
   };
 
+  if (loadingModels) return <div className="space-y-3"><Skeleton className="h-10 w-full"/><Skeleton className="h-10 w-full"/></div>;
   return (
     <div className="space-y-4">
+      {catalogError && <p role="alert">{tUi("Something went wrong. Please try again or contact your administrator.")}</p>}
       {/* Provider Selection */}
       <div>
         <Label>{tUi("Provider ")}<span className="text-red-500">*</span>
         </Label>
-        <Select value={provider} onValueChange={handleProviderChangeInternal}>
+        <Select disabled={loadingModels || catalogError} value={provider} onValueChange={handleProviderChangeInternal}>
           <SelectTrigger className="w-full mt-1">
             <SelectValue placeholder={tUi("Select provider")} />
           </SelectTrigger>
-          <SelectContent>
-            {TRANSCRIPTION_PROVIDERS.map((p) => (
+          <SpeechSelectContent>
+            {providerOptions.map((p) => (
               <SelectItem key={p.value} value={p.value}>
                 {tUi(p.label)}
               </SelectItem>
             ))}
-          </SelectContent>
+          </SpeechSelectContent>
         </Select>
         <p className="text-xs text-muted-foreground mt-1">{tUi("The transcription service provider")}</p>
       </div>
@@ -702,36 +727,34 @@ export default function TranscriptionNodeEditor({ config = {}, onChange }) {
           <Label>{tUi("Model")}{" "}
             {provider !== "Google" && <span className="text-red-500">*</span>}
           </Label>
-          <Select value={model} onValueChange={handleModelChangeInternal}>
+          <Select disabled={loadingModels || catalogError} value={model} onValueChange={handleModelChangeInternal}>
             <SelectTrigger className="w-full mt-1">
               <SelectValue placeholder={tUi("Select model")} />
             </SelectTrigger>
-            <SelectContent>
+            <SpeechSelectContent>
               {availableModels.map((m) => (
                 <SelectItem key={m.value} value={m.value}>
                   {m.label}
                 </SelectItem>
               ))}
-            </SelectContent>
+            </SpeechSelectContent>
           </Select>
           <p className="text-xs text-muted-foreground mt-1">{tUi("The model to use for transcription")}</p>
         </div>
       )}
+
+      {provider === "Azure" && <SpeechCatalogSelect id="in-call-stt-region" label={tUi("Region")}
+        value={engineConfig.region || "eastus"}
+        options={AZURE_TRANSCRIPTION_REGIONS.filter(region => region !== "latency").map(value => ({value, label: value}))}
+        onChange={region => onChange?.(buildConfig({region}))} />}
 
       {/* Language Selection with Filter */}
       {availableLanguages.length > 0 && (
         <div>
           <Label>{tUi("Language")}</Label>
           <div className="mt-1">
-            <Combobox
-              options={availableLanguages}
-              value={language}
-              onChange={handleLanguageChangeInternal}
-              placeholder={tUi("Select language")}
-              emptyLabel={tUi("No language found")}
-              searchable={true}
-              triggerClassName="w-full"
-            />
+            <SpeechLanguageSelect label={tUi("Language")} value={language} options={availableLanguages}
+              onChange={handleLanguageChangeInternal} />
           </div>
           <p className="text-xs text-muted-foreground mt-1">{tUi("Language for speech recognition (")}{availableLanguages.length}{" "}{tUi("available)")}</p>
         </div>
@@ -747,11 +770,11 @@ export default function TranscriptionNodeEditor({ config = {}, onChange }) {
           <SelectTrigger className="w-full mt-1">
             <SelectValue placeholder={tUi("Select tracks")} />
           </SelectTrigger>
-          <SelectContent>
+          <SpeechSelectContent>
             <SelectItem value="inbound">{tUi("Inbound")}</SelectItem>
             <SelectItem value="outbound">{tUi("Outbound")}</SelectItem>
             <SelectItem value="both">{tUi("Both")}</SelectItem>
-          </SelectContent>
+          </SpeechSelectContent>
         </Select>
         <p className="text-xs text-muted-foreground mt-1">{tUi("Indicates which leg of the call will be transcribed")}</p>
       </div>

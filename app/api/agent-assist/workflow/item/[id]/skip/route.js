@@ -81,7 +81,7 @@ async function PUT_handler(request, { params }) {
     // Update item status to skipped
     await pool.query(
       `UPDATE aa_workflow_item_status 
-       SET status = 'skipped',
+       SET status = 'skipped', is_correction = FALSE,
            completed_at = NOW(),
            completed_by = 'agent',
            updated_at = NOW()

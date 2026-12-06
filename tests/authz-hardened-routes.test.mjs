@@ -106,6 +106,7 @@ test("/api/tts/voices: agents are refused, supervisors and admins pass", async (
   const load = async (user) => {
     const counter = { calls: 0 };
     const route = await loadRoute("app/api/tts/voices/route.js", {
+      "@/lib/speech/voice-catalog.mjs": await import("../lib/speech/voice-catalog.mjs"),
       "@/lib/authz/guard": authzGuardStub({ user }),
       "@/lib/role-utils": roleUtilsStub,
       "@/lib/telnyx": { buildTelnyxV2Url: (path) => `https://provider.test${path}` },
@@ -115,7 +116,7 @@ test("/api/tts/voices: agents are refused, supervisors and admins pass", async (
     });
     return { route, counter };
   };
-  const request = { url: "http://test.local/api/tts/voices", method: "GET" };
+  const request = new Request("http://test.local/api/tts/voices");
   const agent = await load(USERS.agent);
   assert.equal((await agent.route.GET(request, {})).status, 403);
   assert.equal(agent.counter.calls, 0);

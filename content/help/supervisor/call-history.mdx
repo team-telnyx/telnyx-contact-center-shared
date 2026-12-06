@@ -4,7 +4,7 @@ description: Filter historical calls and inspect timelines, recordings, transcri
 audiences: [supervisor, admin, owner]
 keywords: [call history, recording, transcript, timeline, workflow history]
 owner: contact-center
-lastReviewed: 2026-10-19
+lastReviewed: 2026-12-03
 ---
 
 Call History is the last section of the Analytics rail. Filter the list by the available date, direction, queue, agent, state, number, or search controls before opening an interaction.
@@ -29,6 +29,39 @@ Missing recording, transcript, or AI tab data can be expected when the relevant 
 The **Interactions History** route and legacy Call History route open the same history workspace. Use the available channel filters to inspect Voice, Chat, Email, SMS, WhatsApp or Video. Text channels expose conversation/preview information rather than requiring a voice recording. Email preview follows the administrator's global display policy.
 
 The timeline can contain several queue visits, handling segments, transfers and device changes for one customer interaction. Inspect those segments before interpreting total duration as a single agent's handling time. Delivery badges describe provider outcomes separately from the agent's send action.
+
+## Review a closed interaction with AI Copilot
+
+In **Supervisor → Analytics → Interactions History**, choose the sparkles action on a row. The **AI Copilot** button in the filter bar starts with the first visible record. Select another row to change the review and clear the previous conversation. Close the panel to return to the full table with the same filters.
+
+The panel opens with duration, total queue wait, time with agents or handling time, and a summary. **Questions** lists the available views. You can also ask a follow-up question about the selected record.
+
+| Group | What to check |
+| --- | --- |
+| Overview | Review the summary, outcome and key moments. A closed interaction can still require follow-up. |
+| Customer Journey | Review contact frequency, channel mix, recurring topics, sentiment and service across recent interactions. |
+| Routing | Inspect the journey, recorded flow path or channel entry, and agent offers. Missing execution steps are left unknown. |
+| AI handoff | Inspect a linked transfer, collected information and available response times. Only measured assistant turns contribute to latency. |
+| Conversation | Read the transcript or messages, inspect sentiment with quotes and check agent commitments. |
+| Service | Check each recorded queue visit and its SLA measurement, call termination or channel delivery events, and evidence coverage. |
+
+The sentiment banner shows the last customer statement's score, its change from the first scored statement and the lowest observed score. Select **Quotes** to inspect the underlying statements. A speaker number alone cannot identify the customer. Missing scores remain unavailable. The score describes customer wording and does not evaluate the agent or establish resolution.
+
+History and Copilot permissions are required. Conversation content, recordings, flow execution and assistant insights follow their own access rules. Available views depend on the channel and evidence. Long conversations may be sampled for analysis. Use **Refresh analysis** when a transcript or provider result becomes available later.
+
+### Customer Journey
+
+Scroll the group row horizontally or use the arrow buttons. Choose **Customer Journey** and select **7 days** (default) or **30 days**. The window ends when the selected interaction closed. Just like the full Customer Journey, the timeline selects interactions by start time and merges linked assistant and agent legs. It includes visible Telnyx conversations, widget sessions and campaign attempts. The journey requires access to Customer Journey, reports and contacts in addition to the history review permissions.
+
+- **Activity** counts visible interactions, separates inbound contacts from outbound work, and shows channels and a timeline. Use the channel tabs to filter the timeline. The totals and questions cover all visible channels. Contact matching uses linked identities or an unambiguous customer address, such as a phone number or email. If the customer cannot be identified safely, the review covers only the selected interaction.
+- **Topics** shows the same cited overview, outstanding issues, explicit commitments and proposed actions as the Customer Journey summary. Topic labels link back to numbered interactions. AI uses available excerpts from up to the 24 most recent records. Check the coverage count before drawing conclusions. Ask a follow-up in this group to use the selected window.
+- **Sentiment & SLA** compares available customer scores from oldest to newest and shows the change in points. Missing scores remain gaps. The banner above the review always describes the selected interaction.
+
+### Service and SLA
+
+Open **Service → SLA** to compare each recorded target with the actual wait and see the margin or delay. Voice and video use answer time. Messaging uses the first human response. If service never occurred, check the end of the measurement and the stored verdict.
+
+Journey compliance is the percentage of eligible measurements that met their target. Breached and unserved measurements count in the denominator. Excluded and disabled measurements do not. One interaction can include several measurements after transfers. When available, the weighted target averages the applicable percentage targets across those measurements.
 
 ## Recordings and transcription
 

@@ -1,3 +1,4 @@
+import { standaloneVoiceIssue } from "@/lib/speech/voice-catalog.mjs";
 import { NextResponse } from "next/server";
 import { buildTelnyxV2Url } from "@/lib/telnyx.js";
 
@@ -44,6 +45,9 @@ async function POST_handler(request) {
       );
     }
 
+    const voiceIssue = standaloneVoiceIssue(voice);
+    if (voiceIssue) return NextResponse.json({ok: false, error: voiceIssue}, {status: 422});
+
     // If using ElevenLabs provider, require API key reference
     if (/^ElevenLabs\./i.test(voice) && !voiceApiKeyRef) {
       return new NextResponse(
@@ -72,7 +76,7 @@ async function POST_handler(request) {
           ? { api_key_ref: voiceApiKeyRef }
           : {}),
         voice_speed: body?.voice_speed || 1,
-        ...(body?.voice_language && /^xai\./i.test(voice)
+        ...(body?.voice_language && /^(xai|soniox|assemblyai)\./i.test(voice)
           ? { language: body.voice_language }
           : {}),
       },

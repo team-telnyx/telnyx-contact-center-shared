@@ -170,7 +170,7 @@ test("campaign inventory uses runtime display state instead of raw campaign stat
 test("campaign save action is disabled until audience, Target, and FROM slots are complete", async () => {
   const source = await readFile(new URL("../app/(portal)/supervisor/outbound-dialer/page.jsx", import.meta.url), "utf8");
   const formStart = source.indexOf("function CampaignSettingsForm");
-  const formEnd = source.indexOf("function parseTtsVoiceString", formStart);
+  const formEnd = source.indexOf("function CampaignAmdSettings", formStart);
   assert.ok(formStart > -1 && formEnd > formStart, "CampaignSettingsForm should exist");
 
   const formSource = source.slice(formStart, formEnd);
@@ -188,7 +188,7 @@ test("campaign save action is disabled until audience, Target, and FROM slots ar
 test("campaign required fields are marked with red asterisks instead of a missing-fields description", async () => {
   const source = await readFile(new URL("../app/(portal)/supervisor/outbound-dialer/page.jsx", import.meta.url), "utf8");
   const formStart = source.indexOf("function CampaignSettingsForm");
-  const formEnd = source.indexOf("function parseTtsVoiceString", formStart);
+  const formEnd = source.indexOf("function CampaignAmdSettings", formStart);
   assert.ok(formStart > -1 && formEnd > formStart, "CampaignSettingsForm should exist");
 
   const formSource = source.slice(formStart, formEnd);

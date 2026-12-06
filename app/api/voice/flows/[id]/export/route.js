@@ -1,3 +1,4 @@
+import {requireDefinition} from "@/lib/processes/http";
 import { NextResponse } from "next/server";
 import { VoiceFlowDb } from "@/lib/pgdb-voice-flows";
 import { adminRuntimeLogger, contactCenterRuntimeLogger, platformApiLogger, platformDbLogger, runtimePayload, voiceRuntimeLogger } from "@/lib/runtime-logging.mjs";
@@ -32,6 +33,7 @@ async function GET_handler(request, { params }, authz) {
       );
     }
 
+    if(flow.metadata?.flowKind==="process") requireDefinition(authz,"process_definitions:read",id);
     const exportData = {
       version: "1.0",
       type: "telnyx-contact-center-call-flow",
@@ -55,7 +57,7 @@ async function GET_handler(request, { params }, authz) {
     voiceRuntimeLogger.error("runtime_error", { ...runtimePayload({ error: typeof error !== "undefined" ? error : typeof err !== "undefined" ? err : undefined, status: typeof status !== "undefined" ? status : undefined }) });
     return NextResponse.json(
       { ok: false, error: error.message || "Failed to export flow" },
-      { status: 500 },
+      { status: error.status || 500 },
     );
   }
 }

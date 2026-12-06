@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { getPostgresPool } from "@/lib/postgres.mjs";
 import { normalizeMac, SUPPORTED_VENDORS, validatePhoneLineLabel } from "@/lib/hardphones/config-generators.mjs";
 import { createPhoneSipConnection, deletePhoneSipConnection, listTelnyxPhoneNumbers } from "@/lib/hardphones/credentials.mjs";
@@ -6,6 +6,7 @@ import { ownedVoiceNumber } from "@/lib/telephony/dialing.mjs";
 import { syncHardphonePhoneNumbersFromTelnyx } from "@/lib/hardphones/number-sync.mjs";
 import { syncHardphoneRegistrationStatusesFromTelnyx } from "@/lib/hardphones/registration-sync.mjs";
 import { adminRuntimeLogger, runtimePayload } from "@/lib/runtime-logging.mjs";
+import { assignExtensionInTransaction } from "@/lib/telephony/extensions.mjs";
 import { withPermission } from "@/lib/authz/guard";
 
 
@@ -76,7 +77,7 @@ async function GET_handler(request, _context, authz) {
         FROM cc_phone_stations s JOIN cc_extension_assignments a ON a.station_id=s.id
         WHERE a.target_type='phone' AND s.phone_id IS NOT NULL`),
     ]);
-    let syncedRows = syncNumbers ? await syncHardphonePhoneNumbersFromTelnyx(pool, rows).catch((err) => {
+    let syncedRows = syncNumbers ? await syncHardphonePhoneNumbersFromTelnyx(pool, rows, { scheduleCleanup: after }).catch((err) => {
       adminRuntimeLogger.warn("hardphone_number_sync_failed", runtimePayload({ error: err, operation: "hp_number_sync" }));
       return rows;
     }) : rows;
@@ -117,6 +118,10 @@ async function POST_handler(request, _context, authz) {
   }
   try {
     const body = await request.json();
+    if (body.extensionAssignment !== undefined) {
+      if (!authz.can("extensions:assign")) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      if (typeof body.extensionAssignment !== "object" || !body.extensionAssignment || !("number" in body.extensionAssignment)) return NextResponse.json({ error: "Invalid extension assignment" }, { status: 400 });
+    }
     const mac = normalizeMac(body?.mac);
     const vendor = String(body?.vendor || "").toLowerCase();
     if (!mac) return NextResponse.json({ error: "Valid 12-hex-digit MAC address is required" }, { status: 400 });
@@ -148,6 +153,9 @@ async function POST_handler(request, _context, authz) {
     try {
       client = await pool.connect();
       await client.query("BEGIN");
+      if (body.extensionAssignment !== undefined) {
+        await client.query("SELECT pg_advisory_xact_lock(hashtextextended('cc:extension-directory',0))");
+      }
       const adminPassword = process.env.TELNYX_PHONE_ADMIN_PASSWORD;
       const numberValue = assignedNumber?.phone_number || assignedPhoneNumber || null;
       const numberId = assignedNumber?.id || assignedPhoneNumberId || null;
@@ -182,9 +190,12 @@ async function POST_handler(request, _context, authz) {
         `INSERT INTO hp_provisioning_events (phone_id, mac, event_type, detail) VALUES ($1, $2, 'created', $3)`,
         [rows[0].id, mac, JSON.stringify({ vendor, credential_connection_id: connection.connection_id || connection.id, assigned_phone_number: numberValue })],
       );
+      const assignment = body.extensionAssignment !== undefined
+        ? await assignExtensionInTransaction(client, String(user.id), { ...body.extensionAssignment, type: "phone", targetId: rows[0].id, expectedNumber: null })
+        : { number: null };
       commitStarted = true;
       await client.query("COMMIT");
-      return NextResponse.json({ phone: rows[0] }, { status: 201 });
+      return NextResponse.json({ phone: { ...rows[0], extension: assignment.number } }, { status: 201 });
     } catch (err) {
       if (client) {
         try {
@@ -195,7 +206,7 @@ async function POST_handler(request, _context, authz) {
       }
       if (connection.id && !commitStarted) {
         try {
-          await deletePhoneSipConnection(connection.id);
+          if (!await deletePhoneSipConnection(connection.id)) throw new Error("Failed to delete the unused SIP connection");
         } catch (cleanupErr) {
           adminRuntimeLogger.error(
             "hardphone_credential_cleanup_failed",

@@ -20,11 +20,14 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { FORM_COMPONENT_TYPES, FORM_COMPONENT_REGISTRY, createDefaultForm, flattenPageOrder, getFieldChildIds, isValidFieldVariableName, makePageId, makeUniqueVariableName, normalizeFormDefinition, slugifyFormName, slugifyVariableName } from "@/lib/forms/form-schema";
+import { FORM_COMPONENT_TYPES, FORM_COMPONENT_REGISTRY, createDefaultForm, flattenFieldTree, flattenPageOrder, getFieldChildIds, isValidFieldVariableName, makePageId, makeUniqueVariableName, normalizeFormDefinition, slugifyFormName, slugifyVariableName } from "@/lib/forms/form-schema";
 import { CodeBlock, CodeBlockCopyButton } from "@/components/ai-elements/code-block";
+import { FormCopilotPanel } from "@/components/forms/FormCopilotPanel";
+import { useAuth } from "@/components/auth-provider";
 import { FormRenderer } from "@/components/forms/FormRenderer";
 import { sanitizeRichTextHtml } from "@/components/forms/rich-text-html";
 import { AdminPageHeader, AdminPageShell } from "@/components/contact-center/WorkspacePageLayout";
@@ -32,7 +35,7 @@ import { notify } from "@/components/ToastNotify";
 import { SectionRail, SECTION_RAIL_PAGE_GRID_CLASS, SECTION_RAIL_WIDTH } from "@/components/ui/section-rail";
 
 const RAIL = [
-  { id: "ai", label: "AI", icon: IconMessageCircle },
+  { id: "ai", label: "AI Copilot", icon: IconMessageCircle },
   { id: "pages", label: "Pages", icon: IconForms },
   { id: "blocks", label: "Blocks", icon: IconBlocks },
   { id: "data-actions", label: "Data Actions", icon: IconBolt },
@@ -407,26 +410,34 @@ function newField(type) {
   return base;
 }
 
+async function fetchFormMedia(signal) {
+  const response = await fetch("/api/admin/forms/media", { cache: "no-store", signal });
+  const data = await response.json();
+  if (!data.ok) throw new Error("Failed to load media");
+  return normalizeMediaList(data.media || data.mediaList || data.items || data.rows || []);
+}
+
 export function FormEditor({ initialForm, isNew = false }) {
   const tUi = useUiText();
   const router = useRouter();
   const [form, setForm] = useState(() => normalizeFormDefinition(initialForm || createDefaultForm({ name: "New agent form" })));
-  const [selectedId, setSelectedId] = useState(() => form.schema.fields[0]?.id || "form");
+  const [selectionId, setSelectedId] = useState(() => form.schema.fields[0]?.id || "form");
   const [activePageId, setActivePageId] = useState(() => form.schema.pages?.[0]?.id || "page_1");
-  const [activeTab, setActiveTab] = useState("ai");
+  const { can, loaded } = useAuth();
+  const canUseAi = can("forms:ai");
+  const [section, setSection] = useState("ai");
+  const activeTab = section === "ai" && loaded && !canUseAi ? "blocks" : section;
+  const copilotOpen = activeTab === "ai";
   const [activeDragType, setActiveDragType] = useState(null);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
   const [previewMode, setPreviewMode] = useState(false);
   const [formSettingsOpen, setFormSettingsOpen] = useState(false);
-  const [aiPrompt, setAiPrompt] = useState("");
-  const [aiLoading, setAiLoading] = useState(false);
-  const aiMessagesEndRef = useRef(null);
-  const [aiMessages, setAiMessages] = useState([{ role: "assistant", text: "Tell me what this form should collect, or ask for a change. I’ll apply it to the draft and keep you in the visual builder." }]);
   const [templates, setTemplates] = useState([]);
   const [media, setMedia] = useState([]);
-  const [dataActions, setDataActions] = useState([]);
-  const [dataActionsLoading, setDataActionsLoading] = useState(false);
+  const [flows, setFlows] = useState(null);
+  const dataActions = flows?.items ?? [];
+  const dataActionsLoading = flows === null;
   const [uploadingMedia, setUploadingMedia] = useState(false);
   const [queues, setQueues] = useState([]);
   const [previewTheme, setPreviewTheme] = useState("system");
@@ -442,7 +453,9 @@ export function FormEditor({ initialForm, isNew = false }) {
     return (activePage?.fields || []).map((id) => byId.get(id)).filter(Boolean);
   }, [form, activePage]);
   const fieldsById = useMemo(() => new Map((form.schema?.fields || []).map((f) => [f.id, f])), [form]);
-  const selectedField = form.schema.fields.find((f) => f.id === selectedId) || null;
+  const selectedId = flattenFieldTree(activePage.fields, form.schema.fields).includes(selectionId)
+    ? selectionId : activePageFields[0]?.id || "form";
+  const selectedField = fieldsById.get(selectedId) || null;
 
   useEffect(() => {
     const run = () => preloadPageIcons();
@@ -452,14 +465,6 @@ export function FormEditor({ initialForm, isNew = false }) {
     }
     run();
   }, []);
-
-  useEffect(() => {
-    if (!pages.some((page) => page.id === activePageId) && pages[0]) setActivePageId(pages[0].id);
-  }, [pages, activePageId]);
-  useEffect(() => {
-    if (selectedField) return;
-    if (activePageFields[0]) setSelectedId(activePageFields[0].id);
-  }, [activePageFields, selectedField]);
 
   useEffect(() => { setHasUnsavedChanges(JSON.stringify(normalizeFormDefinition(form)) !== initialSavedRef.current); }, [form]);
   useEffect(() => {
@@ -563,7 +568,7 @@ export function FormEditor({ initialForm, isNew = false }) {
   function addPage() {
     const title = `Page ${pages.length + 1}`; const page = { id: makePageId(title), title, description: "", icon: "IconForms", fields: [] };
     update(rebuildLayoutFromPages({ ...form, schema: { ...form.schema, pages: [...pages, page] } }));
-    setActivePageId(page.id); setSelectedId("form"); setActiveTab("pages");
+    setActivePageId(page.id); setSelectedId("form"); setSection("pages");
   }
   function updatePage(id, patch) { update({ ...form, schema: { ...form.schema, pages: pages.map((page) => page.id === id ? { ...page, ...patch } : page) } }); }
   function removePage(id) {
@@ -656,7 +661,7 @@ export function FormEditor({ initialForm, isNew = false }) {
 
   function selectRailItem(id) {
     if (id !== "exit") {
-      setActiveTab(id);
+      setSection(id);
       return;
     }
     if (hasUnsavedChanges) {
@@ -667,59 +672,39 @@ export function FormEditor({ initialForm, isNew = false }) {
     }
   }
 
-  async function sendAi() {
-    const prompt = aiPrompt.trim();
-    if (!prompt || aiLoading) return;
-    setAiPrompt("");
-    setAiLoading(true);
-    setAiMessages((prev) => [...prev, { role: "user", text: prompt }]);
-    try {
-      const res = await fetch(`/api/admin/forms/${form.id || "draft"}/ai`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt, currentForm: form }) });
-      const data = await res.json();
-      if (data.ok !== false && data.form) setForm(normalizeFormDefinition(data.form));
-      const text = data.ai?.reason || data.reason || data.todo || data.error || (data.form && data.ok !== false ? "Updated the draft form." : "I couldn’t apply a change.");
-      setAiMessages((prev) => [...prev, { role: "assistant", text }]);
-    } catch (err) {
-      setAiMessages((prev) => [...prev, { role: "assistant", text: err.message || "AI edit failed." }]);
-    } finally {
-      setAiLoading(false);
-    }
+  function applyCopilotEdit(next, pageId, fieldId) {
+    setForm(next);
+    const target = next.schema.pages.find(item => item.id === (pageId || activePage?.id)) || next.schema.pages[0];
+    setActivePageId(target.id);
+    setSelectedId(fieldId || (next.schema.fields.some(item => item.id === selectedId) ? selectedId : target.fields[0] || "form"));
   }
-
-  function clearAiChat() {
-    setAiPrompt("");
-    setAiMessages([{ role: "assistant", text: "Tell me what this form should collect, or ask for a change. I’ll apply it to the draft and keep you in the visual builder." }]);
-  }
-
-  useEffect(() => {
-    aiMessagesEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [aiMessages, aiLoading, activeTab]);
 
   useEffect(() => {
     if (activeTab !== "templates" || templates.length) return;
     fetch("/api/admin/form-templates", { cache: "no-store" }).then((r) => r.json()).then((data) => { if (data.ok) setTemplates(data.templates || []); }).catch(() => {});
   }, [activeTab, templates.length]);
 
-  async function loadMedia() {
-    const res = await fetch("/api/admin/forms/media", { cache: "no-store" });
-    const data = await res.json();
-    if (data.ok) setMedia(normalizeMediaList(data.media || data.mediaList || data.items || data.rows || []));
-  }
-  useEffect(() => { if (activeTab === "media" || isImageCapable(selectedField)) loadMedia().catch(() => {}); }, [activeTab, selectedField?.id, selectedField?.type]);
+  const needsMedia = activeTab === "media" || (!copilotOpen && isImageCapable(selectedField));
+  useEffect(() => {
+    if (!needsMedia) return;
+    const controller = new AbortController();
+    fetchFormMedia(controller.signal).then(setMedia).catch(() => {});
+    return () => controller.abort();
+  }, [needsMedia, activeTab, selectedId]);
 
-  async function loadDataActions() {
-    setDataActionsLoading(true);
-    try {
-      const res = await fetch("/api/voice/flows?pageSize=100", { cache: "no-store" });
-      const data = await res.json();
-      if (data.ok) setDataActions((data.items || []).filter(isFormSubmitFlow));
-    } catch {
-      setDataActions([]);
-    } finally {
-      setDataActionsLoading(false);
-    }
-  }
-  useEffect(() => { if ((activeTab === "data-actions" || selectedField?.type === "button") && !dataActions.length) loadDataActions().catch(() => {}); }, [activeTab, selectedField?.id, selectedField?.type, dataActions.length]);
+  const needsFlows = activeTab === "data-actions" || (!copilotOpen && selectedField?.type === "button");
+  useEffect(() => {
+    if (!needsFlows || dataActions.length) return;
+    const controller = new AbortController();
+    fetch("/api/voice/flows?pageSize=100", { cache: "no-store", signal: controller.signal })
+      .then(response => response.json())
+      .then(data => {
+        if (!data.ok) throw new Error("Failed to load flows");
+        setFlows({ items: (data.items || []).filter(isFormSubmitFlow) });
+      })
+      .catch(() => { if (!controller.signal.aborted) setFlows({ error: true }); });
+    return () => controller.abort();
+  }, [needsFlows, activeTab, selectedId, dataActions.length]);
 
   function assignDataActionToButton(fieldId, flow) {
     const field = fieldsById.get(fieldId);
@@ -767,7 +752,7 @@ export function FormEditor({ initialForm, isNew = false }) {
       if (!res.ok || data.ok === false) throw new Error(data.error || "Title update failed");
     } catch (err) {
       setMessage(err.message || "Title update failed");
-      loadMedia().catch(() => {});
+      fetchFormMedia().then(setMedia).catch(() => {});
     }
   }
 
@@ -916,12 +901,14 @@ export function FormEditor({ initialForm, isNew = false }) {
     </AlertDialog>
 
     <DndContext onDragStart={handleDragStart} onDragCancel={() => setActiveDragType(null)} onDragEnd={handleDragEnd}>
-    <div className={SECTION_RAIL_PAGE_GRID_CLASS} style={{ gridTemplateColumns: `${SECTION_RAIL_WIDTH} 320px minmax(0,1fr) 360px` }}>
-      <SectionRail fixedItems={[EXIT_RAIL_ITEM]} items={RAIL} activeId={activeTab} onSelect={selectRailItem} ariaLabel={tUi("Form builder sections")} />
+    <div className={SECTION_RAIL_PAGE_GRID_CLASS} style={{ gridTemplateColumns: copilotOpen
+      ? `${SECTION_RAIL_WIDTH} minmax(0,1fr) clamp(340px, 30vw, 460px)`
+      : `${SECTION_RAIL_WIDTH} 320px minmax(0,1fr) 360px` }}>
+      <SectionRail fixedItems={[EXIT_RAIL_ITEM]} items={canUseAi ? RAIL : RAIL.slice(1)} activeId={activeTab} onSelect={selectRailItem} ariaLabel={tUi("Form builder sections")} />
 
-      <section className="min-h-0 overflow-hidden rounded-xl border bg-card shadow-sm flex flex-col">
-        <LeftPanel activeTab={activeTab} form={form} patchForm={patchForm} pages={pages} activePageId={activePage?.id} setActivePageId={setActivePageId} addPage={addPage} updatePage={updatePage} removePage={removePage} movePage={movePage} selectedId={selectedId} setSelectedId={selectField} addField={addField} aiMessages={aiMessages} aiPrompt={aiPrompt} setAiPrompt={setAiPrompt} sendAi={sendAi} clearAiChat={clearAiChat} aiLoading={aiLoading} aiMessagesEndRef={aiMessagesEndRef} templates={templates} createFromTemplate={createFromTemplate} media={media} uploadMediaFile={uploadMediaFile} uploadingMedia={uploadingMedia} addMediaImage={addMediaImage} setMedia={setMedia} saveMediaTitle={saveMediaTitle} dataActions={dataActions} dataActionsLoading={dataActionsLoading} selectedField={selectedField} assignDataActionToButton={assignDataActionToButton} />
-      </section>
+      {!copilotOpen && <section className="min-h-0 overflow-hidden rounded-xl border bg-card shadow-sm flex flex-col">
+        <LeftPanel activeTab={activeTab} form={form} patchForm={patchForm} pages={pages} activePageId={activePage?.id} setActivePageId={setActivePageId} addPage={addPage} updatePage={updatePage} removePage={removePage} movePage={movePage} selectedId={selectedId} setSelectedId={selectField} addField={addField} templates={templates} createFromTemplate={createFromTemplate} media={media} uploadMediaFile={uploadMediaFile} uploadingMedia={uploadingMedia} addMediaImage={addMediaImage} setMedia={setMedia} saveMediaTitle={saveMediaTitle} dataActions={dataActions} dataActionsLoading={dataActionsLoading} dataActionsError={flows?.error} selectedField={selectedField} assignDataActionToButton={assignDataActionToButton} />
+      </section>}
 
       <section className="min-h-0 overflow-hidden rounded-xl border bg-card shadow-sm flex flex-col">
         <div className="h-14 shrink-0 border-b px-4 flex items-center justify-between bg-card">
@@ -939,19 +926,21 @@ export function FormEditor({ initialForm, isNew = false }) {
           <div className="mx-auto w-full rounded-2xl border bg-background text-foreground shadow-sm min-h-full p-5 md:p-8">
             {previewMode ? <div className="w-full space-y-4">
               <div className="rounded-lg border border-blue-200 bg-blue-50 p-3 text-xs text-blue-900 dark:border-blue-900/60 dark:bg-blue-950/30 dark:text-blue-100">{tUi("View mode runs the same interactive renderer as Agent Desktop. Inputs, choices, and buttons are clickable here; data actions are simulated unless the form is opened from an Agent Desktop interaction.")}</div>
-              <FormRenderer key={`preview-${form.id || form.slug || form.name || "draft"}`} form={form} onSubmit={handlePreviewSubmit} />
+              <FormRenderer key={`preview-${form.id || form.slug || form.name || "draft"}`} form={form} pageId={activePage.id} onPageChange={setActivePageId} onSubmit={handlePreviewSubmit} />
             </div> : <div className="w-full space-y-6">
               {pages.length > 1 ? <PageTabs pages={pages} activePageId={activePage?.id} setActivePageId={setActivePageId} activeBorderColor={form.theme?.pageTabActiveBorderColor} /> : null}
-              {activePageFields.map((field) => <CanvasField key={field.id} field={field} fieldsById={fieldsById} selectedId={selectedId} selected={selectedId === field.id} readOnly={false} onSelect={(id) => selectField(id || field.id)} addField={addField} removeField={removeField} duplicateField={duplicateField} moveField={moveField} updateField={updateField} />)}
-              {!activePageFields.length ? <div className="rounded-xl border border-dashed p-10 text-center text-sm text-muted-foreground">{tUi("Add blocks from the left palette to start building this page.")}</div> : null}
+              {activePageFields.map((field) => <CanvasField key={field.id} copilotOpen={copilotOpen} field={field} fieldsById={fieldsById} selectedId={selectedId} selected={selectedId === field.id} readOnly={false} onSelect={(id) => selectField(id || field.id)} addField={addField} removeField={removeField} duplicateField={duplicateField} moveField={moveField} updateField={updateField} />)}
+              {!activePageFields.length ? <div className="rounded-xl border border-dashed p-10 text-center text-sm text-muted-foreground">{copilotOpen ? tUi("Describe a form or ask for an edit…") : tUi("Add blocks from the left palette to start building this page.")}</div> : null}
             </div>}
           </div>
         </CanvasDropZone>
       </section>
 
-      <section className="min-h-0 overflow-hidden rounded-xl border bg-card shadow-sm flex flex-col">
+      {!copilotOpen && <section className="min-h-0 overflow-hidden rounded-xl border bg-card shadow-sm flex flex-col">
         <PropertiesPanel form={form} patchForm={patchForm} selectedField={selectedField} selectedId={selectedId} setSelectedId={setSelectedId} updateField={updateField} media={media} dataActions={dataActions} />
-      </section>
+      </section>}
+      {canUseAi && <FormCopilotPanel open={copilotOpen} onClose={() => setSection("blocks")}
+        form={form} page={activePage} selectedField={selectedField} saving={saving} onApply={applyCopilotEdit} />}
     </div>
       <DragOverlay dropAnimation={null}>{activeDragType === "media" ? <MediaDragPreview /> : activeDragType === "data action" ? <DataActionDragPreview /> : activeDragType ? <BlockDragPreview type={activeDragType} /> : null}</DragOverlay>
     </DndContext>
@@ -1020,7 +1009,7 @@ function PanelHeader({ title, description }) {
 
 function LeftPanel(props) {
   const tUi = useUiText();
-  const { activeTab, form, patchForm, pages = [], activePageId, setActivePageId, addPage, updatePage, removePage, movePage, addField, aiMessages, aiPrompt, setAiPrompt, sendAi, clearAiChat, aiLoading, aiMessagesEndRef, templates = [], createFromTemplate, media = [], uploadMediaFile, uploadingMedia, addMediaImage, setMedia, saveMediaTitle, dataActions = [], dataActionsLoading = false, selectedField, assignDataActionToButton } = props;
+  const { activeTab, form, patchForm, pages = [], activePageId, setActivePageId, addPage, updatePage, removePage, movePage, addField, templates = [], createFromTemplate, media = [], uploadMediaFile, uploadingMedia, addMediaImage, setMedia, saveMediaTitle, dataActions = [], dataActionsLoading = false, dataActionsError, selectedField, assignDataActionToButton } = props;
   const mediaInputRef = useRef(null);
   const [pexelsOpen, setPexelsOpen] = useState(false);
   const [pexelsQuery, setPexelsQuery] = useState("");
@@ -1076,26 +1065,6 @@ function LeftPanel(props) {
     } finally { setDeletingMedia(false); }
   }
 
-  if (activeTab === "ai") {
-    return <div className="h-full min-h-0 flex flex-col">
-      <div className="h-14 shrink-0 border-b px-4 flex items-center justify-between gap-2">
-        <div className="min-w-0"><h2 className="font-semibold text-sm">{tUi("AI form agent")}</h2><p className="text-xs text-muted-foreground">{tUi("Describe changes, then refine visually.")}</p></div>
-      </div>
-      <div className="flex-1 min-h-0 space-y-3 overflow-y-auto p-4">
-        {aiMessages.map((msg, i) => <div key={i} className={`rounded-xl p-3 text-sm ${msg.role === "user" ? "bg-primary text-primary-foreground ml-6" : "bg-muted mr-6"}`}>{msg.text}</div>)}
-        {aiLoading ? <div className="mr-6 flex items-center gap-2 rounded-xl bg-muted p-3 text-sm text-muted-foreground"><IconLoader2 className="h-4 w-4 animate-spin" />{tUi("Waiting for a response...")}</div> : null}
-        <div ref={aiMessagesEndRef} />
-      </div>
-      <form className="shrink-0 border-t p-4 space-y-2" onSubmit={(e) => { e.preventDefault(); sendAi(); }}>
-        <Textarea rows={4} placeholder={tUi("Add a customer verification section...")} value={aiPrompt} disabled={aiLoading} onChange={(e) => setAiPrompt(e.target.value)} onKeyDownCapture={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendAi(); } }} />
-        <div className="grid grid-cols-[1fr_auto] gap-2">
-          <Button type="submit" className="w-full" disabled={aiLoading || !aiPrompt.trim()}>{aiLoading ? <><IconLoader2 className="mr-2 h-4 w-4 animate-spin" />{tUi("Waiting...")}</> : tUi("Send to AI")}</Button>
-          <Button type="button" variant="outline" onClick={clearAiChat} disabled={aiLoading}>{tUi("Clear")}</Button>
-        </div>
-      </form>
-    </div>;
-  }
-
   if (activeTab === "pages") {
     return <div className="h-full min-h-0 flex flex-col">
       <PanelHeader title={tUi("Pages")} description={tUi("Add, rename, reorder, and select form pages.")} />
@@ -1140,9 +1109,10 @@ function LeftPanel(props) {
         {selectedButton ? <>{tUi("Click or drag a card onto the selected button ")}<span className="font-medium text-foreground">{selectedButton.label || selectedButton.id}</span>.</> : tUi("Select a button first, or drag a card onto a button on the canvas.")}
       </div>
       <div className="flex-1 min-h-0 w-full overflow-y-auto overflow-x-hidden p-4 space-y-3">
-        {dataActionsLoading ? <div className="rounded-lg border border-dashed p-4 text-center text-sm text-muted-foreground">{tUi("Loading data actions...")}</div> : null}
+        {dataActionsLoading && <div role="status" aria-label={tUi("Loading data actions...")} className="space-y-3"><Skeleton className="h-20" /><Skeleton className="h-20" /></div>}
+        {dataActionsError && <p role="alert" className="text-sm text-destructive">{tUi("Failed to load flows")}</p>}
         {dataActions.map((flow) => <DraggableDataActionCard key={flow.id} flow={flow} onApply={() => selectedButton ? assignDataActionToButton?.(selectedButton.id, flow) : null} disabled={!selectedButton} />)}
-        {!dataActionsLoading && !dataActions.length ? <div className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">{tUi("No Form Submit call flows found yet. Create one in Call Flows with the Form Submit initiator.")}</div> : null}
+        {!dataActionsLoading && !dataActionsError && !dataActions.length ? <div className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">{tUi("No Form Submit call flows found yet. Create one in Call Flows with the Form Submit initiator.")}</div> : null}
       </div>
     </div>;
   }
@@ -1517,7 +1487,7 @@ function ContainerDropZone({ id, children, label, empty = false, style }) {
   </div>;
 }
 
-function CanvasField({ field, fieldsById, selectedId, selected, onSelect, readOnly, addField, removeField, duplicateField, moveField, updateField }) {
+function CanvasField({ field, copilotOpen, fieldsById, selectedId, selected, onSelect, readOnly, addField, removeField, duplicateField, moveField, updateField }) {
   const tUi = useUiText();
   const props = field.props || {};
   const { isOver, setNodeRef: setDroppableRef } = useDroppable({ id: `field:${field.id}`, disabled: readOnly });
@@ -1525,9 +1495,9 @@ function CanvasField({ field, fieldsById, selectedId, selected, onSelect, readOn
   const setNodeRef = (node) => { setDroppableRef(node); setDraggableRef(node); };
   const isSelected = selectedId === field.id && !readOnly;
   const shell = `group relative rounded-xl border transition ${paddingClass(props.padding)} ${isDragging ? "opacity-50" : ""} ${isOver ? "border-primary bg-primary/10" : isSelected ? "border-primary ring-2 ring-primary/20 bg-primary/5" : "border-transparent hover:border-muted-foreground/25"}`;
-  const toolbar = isSelected ? <FieldToolbar field={field} removeField={removeField} duplicateField={duplicateField} moveField={moveField} updateField={updateField} /> : null;
-  const dragHandle = !readOnly ? <button type="button" className={`absolute left-2 top-2 z-20 rounded-md border bg-background/90 p-1 text-muted-foreground opacity-0 shadow-sm transition hover:text-foreground group-hover:opacity-100 ${isSelected ? "opacity-100" : ""}`} onClick={(e) => { e.stopPropagation(); onSelect?.(field.id); }} {...listeners} {...attributes} aria-label={tUi("Drag {value0}", { value0: field.label || field.type })} title={tUi("Drag element")}><IconGripVertical className="h-4 w-4" /></button> : null;
-  const renderChild = (id) => { const child = fieldsById.get(id); return child ? <CanvasField key={id} field={child} fieldsById={fieldsById} selectedId={selectedId} selected={selectedId === id} readOnly={readOnly} onSelect={() => !readOnly && onSelect?.(id)} addField={addField} removeField={removeField} duplicateField={duplicateField} moveField={moveField} updateField={updateField} /> : null; };
+  const toolbar = isSelected && !copilotOpen ? <FieldToolbar field={field} removeField={removeField} duplicateField={duplicateField} moveField={moveField} updateField={updateField} /> : null;
+  const dragHandle = !readOnly && !copilotOpen ? <button type="button" className={`absolute left-2 top-2 z-20 rounded-md border bg-background/90 p-1 text-muted-foreground opacity-0 shadow-sm transition hover:text-foreground group-hover:opacity-100 ${isSelected ? "opacity-100" : ""}`} onClick={(e) => { e.stopPropagation(); onSelect?.(field.id); }} {...listeners} {...attributes} aria-label={tUi("Drag {value0}", { value0: field.label || field.type })} title={tUi("Drag element")}><IconGripVertical className="h-4 w-4" /></button> : null;
+  const renderChild = (id) => { const child = fieldsById.get(id); return child ? <CanvasField key={id} copilotOpen={copilotOpen} field={child} fieldsById={fieldsById} selectedId={selectedId} selected={selectedId === id} readOnly={readOnly} onSelect={(childId) => !readOnly && onSelect?.(childId || id)} addField={addField} removeField={removeField} duplicateField={duplicateField} moveField={moveField} updateField={updateField} /> : null; };
   const renderChildren = (ids = [], parent = field, options = {}) => {
     const runs = [];
     let current = [];

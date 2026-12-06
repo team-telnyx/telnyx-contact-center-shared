@@ -1,16 +1,10 @@
 "use client";
+import { SpeechLanguageSelect } from "@/components/speech/SpeechLanguageSelect";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -24,6 +18,8 @@ import { Badge } from "@/components/ui/badge";
 import { BellRing } from "lucide-react";
 import NotificationSoundSettings from "@/components/admin/NotificationSoundSettings";
 import MobileAppSetupCard from "@/components/profile/MobileAppSetupCard";
+import { TranslationVoiceSelector } from "@/components/tts/TranslationVoiceSelector";
+import VoiceSettings from "@/components/profile/VoiceSettings";
 import VoiceDevicesCard from "@/components/profile/VoiceDevicesCard";
 import { useSearchParams } from "next/navigation";
 import { notificationSoundOverridesFrom } from "@/lib/contact-center/notification-sounds.mjs";
@@ -76,9 +72,13 @@ export default function ProfilePage() {
 
 function ProfileWorkspace() {
   const tUi = useUiText();
+  const interfaceLanguages = useMemo(() => {
+    const names = new Intl.DisplayNames(tUi.locale, {type: "language"});
+    return UI_LOCALES.map(({id}) => ({value:id, label:names.of(new Intl.Locale(id).language)}));
+  }, [tUi.locale]);
   // The phone panel's gear opens the Devices tab straight away: /profile?tab=devices.
   const searchParams = useSearchParams();
-  const initialTab = ["profile", "security", "devices"].includes(searchParams?.get("tab")) ? searchParams.get("tab") : "profile";
+  const initialTab = ["profile", "security", "devices", "voice"].includes(searchParams?.get("tab")) ? searchParams.get("tab") : "profile";
   const { changeLocale } = useUiLocale();
   const { theme } = useTheme();
   const [form, setForm] = useState({
@@ -243,6 +243,8 @@ function ProfileWorkspace() {
       // Prepare FormData - only nick and mobile can be changed by user
       const fd = new FormData();
       fd.set("nick", (form.nick || "").trim());
+      fd.set("translationVoiceApiKeyRef", form.translationVoiceApiKeyRef || "");
+      fd.set("translationVoice", form.translationVoice || "");
       fd.set("language", form.language || "en-US");
       fd.set("uiLocale", form.uiLocale || "en-US");
       fd.set("mobile", (form.mobile || "").trim());
@@ -387,9 +389,11 @@ function ProfileWorkspace() {
         <TabsList className="mb-6">
           <TabsTrigger value="profile">{tUi("Profile")}</TabsTrigger>
           <TabsTrigger value="security">{tUi("Security")}</TabsTrigger>
+          <TabsTrigger value="voice">{tUi("Voice")}</TabsTrigger>
           <TabsTrigger value="devices">{tUi("Devices")}</TabsTrigger>
         </TabsList>
 
+        <TabsContent value="voice"><VoiceSettings /></TabsContent>
         <TabsContent data-help-id="profile.devices" value="devices" className="space-y-6">
           <VoiceDevicesCard />
           <MobileAppSetupCard />
@@ -462,7 +466,7 @@ function ProfileWorkspace() {
                       onPreviewChange={(src) => setAvatar(src)}
                     />
                   </div>
-                  <form onSubmit={onSubmit} className={cn("space-y-4")}>
+                  <form onSubmit={onSubmit} className={cn("min-w-0 space-y-4")}>
                     {/* Read-only fields */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div className="grid gap-2">
@@ -495,35 +499,18 @@ function ProfileWorkspace() {
                       </div>
                       <div className="grid gap-2">
                         <Label htmlFor="language">{tUi("Agent speech language")}</Label>
-                        <Select
-                          value={form.language || "en-US"}
-                          onValueChange={(value) => setField("language", value)}
-                        >
-                          <SelectTrigger id="language">
-                            <SelectValue placeholder={tUi("Select language")} />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {languageOptions.map((language) => (
-                              <SelectItem key={language.code} value={language.code}>
-                                {language.flag} {tUi(language.name)}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
+                        <SpeechLanguageSelect label={tUi("Agent speech language")} value={form.language || "en-US"} options={languageOptions.map(l => ({value:l.code, label:tUi(l.name), flag:l.flag}))}
+                          onChange={language => setForm(prev => ({...prev, language, translationVoice:"", translationVoiceApiKeyRef:""}))} id="language" />
                       </div>
                     </div>
+                    <TranslationVoiceSelector horizontal id="agent-translation-voice" label={tUi("TTS Voice")}
+                      voiceApiKeyRef={form.translationVoiceApiKeyRef} onVoiceApiKeyRefChange={ref => setField("translationVoiceApiKeyRef", ref)}
+                      language={form.language || "en-US"} value={form.translationVoice} onChange={v => setField("translationVoice", v)} />
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div className="grid gap-2">
                         <Label htmlFor="uiLocale">{tUi("Interface language")}</Label>
-                        <Select value={form.uiLocale || "en-US"} disabled={saving} onValueChange={(value) => setField("uiLocale", value)}>
-                          <SelectTrigger id="uiLocale"><SelectValue /></SelectTrigger>
-                          <SelectContent>
-                            {UI_LOCALES.map((locale) => (
-                              <SelectItem key={locale.id} value={locale.id}><span lang={locale.id} dir={locale.direction}>{locale.name}</span></SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                        <p className="text-xs text-muted-foreground">{tUi("Changes the interface for your account on every device. Your speech language stays separate.")}</p>
+                        <SpeechLanguageSelect label={tUi("Interface language")} value={form.uiLocale || "en-US"} options={interfaceLanguages}
+                          onChange={value => setField("uiLocale", value)} id="uiLocale" disabled={saving} />
                       </div>
                       <div className="grid gap-2">
                         <Label htmlFor="mobile">{tUi("Mobile")}</Label>

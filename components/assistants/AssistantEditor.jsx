@@ -184,6 +184,8 @@ export default function AssistantEditor({ mode, assistantId: initialAssistantId 
   const [values, setValues] = useState(() => assistantForEditor());
   const [savedSnapshot, setSavedSnapshot] = useState(() => snapshot(assistantForEditor()));
   const [loading, setLoading] = useState(!isCreate);
+  const [loadError, setLoadError] = useState("");
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [saving, setSaving] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -213,6 +215,7 @@ export default function AssistantEditor({ mode, assistantId: initialAssistantId 
     if (isCreate || !assistantId) return;
     let cancelled = false;
     setLoading(true);
+    setLoadError("");
     fetch(`/api/ai/assistants/${encodeURIComponent(assistantId)}`, { cache: "no-store" })
       .then((response) => response.json().then((data) => ({ response, data })))
       .then(({ response, data }) => {
@@ -220,10 +223,10 @@ export default function AssistantEditor({ mode, assistantId: initialAssistantId 
         const next = assistantForEditor(data.assistant || {});
         if (!cancelled) { setValues(next); setSavedSnapshot(snapshot(next)); }
       })
-      .catch((error) => !cancelled && notify({ title: "Could not load assistant", description: error.message, variant: "error" }))
+      .catch((error) => !cancelled && setLoadError(error.message))
       .finally(() => !cancelled && setLoading(false));
     return () => { cancelled = true; };
-  }, [assistantId, isCreate]);
+  }, [assistantId, isCreate, loadAttempt]);
 
   useEffect(() => {
     function beforeUnload(event) {
@@ -461,6 +464,8 @@ export default function AssistantEditor({ mode, assistantId: initialAssistantId 
   }
 
   if (loading) return <AdminPageShell><AdminPageHeader title={tUi("AI Assistant")} icon={IconRobot} /><div className="space-y-3 p-6"><Skeleton className="h-20 w-full" /><Skeleton className="h-[480px] w-full" /></div></AdminPageShell>;
+
+  if (loadError) return <AdminPageShell><AdminPageHeader title={tUi("AI Assistant")} /><div role="alert" className="space-y-3 p-6"><p>{loadError}</p><Button variant="outline" onClick={() => setLoadAttempt(n => n + 1)}>{tUi("Try again")}</Button> <Button variant="outline" onClick={leaveEditor}>{tUi("Exit")}</Button></div></AdminPageShell>;
 
   return <AssistantJsonDraftContext.Provider value={{drafts:jsonDrafts,setDrafts:setJsonDrafts}}><AssistantCatalogProvider><AdminPageShell><AdminPageHeader title={isCreate && !assistantId ? tUi("New AI Assistant") : values.name || tUi("AI Assistant")} icon={IconRobot} badges={<>{assistantId ? <AssistantIdBadge assistantId={assistantId} /> : <Badge variant="secondary">{tUi("Draft")}</Badge>}{dirty ? <Badge className="bg-amber-500 text-black hover:bg-amber-500">{tUi("Unsaved")}</Badge> : <Badge variant="secondary">{tUi("Saved")}</Badge>}</>} actions={headerActions} actionsClassName="ml-auto justify-end" /><main className="grid min-h-0 flex-1 gap-3 overflow-hidden p-3" style={{ gridTemplateColumns: `${SECTION_RAIL_WIDTH} minmax(0,1fr)` }}><SectionRail fixedItems={[EXIT_RAIL_ITEM]} items={RAIL_ITEMS} activeId={activeSection} onSelect={selectSection} ariaLabel={tUi("Assistant configuration sections")} /><section data-assistant-content className="h-full min-h-0 overflow-hidden pr-1">{renderSection()}</section></main><AssistantChangeReview values={values} assistantId={assistantId} open={reviewOpen} onOpenChange={setReviewOpen} /><AlertDialog open={leaveOpen} onOpenChange={(open) => { setLeaveOpen(open); if (!open) setLeaveTarget("/admin/ai-assistants"); }}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>{tUi("Unsaved Changes")}</AlertDialogTitle><AlertDialogDescription>{tUi("You have unsaved changes. Are you sure you want to leave? All unsaved changes will be lost.")}</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>{tUi("Cancel")}</AlertDialogCancel><AlertDialogAction className="bg-destructive text-destructive-foreground hover:bg-destructive/90" onClick={confirmLeave}>{tUi("Leave without saving")}</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog><AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>{tUi("Delete assistant?")}</AlertDialogTitle><AlertDialogDescription>{tUi("This permanently deletes ")}{values.name || assistantId}{tUi(" from Telnyx.")}</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel disabled={deleting}>{tUi("Cancel")}</AlertDialogCancel><AlertDialogAction className="bg-destructive text-destructive-foreground hover:bg-destructive/90" disabled={deleting} onClick={remove}>{deleting ? tUi("Deleting…") : tUi("Delete")}</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog><Dialog open={newVersionOpen} onOpenChange={setNewVersionOpen}><DialogContent><DialogHeader><DialogTitle>{tUi("Save as New Version")}</DialogTitle><DialogDescription>{tUi("Creates a new version without changing the current live version.")}</DialogDescription></DialogHeader><div className="space-y-2 py-2"><label className="text-sm font-medium">{tUi("Version Name (optional)")}</label><Input maxLength={50} placeholder={tUi("e.g. v2 with updated prompts")} value={newVersionName} onChange={(event) => setNewVersionName(event.target.value)} /></div><DialogFooter><Button variant="outline" onClick={() => { setNewVersionOpen(false); setNewVersionName(""); }} disabled={saving}>{tUi("Cancel")}</Button><Button onClick={() => save({ asNewVersion: true, versionName: newVersionName })} disabled={saving}>{saving ? tUi("Saving…") : tUi("Save New Version")}</Button></DialogFooter></DialogContent></Dialog><TrafficDistributionDialog open={trafficOpen} onOpenChange={setTrafficOpen} assistantId={assistantId} versions={versions} />{showChat ? <AssistantChatPanel assistant={{ ...values, id: assistantId }} open={showChat} onClose={() => setShowChat(false)} /> : null}<AssistantPhoneWidget assistantId={assistantId} assistantName={values.name} open={showPhone} onClose={() => setShowPhone(false)} /></AdminPageShell></AssistantCatalogProvider></AssistantJsonDraftContext.Provider>;
 }

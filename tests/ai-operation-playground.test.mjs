@@ -7,6 +7,7 @@ import { sentimentSystem } from '../lib/ai-operations/prompts/core.mjs';
 import { buildWorkflowAnalysisSystemPrompt } from '../lib/agent-assist/workflow-prompts.js';
 import { loadRoute } from './helpers/route-harness.mjs';
 import * as playground from '../lib/ai-operations/playground.mjs';
+import {buildReportingRequest} from '../lib/ai-reporting/prompt.mjs';
 // The platform default model is supplied by the server (no model in code).
 const build=(value)=>buildOperationPreview(value,{defaultModel:'platform/model'});
 const input=id=>({id,config:{model:'',instructions:''},sample:operationSample(id)});
@@ -31,6 +32,15 @@ test('sentiment preview includes every requested instruction, not the short cont
  const sentiment=build({...value,sample:{...value.sample,includeIntent:false}});
  assert.doesNotMatch(sentiment.request.messages[0].content,/tags/);assert.match(sentiment.request.messages[0].content,/no allergies/);
  assert.throws(()=>build({...value,sample:{...value.sample,includeIntent:false,includeSentiment:false}}));
+});
+test('reporting lab uses the production prompt and rejects invalid report definitions without querying data',()=>{
+ const value=input('report-planning'),preview=build(value);
+ assert.deepEqual(preview.baseline,buildReportingRequest(value.sample));
+ assert.match(preview.request.messages[0].content,/schemaVersion:4/);
+ const raw=JSON.stringify({action:'report',message:'Daily observed status time.',spec:{...value.sample.currentSpec,groupBy:'day',metrics:['available','busy'],charts:['bar','table']}});
+ assert.equal(validateOperationOutput(value.id,raw,value.sample,'stop').valid,true);
+ assert.equal(validateOperationOutput(value.id,JSON.stringify({action:'report',message:'Invalid',spec:{...value.sample.currentSpec,sql:'SELECT * FROM users'}}),value.sample,'stop').valid,false);
+ assert.equal(validateOperationOutput(value.id,JSON.stringify({action:'clarify',message:'Choose a supported metric.'}),value.sample,'stop').valid,true);
 });
 test('workflow and scorecard context are composed with production builders',()=>{
  const value=input('workflow-analysis');
@@ -103,4 +113,48 @@ test('test endpoint requires update permission and rejects read-only users',asyn
  const req=()=>new Request('http://localhost/test',{method:'POST',body:JSON.stringify(input('call-summary'))});
  assert.equal((await route.POST(req())).status,403);assert.equal(calls,0);
  assert.equal((await route.POST(req(),true)).status,200);assert.equal(calls,1);
+});
+
+test('lab prompt sections show the effective draft and baseline without changing the exact request', async () => {
+  const { promptSection } = await import('../lib/ai-operations/lab-display.mjs');
+  for (const { id } of AI_OPERATIONS) {
+    const data = build({ ...input(id), config: { instructions: 'Use precise terminology.' } });
+    const before = structuredClone(data.request);
+    assert.match(promptSection(data, 'effective'), /Use precise terminology/);
+    assert.doesNotMatch(promptSection(data, 'baseline'), /Use precise terminology/);
+    assert.deepEqual(promptSection(data, 'messages'), before.messages.filter(message => message.role !== 'system'));
+    const { messages, ...parameters } = before;
+    assert.deepEqual(promptSection(data, 'parameters'), parameters);
+    assert.deepEqual(data.request, before);
+  }
+});
+
+test('lab formats JSON objects and arrays while preserving plain and truncated responses', async () => {
+  const { displayContent } = await import('../lib/ai-operations/lab-display.mjs');
+  for (const value of [{ ok: false, count: 0 }, [{ text: 'Hello' }]]) {
+    const expected = { json: true, text: JSON.stringify(value, null, 2) };
+    assert.deepEqual(displayContent(value), expected);
+    assert.deepEqual(displayContent(JSON.stringify(value)), expected);
+  }
+  for (const text of ['', '  Summary\n', '{"unfinished":', 'false', '<script>untrusted</script>']) {
+    assert.deepEqual(displayContent(text), { json: false, text });
+  }
+});
+
+test('workflow summary retains false and zero values and only displays reported confidence', async () => {
+  const { workflowExtractions } = await import('../lib/ai-operations/lab-display.mjs');
+  const result = {
+    sample: { pendingItems: [{item_id:'a', label:'Confirmed'}, {item_id:'b', label:'Count'}] },
+    validation: { valid:true, parsed:{ completed_items:[
+      {item_id:'a', extracted_value:false, confidence:0.92},
+      {item_id:'b', extracted_value:0},
+      {item_id:'unrecognized', extracted_value:'unknown'},
+    ] } },
+  };
+  assert.deepEqual(workflowExtractions(result), [
+    {label:'Confirmed', value:'false', confidence:92},
+    {label:'Count', value:'0', confidence:null},
+  ]);
+  result.validation.valid = false;
+  assert.deepEqual(workflowExtractions(result), []);
 });

@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { addSseClient, removeSseClient } from "@/lib/sse";
 import { platformApiLogger, runtimePayload } from "@/lib/runtime-logging.mjs";
 import { withPermission } from "@/lib/authz/guard";
+import {subscribe} from "@/lib/events/event-bus.js";
+import { subscribeNativePhoneChanges } from "@/lib/telephony/native-phone-events.mjs";
 
 // Disable timeout for SSE streams (they should stay open indefinitely)
 export const maxDuration = 300; // 5 minutes (max allowed by Vercel, but effectively unlimited for SSE)
@@ -56,6 +58,8 @@ async function GET_handler(request, _context, authz) {
       let consecutiveFailures = 0;
       let pingInterval = null;
       let disconnectHandled = false;
+      let unsubscribePhone = null;
+      let unsubscribeProcess = null;
 
       // This stream carries queue/campaign and transient call metadata only.
       // WebRTC readiness is authored exclusively by acd_agent_sessions.
@@ -65,6 +69,8 @@ async function GET_handler(request, _context, authz) {
           return;
         }
         disconnectHandled = true;
+        unsubscribePhone?.();
+        unsubscribeProcess?.();
 
         if (pingInterval) {
           clearInterval(pingInterval);
@@ -99,6 +105,17 @@ async function GET_handler(request, _context, authz) {
       }, 15000); // Ping every 15 seconds to keep connection alive
 
       request.signal.addEventListener("abort", handleDisconnect);
+      if (request.signal.aborted) await handleDisconnect();
+      // Share the existing browser SSE connection. No extra long-lived HTTP
+      // socket, and no reliance on process-local relay memory.
+      subscribe("process."+userId+".notice",data=>{
+        if(!disconnectHandled)return sendEvent("process_notice",data);
+      }).then(unsubscribe=>{if(disconnectHandled)unsubscribe();else unsubscribeProcess=unsubscribe;}).catch(error=>platformApiLogger.warn("process_notice_subscription_failed",runtimePayload({error})));
+      subscribeNativePhoneChanges(userId, data => {
+        if (!disconnectHandled) return sendEvent("native_phone_changed", data);
+      }).then(unsubscribe => {
+        if (disconnectHandled) unsubscribe(); else unsubscribePhone = unsubscribe;
+      }).catch(error => platformApiLogger.warn("native_phone_subscription_failed", runtimePayload({error})));
     },
   });
 

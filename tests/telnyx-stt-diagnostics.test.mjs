@@ -54,6 +54,7 @@ test("Telnyx STT transcript normalizer still recognizes Deepgram Results frames"
     isFinal: true,
     speechFinal: true,
     confidence: 0.88,
+    language: null,
     rawType: "Results",
   });
 });

@@ -4,12 +4,24 @@ description: Activate Agent Assist behavior and workflow guidance for an interac
 audiences: [admin, owner]
 keywords: [agent assist, assistant invite, Skip Turn, transcription, workflow]
 owner: contact-center
-lastReviewed: 2026-10-19
+lastReviewed: 2026-11-13
 ---
 
 **Agent Assist** connects the interaction to configured assistant/workflow capabilities for live agent guidance, suggestions, and slot extraction.
 
 Select the intended assistant/workflow resources and pass any workflow prefill data with exact slot names. Test with the assigned queues and agent desktop, including low-confidence values and assistant unavailability.
+
+## Conversation translation
+
+In workflow mode, enable translation and select **Caller language**. A static language applies to the calling customer; **Use call flow / STT language** inherits the call's transcription setting. **Auto-detect** requires a streaming model that supports the customer's language in automatic mode. The receiving agent's language comes from their user profile. Static languages appear in the desktop header before either person speaks. Automatic caller language appears after recognition or the first translated customer utterance.
+
+Translations appear under both customer and agent messages. With automatic translated audio enabled, customer translations play to the agent and agent translations play to the customer. With it disabled, the agent can use **Play translation** manually. Failed automatic playback also makes manual playback available. If the agent speaks before the caller's language is known, their message is translated when the language becomes available, without replaying the earlier audio.
+
+Set **Caller translation voice** for audio the customer hears. Search **Provider**, **Model** and **Voice** in order. Each list includes options that support the caller language, including multilingual voices. **Test Voice** plays a sample in that language in your browser. When a flow can resolve to multiple languages, use **Voice override language** to choose a preference for each one. The receiving agent chooses **Agent translation voice** under their speech language in **Profile**. Both automatic audio and **Play translation** use the recipient's preference. The automatic setting picks a Telnyx Ultra voice for the resolved language. If none is available, select another matching voice; text translations remain visible in live and historical transcripts.
+
+The streaming model's static language list and automatic recognition coverage can differ. The Telnyx streaming catalog distinguishes English-only **Flux** from **Flux Multilingual**, which supports English, Spanish, French, German, Hindi, Russian, Portuguese, Japanese, Italian and Dutch. Polish is available as a static language for **Nova 2** and **Nova 3**. Select Polish explicitly for those models: automatic Polish recognition failed validation through the Telnyx streaming endpoint. If the customer's Deepgram model cannot understand the agent's profile language, the agent's separate transcription stream uses Nova 3 when it supports that language.
+
+See the [Telnyx streaming language reference](https://developers.telnyx.com/docs/voice/stt/websocket-streaming/parameters/language) for provider-specific automatic detection support.
 
 ## Allow assistant invitations
 
@@ -22,3 +34,9 @@ If a selected assistant already sends Conversation WebSocket events elsewhere, s
 ## Verify live guidance
 
 Test KB/workflow behavior, prefilled slots, transcript updates, invitation failure, successful AI participation and removal while the human call remains active. For slot enrichment, test [MCP bindings](/help/administration/workflows/mcp-bindings). For agent controls, see [Agent Assist](/help/agent/agent-assist).
+
+## Receive context before a human transfer
+
+An authenticated integration can send a structured brief and captured workflow slots to `/api/agent-assist/pre-transfer` before transferring the call. Include the original AI call ID, the assistant linked to the active workflow, and that workflow's ID. Carry the same original AI call ID through the SIP handoff. Only the workflow's configured slots are accepted; confidence rules continue to apply.
+
+The prepared brief is available without waiting for Insights. Later signed Insights enrich the same conversation, preserving confirmed slot values and human corrections. Conversation API lookup remains a recovery path when Insights delivery is unavailable. Keep DEV and PROD assistants, event destinations and call-flow applications separate.

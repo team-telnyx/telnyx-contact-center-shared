@@ -1,0 +1,33 @@
+/* Properties use the same compact, single-column form density as the dialer. */
+.wfm-properties .grid { grid-template-columns: minmax(0, 1fr); }
+.wfm-properties .rounded-xl.border { padding: 0; border: 0; background: transparent; }
+.wfm-properties .wfm-properties { height: auto; }
+.wfm-properties pre { max-width: 100%; }
+.wfm-fixed > .wfm-analytics { display: flex; flex-direction: column; gap: 1rem; min-height: 0; flex: 1; }
+.wfm-analytics > [data-testid="workforce-table-scroll"] { flex: 1; min-height: 0; max-height: none; }
+.wfm-analytics > :not([data-testid="workforce-table-scroll"]) { flex-shrink: 0; }
+.wfm-analytics > .grid { gap: .75rem; }
+.wfm-analytics [data-testid="workforce-filters"] { position: static; display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; }
+.wfm-analytics [data-testid="workforce-filters"] > .grid { flex: 1; min-width: 260px; }
+.wfm-analytics [data-testid="workforce-filters"] > .space-y-1\.5 { flex: 1; min-width: 180px; }
+.wfm-analytics .mt-4 { margin-top: 0; }
+@media (max-width: 767px) {
+  .wfm-analytics [data-testid="workforce-filters"] > .grid { min-width: 0; grid-template-columns: minmax(0,1fr); }
+  .wfm-analytics .grid:has(> .shadow-sm) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .wfm-analytics .grid > .shadow-sm { padding: .5rem; }
+  .wfm-analytics .grid > .shadow-sm .text-2xl { font-size: 1rem; margin-top: .25rem; }
+  .wfm-analytics .grid > .shadow-sm .text-sm { font-size: .65rem; }
+  .wfm-analytics .grid > .shadow-sm .text-xs { display: none; }
+}
+.wfm-list-body[data-state="inactive"] { display: none; }
+.wfm-list-body > [data-testid="workforce-table-scroll"] { flex: 1; min-height: 0; max-height: none; }
+.wfm-list-body > .rounded-xl:not([data-testid="workforce-table-scroll"]) { min-height: 0; max-height: 65%; overflow-y: auto; flex-shrink: 1; }
+.wfm-list-body > :not(.rounded-xl):not([data-slot="tabs"]):not([role="tabpanel"]) { flex-shrink: 0; }
+.wfm-list-body > [data-testid="workforce-table-scroll"] { flex-shrink: 1; }
+.wfm-properties [role="tabpanel"] { margin-top: 0; padding-top: 0; }
+@media (max-width: 767px) {
+  .wfm-analytics > p { display: none; }
+  .wfm-analytics > [data-testid="workforce-table-scroll"] { min-height: 100px; }
+}
+
+.wfm-properties [class*="col-span"] { grid-column: 1 / -1; }

@@ -618,6 +618,7 @@ export async function POST(request, context) {
 
             // Check if this is a logical node that should continue immediately
             const logicalNodeTypes = [
+              "ai_decision",
               "http_request_action",
               "data_action",
               "mcp_tool",
@@ -962,7 +963,8 @@ export async function POST(request, context) {
 
               // Check if this is a logical node that should continue immediately
               const logicalNodeTypes = [
-                "http_request_action",
+                "ai_decision",
+              "http_request_action",
                 "data_action",
                 "mcp_tool",
                 "set_variable",
@@ -1218,7 +1220,8 @@ async function executeNodeChain(
     // Logical nodes execute and immediately continue
     // Telephony nodes send command and STOP (wait for webhook)
     const logicalNodeTypes = [
-      "http_request_action",
+      "ai_decision",
+              "http_request_action",
       "data_action",
       "mcp_tool",
       "set_variable",

@@ -5,10 +5,35 @@ import { useUiText } from "@/components/i18n/use-ui-text";
 
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { IconTrash } from "@tabler/icons-react";
 import SecretSelector from "@/components/assistants/SecretSelector";
 import { VariableInput } from "@/components/voice-flow/VariableInput";
 import { VariableTextarea } from "@/components/voice-flow/VariableTextarea";
+import {
+  isTransferSipDestination, TRANSFER_MEDIA_ENCRYPTIONS,
+  TRANSFER_SIP_REGIONS, TRANSFER_SIP_TRANSPORTS,
+} from "@/lib/ai/transfer-sip.mjs";
+
+function SipSelect({ field, label, defaultLabel, options, optionLabel, value, onChange }) {
+  const id = useId();
+  return (
+    <div className="space-y-1">
+      <label htmlFor={id} className="text-xs">{label}</label>
+      <Select value={value || "default"} onValueChange={next => onChange(next === "default" ? undefined : next)}>
+        <SelectTrigger id={id} data-transfer-field={field} className="w-full">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="default">{defaultLabel}</SelectItem>
+          {options.map(option => (
+            <SelectItem key={option} value={option}>{optionLabel ? optionLabel(option) : option}</SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
+  );
+}
 
 export default function TransferToolEditor({
   value,
@@ -52,24 +77,15 @@ export default function TransferToolEditor({
           placeholder={tUi("+13125551234 or {{telnyx_agent_target}}")}
         />
       </div>
-      <div>
-        <label className="text-xs">{tUi("Warm Transfer Instructions")}</label>
-        <VariableTextarea
-          rows={3}
-          value={tr.warm_transfer_instructions || ""}
-          availableVariables={availableVariables}
-          secrets={[]}
-          onChange={(next) => update({ warm_transfer_instructions: next })}
-          placeholder={tUi(
-            "Instructions given to the agent during a warm transfer handoff",
-          )}
-        />
-        <p className="text-xs text-muted-foreground mt-1">
-          {tUi(
-            "Instructions given to the agent during a warm transfer handoff.",
-          )}
-        </p>
-      </div>
+      <SipSelect
+        field="sip_region"
+        label={tUi("SIP Region")}
+        defaultLabel={tUi("Default ({value0})", { value0: tUi("US") })}
+        options={TRANSFER_SIP_REGIONS}
+        optionLabel={tUi}
+        value={tr.sip_region}
+        onChange={sip_region => update({ sip_region })}
+      />
       <div className="space-y-2">
         <div className="flex items-center justify-between gap-3">
           <span className="text-xs">{tUi("Targets")}</span>
@@ -146,6 +162,27 @@ export default function TransferToolEditor({
                 <IconTrash />
               </Button>
             </div>
+            {isTransferSipDestination(t?.to) && (
+              <div className="grid gap-2 md:col-span-12 md:grid-cols-2">
+                <SipSelect
+                  field="sip_transport_protocol"
+                  label={tUi("SIP Transport")}
+                  defaultLabel={/;transport=/i.test(t.to) ? tUi("Use SIP URI setting") : tUi("Default ({value0})", { value0: "UDP" })}
+                  options={TRANSFER_SIP_TRANSPORTS}
+                  value={t.sip_transport_protocol}
+                  onChange={next => updateTarget(i, "sip_transport_protocol", next)}
+                />
+                <SipSelect
+                  field="media_encryption"
+                  label={tUi("Media Encryption")}
+                  defaultLabel={/;secure=/i.test(t.to) ? tUi("Use SIP URI setting") : tUi("Default ({value0})", { value0: tUi("Disabled") })}
+                  options={TRANSFER_MEDIA_ENCRYPTIONS}
+                  optionLabel={option => option === "disabled" ? tUi("Disabled") : option}
+                  value={t.media_encryption}
+                  onChange={next => updateTarget(i, "media_encryption", next)}
+                />
+              </div>
+            )}
             <details className="md:col-span-12 rounded-md border p-3">
               <summary className="cursor-pointer text-xs font-medium">
                 {tUi("Advanced")}
@@ -203,6 +240,20 @@ export default function TransferToolEditor({
         ) : null}
       </div>
 
+      <div>
+        <label className="text-xs">{tUi("Warm Transfer Instructions")}</label>
+        <VariableTextarea
+          rows={3}
+          value={tr.warm_transfer_instructions || ""}
+          availableVariables={availableVariables}
+          secrets={[]}
+          onChange={(next) => update({ warm_transfer_instructions: next })}
+          placeholder={tUi("Instructions given to the agent during a warm transfer handoff")}
+        />
+        <p className="text-xs text-muted-foreground mt-1">
+          {tUi("Instructions given to the agent during a warm transfer handoff.")}
+        </p>
+      </div>
       <div className="space-y-2">
         <div className="text-xs">{tUi("Custom Headers")}</div>
         <datalist id={headerNamesId}>

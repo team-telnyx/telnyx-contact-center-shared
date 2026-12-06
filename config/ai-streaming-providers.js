@@ -5,8 +5,8 @@
 
 
 import { TRANSCRIPTION_PROVIDERS } from "./voice";
+import { STREAMING_STT_LANGUAGES } from "./stt-streaming-languages.mjs";
 import { getLanguageByCode } from "@/lib/languages";
-import { normalizeLanguageCode } from "@/lib/language-code-utils";
 
 const GOOGLE_STANDALONE_STT_LANGUAGE_CODES = [
   "en-US",
@@ -24,11 +24,14 @@ const GOOGLE_STANDALONE_STT_LANGUAGE_CODES = [
 ];
 
 function toLanguageOption(code) {
-  const normalizedCode = normalizeLanguageCode(code, { fallback: code });
+  // Preserve regional codes and bilingual packs (cmn_en, en_ms, etc.).
+  const normalizedCode = code;
   const language = getLanguageByCode(normalizedCode);
+  const automatic = ["auto", "auto_detect", "multi"].includes(code);
   return {
     value: normalizedCode,
-    label: `${language.flag} ${language.name}`,
+    flag: automatic ? "🌐" : language.flag,
+    label: automatic ? "Auto-detect" : language.name,
   };
 }
 
@@ -59,12 +62,14 @@ function normalizeStandaloneSttModel(model) {
   if (value === "nova-2") return "deepgram/nova-2";
   if (value === "nova-3") return "deepgram/nova-3";
   if (value === "flux") return "deepgram/flux";
+  if (value === "flux-multi") return "deepgram/flux-multi";
   return value;
 }
 
 function standaloneSttLanguagesForModel(model) {
   const normalizedModel = normalizeStandaloneSttModel(model);
-  if (["phone_call", "latest_long", "default"].includes(normalizedModel)) {
+  if (STREAMING_STT_LANGUAGES[normalizedModel]) return uniqueLanguageOptions(STREAMING_STT_LANGUAGES[normalizedModel]);
+  if (["phone_call", "default"].includes(normalizedModel)) {
     return uniqueLanguageOptions(GOOGLE_STANDALONE_STT_LANGUAGE_CODES);
   }
   const provider = TRANSCRIPTION_PROVIDERS.find(
@@ -74,10 +79,8 @@ function standaloneSttLanguagesForModel(model) {
 }
 
 export const TELNYX_STT_LANGUAGE_OPTIONS_BY_MODEL = Object.fromEntries(
-  TRANSCRIPTION_PROVIDERS.map((provider) => [
-    provider.model_name,
-    standaloneSttLanguagesForModel(provider.model_name),
-  ]),
+  [...new Set([...TRANSCRIPTION_PROVIDERS.map((provider) => provider.model_name), ...Object.keys(STREAMING_STT_LANGUAGES)])]
+    .map((model) => [model, standaloneSttLanguagesForModel(model)]),
 );
 
 function telnyxSttLanguagesForModel(model) {
@@ -282,6 +285,7 @@ Be friendly, professional, and concise. Provide accurate information about Telny
       transcription_tracks: "both",
       transcription_engine: "Deepgram",
       model: "deepgram/nova-2",
+      languageNote: "Auto-detect supports fewer languages than the static list. For Polish, select Polish explicitly; automatic Polish recognition is not supported by this streaming mode.",
       language: "en",
       input_format: "mulaw",
       sample_rate: 8000,
@@ -305,6 +309,7 @@ Be friendly, professional, and concise. Provide accurate information about Telny
       transcription_tracks: "both",
       transcription_engine: "Deepgram",
       model: "deepgram/nova-3",
+      languageNote: "Auto-detect supports fewer languages than the static list. For Polish, select Polish explicitly; automatic Polish recognition is not supported by this streaming mode.",
       language: "en",
       input_format: "mulaw",
       sample_rate: 8000,
@@ -328,11 +333,32 @@ Be friendly, professional, and concise. Provide accurate information about Telny
       transcription_tracks: "both",
       transcription_engine: "Deepgram",
       model: "deepgram/flux",
+      languageNote: "Flux is English-only. Choose Flux Multilingual for automatic language detection. An agent profile language unsupported by Flux uses Nova 3 on the agent side.",
       language: "en",
       input_format: "mulaw",
       sample_rate: 8000,
       interim_results: true,
       supported_languages: telnyxSttLanguagesForModel("deepgram/flux"),
+    },
+  },
+
+  "telnyx-stt-deepgram-flux-multi": {
+    id: "telnyx-stt-deepgram-flux-multi",
+    label: "Telnyx STT WS — Deepgram Flux Multilingual (PCMU telco)",
+    description: "Flux Multilingual with automatic detection across English, Spanish, French, German, Hindi, Russian, Portuguese, Japanese, Italian and Dutch. Polish is not supported by this model.",
+    type: "telnyx-stt",
+    telnyx: { stream_track: "inbound_track", stream_codec: "PCMU" },
+    telnyxStt: {
+      enabled: true,
+      transcription_tracks: "both",
+      transcription_engine: "Deepgram",
+      model: "deepgram/flux-multi",
+      languageNote: "Automatic detection supports English, Spanish, French, German, Hindi, Russian, Portuguese, Japanese, Italian and Dutch. An agent profile language unsupported by Flux uses Nova 3 on the agent side.",
+      language: "auto",
+      input_format: "mulaw",
+      sample_rate: 8000,
+      interim_results: true,
+      supported_languages: telnyxSttLanguagesForModel("deepgram/flux-multi"),
     },
   },
 
@@ -367,7 +393,7 @@ Be friendly, professional, and concise. Provide accurate information about Telny
  * @returns {Object|null} Provider configuration or null if not found
  */
 export function getProviderConfig(providerId) {
-  return AI_STREAMING_PROVIDERS[providerId] || null;
+  return AI_STREAMING_PROVIDERS[providerId] || catalogStreamingProvider(providerId);
 }
 
 /**
@@ -389,4 +415,40 @@ export function getAvailableProviders() {
     id: provider.id,
     label: provider.label,
   }));
+}
+
+// Catalog-discovered models use the same standalone WebSocket transport as the
+// built-in presets. The ID carries the engine and model through a saved flow.
+const STREAM_ENGINE_NAMES = {parakeet:"Parakeet", telnyx:"Telnyx", deepgram:"Deepgram", assemblyai:"AssemblyAI", speechmatics:"Speechmatics", xai:"xAI", soniox:"Soniox", nvidia:"Parakeet", "omi-health":"Parakeet", openai:"Telnyx", humain:"Humain", cohere:"Cohere", reson8:"Reson8", google:"Google"};
+
+function catalogStreamingProvider(id, languages = []) {
+  const match = /^telnyx-stt-live:([a-z0-9-]+):([a-z0-9_./-]+)$/i.exec(id || "");
+  if (!match) return null;
+  const [, provider, model] = match;
+  const language = languages.includes("en") ? "en" : (languages[0] || "en");
+  return {id, type:"telnyx-stt", label:model, telnyx:{stream_track:"inbound_track",stream_codec:"PCMU"},
+    telnyxStt:{enabled:true, transcription_tracks:"both", transcription_engine:STREAM_ENGINE_NAMES[provider] || provider.charAt(0).toUpperCase() + provider.slice(1),
+      model, language, supported_languages:uniqueLanguageOptions(languages), input_format:"linear16", sample_rate:16000}};
+}
+
+export function streamingProvidersFromCatalog(models, savedId) {
+  const providers = {...AI_STREAMING_PROVIDERS};
+  const saved = savedId && !providers[savedId] && catalogStreamingProvider(savedId);
+  if (saved) providers[savedId] = saved;
+  const presets = Object.values(providers).filter(p => p.type === "telnyx-stt");
+  for (const preset of presets) {
+    if (preset.id !== savedId) delete providers[preset.id];
+  }
+  for (const item of models || []) {
+    const preset = presets.find(p => p.telnyxStt.model === item.id);
+    if (preset) {
+      const aliases = preset.telnyxStt.supported_languages.filter(o => ["multi","auto_detect","auto"].includes(o.value)).map(o => o.value);
+      providers[preset.id] = {...preset, telnyxStt:{...preset.telnyxStt, supported_languages:uniqueLanguageOptions([...item.languages,...aliases])}};
+    } else {
+      const id = `telnyx-stt-live:${item.provider}:${item.id}`;
+      const provider = catalogStreamingProvider(id, item.languages);
+      if (provider) providers[id] = provider;
+    }
+  }
+  return providers;
 }

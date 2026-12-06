@@ -1,4 +1,14 @@
 {
   "title": "Supervisor workspace",
-  "pages": ["index", "monitoring", "analytics", "call-history", "quality", "outbound-dialer", "operating-practices"]
+  "pages": [
+    "index",
+    "monitoring",
+    "analytics",
+    "ai-reporting",
+    "call-history",
+    "quality",
+    "outbound-dialer",
+    "operating-practices",
+    "workforce"
+  ]
 }

@@ -1,0 +1,13 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {evaluateDecisionRouting,decisionRequest,parseDecisionRouting,validateDecisionForEnqueue} from '../lib/ai/decision-routing.mjs';
+const queues=[{id:'q1',name:'Support'},{id:'q2',name:'Sales'}],skills=[{name:'Language (EN)',proficiency:1}];
+const config={allowed_queue_ids:['q1','q2'],fallback_queue_id:'q2',allowed_skills:skills,fallback_priority:3};
+const result={model:'telnyx/decision-flash',answers:{queue:{choice:'q0'},priority:{score:3.2},skill_0:{noul:.99}}};
+test('typed answers select configured queue, 1–5 priority and existing skills',()=>assert.deepEqual(parseDecisionRouting(result,queues,skills),{queue_id:'q1',queue_name:'Support',call_priority:4,required_skills:{'Language (EN)':1}}));
+test('a single allowed queue does not generate an invalid one-choice question',()=>assert.equal(decisionRequest({},config,[queues[0]],skills).questions.queue,undefined));
+test('model cannot invent a queue or skill',()=>assert.throws(()=>parseDecisionRouting({...result,answers:{...result.answers,queue:{choice:'made-up'}}},queues,skills)));
+for(const [name,request] of [['HTTP failure',async()=>Response.json({error:{message:'Unavailable'}},{status:503})],['invalid response',async()=>Response.json({})],['network timeout',async()=>{throw new DOMException('Timeout','TimeoutError');}]]) test(name+' yields explicit fallback',async()=>{const d=await evaluateDecisionRouting({config,context:{summary:'Cancelled flight'},queues,skills,request});assert.equal(d.status,'fallback');assert.equal(d.queue_name,'Sales');assert.equal(d.call_priority,3);assert.deepEqual(d.required_skills,{});});
+test('no context avoids calling a model and uses the fallback',async()=>{const d=await evaluateDecisionRouting({config,context:{},queues,skills,request:()=>{throw new Error('Must not run')}});assert.equal(d.reason,'missing_context');});
+test('successful request sends transcript and constraints to actual Telnyx endpoint',async()=>{let body;const d=await evaluateDecisionRouting({config,context:{summary:'Need rebooking',transcript:'user: My flight is cancelled today.'},queues,skills,request:async(url,opts)=>{assert.equal(url,'https://api.telnyx.com/v2/ai/typesafe/v1/systemone');body=JSON.parse(opts.body);return Response.json(result);}});assert.equal(d.status,'ok');assert.equal(d.context_source,'transcript_and_brief');assert(body.state.transcript);assert(body.questions.queue.criteria.q1.includes('Sales'));});
+test('enqueue rejects a queue deactivated after inference',async()=>assert.rejects(validateDecisionForEnqueue({query:async()=>({rows:[]})},{status:'ok',queue_id:'q1',queue_name:'Support',call_priority:3,required_skills:{}}),/no longer active/));

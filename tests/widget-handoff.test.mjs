@@ -275,3 +275,45 @@ test("handoff offers respect agent capacity and emit assigned, connected and dis
   await actOnTextWork(pool,{workItemId:handed.work_item_id,agentId,action:"wrapup",codeId:"resolved",commandId:randomUUID(),expectedVersion:detail.work.version});
   assert.equal((await routeOne(pool,other.work_item_id)).routed,true);
 });
+
+test('Copilot counts one exact widget handoff and requires a human message for service',async()=>{
+  const {widgetFunnel}=await import('../lib/admin-chat/incident-cohorts.mjs');
+  const f=await fixture(), cohort=[{id:f.session.provider_conversation_id},{id:randomUUID()}];
+  const summary=()=>widgetFunnel(pool,cohort,f.session.assistant_id);
+  assert.equal((await summary()).requested,0);
+  const handed=await f.handoff();
+  assert.ok(handed.ok);
+  assert.ok((await f.handoff()).already_handed_off);
+  const waiting=await summary();
+  assert.deepEqual([waiting.received,waiting.exactWidgetLinks,waiting.unlinked,waiting.requested,waiting.admitted,waiting.humanReplies],[2,1,1,1,1,0]);
+  await pool.query("INSERT INTO acd_messages(id,conversation_id,work_item_id,sender_role,sender_id,client_id) VALUES ($1,$2,$3,'agent','qa',$4)",[randomUUID(),f.session.conversation_id,handed.work_item_id,randomUUID()]);
+  assert.equal((await summary()).humanReplies,1);
+  assert.deepEqual(await summary(),await summary());
+});
+
+test('ten web conversations retain 6 requests, 5 admissions and 4 human replies on replay',async()=>{
+  const {widgetFunnel,observedHandoffRates}=await import('../lib/admin-chat/incident-cohorts.mjs');
+  const assistantId='assistant-'+randomUUID(),cohort=[];
+  for(let i=0;i<6;i++) {
+    const f=await fixture({assistantId});
+    cohort.push({id:f.session.provider_conversation_id});
+    if(i===5) {
+      await pool.query("INSERT INTO cc_widget_handoffs(session_id,status,reason,summary) VALUES ($1,'failed','qa','qa')",[f.session.id]);
+      continue;
+    }
+    const receipt=await f.handoff();
+    assert.ok(receipt.ok);
+    assert.ok((await f.handoff()).already_handed_off);
+    if(i<4) await pool.query("INSERT INTO acd_messages(id,conversation_id,work_item_id,sender_role,sender_id,client_id) VALUES ($1,$2,$3,'agent','qa',$4)",[randomUUID(),f.session.conversation_id,receipt.work_item_id,randomUUID()]);
+  }
+  const first=await fixture({assistantId}),ambiguous=await fixture({assistantId});
+  await pool.query('UPDATE cc_widget_sessions SET provider_conversation_id=$1 WHERE id=$2',[first.session.provider_conversation_id,ambiguous.session.id]);
+  cohort.push({id:first.session.provider_conversation_id},...Array.from({length:3},()=>({id:randomUUID()})));
+  const result=await widgetFunnel(pool,cohort,assistantId);
+  assert.deepEqual([result.received,result.requested,result.admitted,result.humanReplies,result.ambiguous,result.unlinked],[10,6,5,4,1,3]);
+  assert.deepEqual(observedHandoffRates(result.received,result.requested,result.admitted,result.humanReplies),{
+    requestedOfReceivedPct:60,admittedOfReceivedPct:50,servedOfReceivedPct:40,servedOfAdmittedPct:80,
+  });
+  assert.equal(observedHandoffRates(0,0,0,0).servedOfReceivedPct,null);
+  assert.deepEqual(await widgetFunnel(pool,cohort,assistantId),result);
+});

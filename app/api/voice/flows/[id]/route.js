@@ -1,3 +1,4 @@
+import { queuesForSave } from "@/lib/flows/queues.mjs";
 import { scheduleStore } from "@/lib/schedules/store.mjs";
 import { saveFlowWithPreparedAssistants } from "@/lib/ai/flow-assistant-events.mjs";
 import { flowAssistantErrorPayload } from "@/lib/ai/assistant-event-conflicts.mjs";
@@ -13,6 +14,7 @@ import {
 } from "@/lib/telnyx-voice-apps";
 import { unassignPhoneNumberFromApp } from "@/lib/telnyx-voice-apps";
 import { PgDb } from "@/lib/pgdb";
+import {processPool,requireDefinition} from "@/lib/processes/http";
 import { validateFlow } from "@/lib/voice-flow-validator";
 import { adminRuntimeLogger, contactCenterRuntimeLogger, platformApiLogger, platformDbLogger, runtimePayload, voiceRuntimeLogger } from "@/lib/runtime-logging.mjs";
 import { withPermission } from "@/lib/authz/guard";
@@ -55,6 +57,11 @@ async function GET_handler(request, { params }, authz) {
       );
     }
 
+    if(flow.metadata?.flowKind==="process") requireDefinition(authz,"process_definitions:read",flowId);
+    else if(!authz.can("call_flows:read")) return NextResponse.json({error:"Forbidden"},{status:403});
+    if(flow.metadata?.flowKind==="process"){
+      flow.publication=(await processPool().query("SELECT version,retired_at FROM cc_process_versions WHERE flow_id=$1 ORDER BY version DESC LIMIT 1",[flowId])).rows[0]||null;
+    }
     // Map variables to globalVariables for UI compatibility
     const flowResponse = {
       ...flow,
@@ -69,7 +76,7 @@ async function GET_handler(request, { params }, authz) {
     voiceRuntimeLogger.error("runtime_error", { ...runtimePayload({ error: typeof error !== "undefined" ? error : typeof err !== "undefined" ? err : undefined, status: typeof status !== "undefined" ? status : undefined }) });
     return NextResponse.json(
       { ok: false, error: error.message || "Failed to get flow" },
-      { status: 500 }
+      { status: error.status || 500 }
     );
   }
 }
@@ -111,6 +118,10 @@ async function PUT_handler(request, { params }, authz) {
       );
     }
 
+    const kind=existingFlow.metadata?.flowKind;
+    if(kind==="process") requireDefinition(authz,"process_definitions:update",flowId);
+    else if(!authz.can("call_flows:update")) return NextResponse.json({ok:false,error:"Forbidden"},{status:403});
+    if(body.metadata && body.metadata.flowKind!==kind) return NextResponse.json({ok:false,error:"Flow kind cannot be changed on save"},{status:409});
     const updates = {};
     if (body.name !== undefined) updates.name = body.name;
     if (body.description !== undefined) updates.description = body.description;
@@ -122,10 +133,10 @@ async function PUT_handler(request, { params }, authz) {
     if (body.metadata !== undefined) updates.metadata = body.metadata;
 
     if (updates.nodes !== undefined || updates.edges !== undefined) {
-      const validation = validateFlow({
+      const validation = validateFlow({flowKind:kind,
         nodes: updates.nodes !== undefined ? updates.nodes : existingFlow.nodes || [],
         edges: updates.edges !== undefined ? updates.edges : existingFlow.edges || [],
-      });
+      }, await queuesForSave(updates.nodes ?? existingFlow.nodes ?? [], authz));
       if (!validation.valid) {
         return NextResponse.json(
           { ok: false, error: validation.errors.join("\n"), validation },
@@ -151,7 +162,7 @@ async function PUT_handler(request, { params }, authz) {
           const voiceAppUpdates = {};
 
           // Update name if it changed
-          if (body.name !== undefined) {
+          if (body.name !== undefined && body.name !== existingFlow.name) {
             // Ensure name is unique for Telnyx by appending a portion of the flow ID
             voiceAppUpdates.application_name = `${body.name} (${flowId.substring(
               0,
@@ -159,13 +170,13 @@ async function PUT_handler(request, { params }, authz) {
             )})`;
           }
 
-          // Always ensure SIP subdomain is set to flow ID
-          voiceAppUpdates.sip_subdomain = flowId;
-
-          await updateVoiceApplication(
-            existingFlow.telnyx_voice_app_id,
-            voiceAppUpdates
-          );
+          // Preserve a configured application subdomain. DEV and PROD may
+          // share the same flow ID while intentionally using different SIP URIs.
+          const application = await getVoiceApplication(existingFlow.telnyx_voice_app_id);
+          if (!application.sip_subdomain) voiceAppUpdates.sip_subdomain = flowId;
+          if (Object.keys(voiceAppUpdates).length) {
+            await updateVoiceApplication(existingFlow.telnyx_voice_app_id, voiceAppUpdates);
+          }
         } catch (error) {
           voiceRuntimeLogger.error("runtime_error", { ...runtimePayload({ error: typeof error !== "undefined" ? error : typeof err !== "undefined" ? err : undefined, status: typeof status !== "undefined" ? status : undefined }) });
           // Don't fail the flow update if voice app update fails
@@ -233,6 +244,7 @@ async function DELETE_handler(request, { params }, authz) {
       );
     }
 
+    if(flow.metadata?.flowKind==="process"){requireDefinition(authz,"process_definitions:update",flowId);const active=await processPool().query("SELECT retired_at FROM cc_process_versions WHERE flow_id=$1 ORDER BY version DESC LIMIT 1",[flowId]);if(active.rowCount&&!active.rows[0].retired_at)return NextResponse.json({error:"Retire the published process before removing its definition"},{status:409});}
     // Unassign all phone numbers from the voice application
     if (flow.telnyx_voice_app_id) {
       const phoneNumbers = await VoiceFlowDb.getFlowPhoneNumbers(flowId);
@@ -275,12 +287,12 @@ async function DELETE_handler(request, { params }, authz) {
     voiceRuntimeLogger.error("runtime_error", { ...runtimePayload({ error: typeof error !== "undefined" ? error : typeof err !== "undefined" ? err : undefined, status: typeof status !== "undefined" ? status : undefined }) });
     return NextResponse.json(
       { ok: false, error: error.message || "Failed to delete flow" },
-      { status: 500 }
+      { status: error.status || 500 }
     );
   }
 }
 
 // Phase 2 migration: every export goes through the permission guard (the internal documentation).
-export const GET = withPermission("call_flows:read", GET_handler, { route: "/api/voice/flows/[id]" });
-export const PUT = withPermission("call_flows:update", PUT_handler, { route: "/api/voice/flows/[id]" });
+export const GET = withPermission(["call_flows:read","process_definitions:read"], GET_handler, { route: "/api/voice/flows/[id]" });
+export const PUT = withPermission(["call_flows:update","process_definitions:update"], PUT_handler, { route: "/api/voice/flows/[id]" });
 export const DELETE = withPermission("call_flows:delete", DELETE_handler, { route: "/api/voice/flows/[id]" });

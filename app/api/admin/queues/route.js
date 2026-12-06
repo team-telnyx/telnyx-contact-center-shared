@@ -1,4 +1,5 @@
 import { ownedVoiceNumber } from "@/lib/telephony/dialing.mjs";
+import { assignExtensionInTransaction } from "@/lib/telephony/extensions.mjs";
 import { saveAdminSettings } from "@/lib/acd/utilization.mjs";
 import { NextResponse } from "next/server";
 import { getPostgresPool } from "@/lib/postgres.mjs";
@@ -66,6 +67,10 @@ async function GET_handler(request, _context, authz) {
 async function POST_handler(request, _context, authz) {
   const user = authz.user;
   const body = await request.json();
+  if (body.extensionAssignment !== undefined) {
+    if (!authz.can("extensions:assign")) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    if (typeof body.extensionAssignment !== "object" || !body.extensionAssignment || !("number" in body.extensionAssignment)) return NextResponse.json({ error: "Invalid extension assignment" }, { status: 400 });
+  }
   if (Array.isArray(body.userAssignments) && body.userAssignments.length && !authz.can("queues:agents.assign")) {
     return NextResponse.json({ error: "Forbidden", permission: "queues:agents.assign" }, { status: 403 });
   }
@@ -100,6 +105,9 @@ async function POST_handler(request, _context, authz) {
       priorityRules: body.priorityRules || [],
     }, pool);
 
+    if (body.extensionAssignment !== undefined) {
+      await assignExtensionInTransaction(pool, user.id, { ...body.extensionAssignment, type: "queue", targetId: id, expectedNumber: null });
+    }
     if (outbound !== undefined) await pool.query("UPDATE cc_queues SET outbound_number_id=$2,outbound_number=$3 WHERE id=$1", [id,outbound?.id || null,outbound?.number || null]);
 
     // Update queue audio settings if provided

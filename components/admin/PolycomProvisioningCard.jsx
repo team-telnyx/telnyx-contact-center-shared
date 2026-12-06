@@ -5,8 +5,11 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Input } from "@/components/ui/input";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
+import { provisioningSupport } from "@/lib/hardphones/provisioning-support.mjs";
+
 export default function PolycomProvisioningCard({ phone }) {
-  const t = useUiText();
+  const tUi = useUiText();
+  const support = provisioningSupport(phone);
   const [status, setStatus] = useState(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState("");
@@ -53,25 +56,27 @@ export default function PolycomProvisioningCard({ phone }) {
   }
 
   return <section className="space-y-3 rounded-xl border p-4" data-testid="polycom-provisioning">
-    <h3 className="text-sm font-semibold">{t("Direct HTTPS provisioning")}</h3>
-    <p className="text-xs text-muted-foreground">{t("The phone downloads configuration from CC. A local bridge is optional. Remote CTI requires network access from CC to the phone.")}</p>
+    <h3 className="text-sm font-semibold">{tUi("Direct HTTPS provisioning")}</h3>
+    <p className="text-xs text-muted-foreground">{tUi("The phone downloads configuration from CC. A local bridge is optional. Remote CTI requires network access from CC to the phone.")}</p>
     {loading ? <div className="space-y-2"><Skeleton className="h-4 w-3/4" /><Skeleton className="h-4 w-1/2" /></div>
       : status ? <div className="space-y-1 text-xs">
-        <p>{t(status.verifiedAt ? "Verified on device" : status.downloadedAt ? "Downloaded; verification pending" : status.enrolled ? "Enrolled; waiting for configuration download" : "Not enrolled")}</p>
+        <p>{tUi(status.verifiedAt ? "Verified on device" : status.downloadedAt ? "Downloaded; verification pending" : status.enrolled ? "Enrolled; waiting for configuration download" : "Not enrolled")}</p>
         {status.baseUrl ? <p className="break-all font-mono">{status.baseUrl}/api/provisioning/</p> : null}
         {status.verification?.firmware ? <p>{status.verification.model} · {status.verification.firmware}</p> : null}
       </div> : null}
-    {error ? <p role="alert" className="text-xs text-destructive">{t(error)}</p> : null}
-    {message ? <p role="status" className="text-xs">{t(message)}</p> : null}
-    {phone.vendor === "yealink" ? <label className="block space-y-1 text-xs">
-      <span>{t("Current phone admin password (optional)")}</span>
+    {error ? <p role="alert" className="text-xs text-destructive">{tUi(error)}</p> : null}
+    {message ? <p role="status" className="text-xs">{tUi(message)}</p> : null}
+    {!loading && status && !status.enrolled ? <p className="text-xs text-muted-foreground">{tUi("Download and import the bootstrap file to enable authenticated configuration downloads on this phone. Existing SIP credentials are preserved.")}</p> : null}
+    {!support.remote ? <p className="text-xs text-muted-foreground">{tUi("Import the bootstrap file using the phone's configuration utility. Remote configuration and verification are not available for this model.")}</p> : null}
+    {support.remote && phone.vendor === "yealink" ? <label className="block space-y-1 text-xs">
+      <span>{tUi("Current phone admin password (optional)")}</span>
       <Input type="password" autoComplete="new-password" value={currentAdminPassword} onChange={event => setCurrentAdminPassword(event.target.value)} />
-      <span className="block text-muted-foreground">{t("Use for initial setup if the phone still has a different password. The saved administrator password is applied by provisioning.")}</span>
+      <span className="block text-muted-foreground">{tUi("Use for initial setup if the phone still has a different password. The saved administrator password is applied by provisioning.")}</span>
     </label> : null}
     <div className="flex flex-wrap gap-2">
-      <Button variant="outline" size="sm" disabled={Boolean(busy)} onClick={() => run("bootstrap")}>{t("Download bootstrap")}</Button>
-      <Button size="sm" disabled={Boolean(busy)} onClick={() => run("configure")}>{t(busy === "configure" ? "Configuring…" : "Configure phone")}</Button>
-      <Button variant="outline" size="sm" disabled={Boolean(busy)} onClick={() => run("verify")}>{t("Verify on phone")}</Button>
+      <Button variant="outline" size="sm" disabled={Boolean(busy) || !support.bootstrap || phone.provisioning_state === "disabled"} onClick={() => run("bootstrap")}>{tUi("Download bootstrap")}</Button>
+      {support.remote ? <><Button size="sm" disabled={Boolean(busy) || phone.provisioning_state === "disabled"} onClick={() => run("configure")}>{tUi(busy === "configure" ? "Configuring…" : "Configure phone")}</Button>
+      <Button variant="outline" size="sm" disabled={Boolean(busy) || phone.provisioning_state === "disabled"} onClick={() => run("verify")}>{tUi("Verify on phone")}</Button></> : null}
     </div>
   </section>;
 }

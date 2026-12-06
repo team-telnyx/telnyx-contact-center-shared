@@ -85,7 +85,7 @@ async function PATCH_handler(request, { params }, authz) {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          messaging_profile_id: messaging_profile_id || null,
+          messaging_profile_id: messaging_profile_id || "",
         }),
       });
 

@@ -1,4 +1,5 @@
 "use client";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { CheckIcon, CopyIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -7,7 +8,7 @@ import { createContext, useContext, useState } from "react";
 import dynamic from "next/dynamic";
 const SyntaxHighlighter = dynamic(
   () => import("react-syntax-highlighter").then((m) => m.Prism),
-  { ssr: false }
+  { ssr: false, loading: () => <Skeleton className="h-36 w-full" /> }
 );
 import {
   oneDark,
@@ -22,9 +23,11 @@ export const CodeBlock = ({
   code,
   language,
   showLineNumbers = false,
+  startingLineNumber = 1,
   className,
   children,
   maxHeight = 360,
+  fontSize = "11px",
   ...props
 }) => (
   <CodeBlockContext.Provider value={{ code }}>
@@ -45,8 +48,7 @@ export const CodeBlock = ({
           customStyle={{
             margin: 0,
             padding: "1rem",
-            fontSize:
-              String(language).toLowerCase() === "json" ? "11px" : "11px",
+            fontSize,
             background: "hsl(var(--background))",
             color: "hsl(var(--foreground))",
           }}
@@ -56,6 +58,7 @@ export const CodeBlock = ({
             paddingRight: "1rem",
             minWidth: "2.5rem",
           }}
+          startingLineNumber={startingLineNumber}
           showLineNumbers={showLineNumbers}
           style={oneLight}
         >
@@ -69,8 +72,7 @@ export const CodeBlock = ({
           customStyle={{
             margin: 0,
             padding: "1rem",
-            fontSize:
-              String(language).toLowerCase() === "json" ? "11px" : "11px",
+            fontSize,
             background: "hsl(var(--background))",
             color: "hsl(var(--foreground))",
           }}
@@ -80,6 +82,7 @@ export const CodeBlock = ({
             paddingRight: "1rem",
             minWidth: "2.5rem",
           }}
+          startingLineNumber={startingLineNumber}
           showLineNumbers={showLineNumbers}
           style={oneDark}
         >
@@ -96,6 +99,7 @@ export const CodeBlock = ({
 );
 
 export const CodeBlockCopyButton = ({
+  code: explicitCode,
   onCopy,
   onError,
   timeout = 2000,
@@ -104,10 +108,12 @@ export const CodeBlockCopyButton = ({
   ...props
 }) => {
   const [isCopied, setIsCopied] = useState(false);
-  const { code } = useContext(CodeBlockContext);
+  // A toolbar outside the scrolling viewer can supply the same text directly.
+  const context = useContext(CodeBlockContext);
+  const code = explicitCode ?? context.code;
 
   const copyToClipboard = async () => {
-    if (typeof window === "undefined" || !navigator.clipboard.writeText) {
+    if (typeof window === "undefined" || !navigator.clipboard?.writeText) {
       onError?.(new Error("Clipboard API not available"));
       return;
     }

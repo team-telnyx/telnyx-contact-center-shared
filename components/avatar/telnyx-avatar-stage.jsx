@@ -8,7 +8,18 @@ export function TelnyxAvatarStage({ avatarId, avatarConfig = {}, onUnavailable, 
   const { client, isPlaybackHeld } = useAvatarBridge();
   const ref = useRef(null);
   const [presentedMedia, setPresentedMedia] = useState(null);
-  const previewUrl = telnyxAvatarPreviewUrl(avatarId);
+  const [failedPreview, setFailedPreview] = useState(null);
+  const [expiredPreview, setExpiredPreview] = useState(null);
+  useEffect(() => {
+    const expiry = Date.parse(avatarConfig.previewExpiresAt);
+    if (!Number.isFinite(expiry)) return;
+    const timer = setTimeout(() => setExpiredPreview(avatarConfig.previewUrl), Math.max(0, expiry - Date.now()));
+    return () => clearTimeout(timer);
+  }, [avatarConfig.previewExpiresAt, avatarConfig.previewUrl]);
+  const expired = avatarConfig.previewUrl === expiredPreview;
+  const candidate = !expired && /^https:\/\//.test(avatarConfig.previewUrl || "") ? avatarConfig.previewUrl : telnyxAvatarPreviewUrl(avatarId);
+  const fallback = telnyxAvatarPreviewUrl(avatarId);
+  const previewUrl = candidate !== failedPreview ? candidate : fallback !== failedPreview ? fallback : "";
   const hasVideoFrame = Boolean(client?.stream && presentedMedia?.client === client && presentedMedia.stream === client.stream);
   useEffect(() => {
     if (!client?.attachVideo) return;
@@ -63,10 +74,10 @@ export function TelnyxAvatarStage({ avatarId, avatarConfig = {}, onUnavailable, 
   }, [client, onUnavailable]);
   useEffect(() => { client?.setPlaybackHeld?.(isPlaybackHeld); }, [client, isPlaybackHeld]);
   return <div className={`relative overflow-hidden bg-zinc-950 ${fill ? "h-full w-full" : "w-full"}`} style={fill ? undefined : { aspectRatio: getAvatarDisplayAspectRatio(avatarConfig.displayFormat) }}>
-    <video ref={ref} autoPlay playsInline className="absolute inset-0 h-full w-full" style={{ objectFit: fit, objectPosition: `50% ${focusY}%` }} />
+    <video ref={ref} autoPlay playsInline muted className="absolute inset-0 h-full w-full" style={{ objectFit: fit, objectPosition: `50% ${focusY}%` }} />
     {!hasVideoFrame && (previewUrl ? (
       // eslint-disable-next-line @next/next/no-img-element
-      <img src={previewUrl} alt={avatarConfig.name || avatarId} className="absolute inset-0 h-full w-full" style={{ objectFit: fit, objectPosition: `50% ${focusY}%` }} />
+      <img src={previewUrl} onError={() => setFailedPreview(previewUrl)} alt={avatarConfig.name || avatarId} className="absolute inset-0 h-full w-full" style={{ objectFit: fit, objectPosition: `50% ${focusY}%` }} />
     ) : <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-white"><span className="text-4xl">{(avatarConfig.name || "Telnyx").slice(0, 1)}</span><span className="text-sm">{avatarConfig.name || "Telnyx"}</span></div>)}
   </div>;
 }

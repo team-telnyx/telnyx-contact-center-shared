@@ -153,7 +153,7 @@ const MarkdownComponents = {
 };
 
 export const Response = memo(
-  ({ className, children, ...props }) => {
+  ({ className, children, allowImages = true, ...props }) => {
     const text =
       typeof children === "string" ? children : String(children ?? "");
 
@@ -201,6 +201,7 @@ export const Response = memo(
               </AICodeBlock>
             ) : (
               <ReactMarkdown
+                disallowedElements={allowImages ? undefined : ["img"]}
                 components={MarkdownComponents}
                 remarkPlugins={[remarkGfm]}
                 key={`md-${idx}`}
@@ -211,6 +212,7 @@ export const Response = memo(
           )
         ) : (
           <ReactMarkdown
+            disallowedElements={allowImages ? undefined : ["img"]}
             components={MarkdownComponents}
             remarkPlugins={[remarkGfm]}
           >
@@ -220,7 +222,7 @@ export const Response = memo(
       </div>
     );
   },
-  (prevProps, nextProps) => prevProps.children === nextProps.children
+  (prevProps, nextProps) => prevProps.children === nextProps.children && prevProps.allowImages === nextProps.allowImages
 );
 
 Response.displayName = "Response";

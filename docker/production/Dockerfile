@@ -36,8 +36,8 @@ RUN useradd --create-home --uid 1100 --user-group cc-video \
   && chmod 755 docker/production/chromium-launcher.sh \
   && mkdir -p /app/.data/video-recordings && chmod 700 /app/.data/video-recordings
 
-# Install dependencies with Yarn
-RUN yarn install --immutable
+# Keep installed dependencies, but not their downloaded package archives.
+RUN yarn install --immutable && yarn cache clean --all
 
 # NEXT_PUBLIC_* values are compiled into client bundles by `next build`. Keep
 # these as explicit build args so production compose can pass the same public
@@ -63,7 +63,10 @@ ENV GOOGLE_MAPS_KEY=$GOOGLE_MAPS_KEY
 # from this prebuilt artifact so HA rolling deploys do not take a node out for a
 # multi-minute runtime build.
 ARG CC_BUILD_WORKERS=2
-RUN CC_BUILD_WORKERS=$CC_BUILD_WORKERS yarn build
+# Cleanup must share the build layer: removing cache in a later RUN would still
+# leave its bytes in the image tarball exported by docker save.
+RUN CC_BUILD_CACHE=0 CC_BUILD_WORKERS=$CC_BUILD_WORKERS yarn build \
+  && rm -rf .next/cache
 
 # Create startup script that waits for PostgreSQL, initializes schema, and starts
 # the already-built application.

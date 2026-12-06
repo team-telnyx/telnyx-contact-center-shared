@@ -43,6 +43,8 @@ export async function proxy(request) {
     return NextResponse.next();
   }
 
+  if (["/.well-known/oauth-protected-resource/api/mcp","/.well-known/oauth-authorization-server/api/mcp-identity","/.well-known/openid-configuration/api/mcp-identity"].includes(pathname)) return NextResponse.next();
+
   // CORS support for API routes with allowed origins
   if (isApi) {
     const origin = request.headers.get("origin") || "";

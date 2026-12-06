@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
 import { verifyTelnyxSignature } from "@/lib/telnyx-webhooks";
 import { getPostgresPool } from "@/lib/postgres.mjs";
-import { broadcastToKey } from "@/lib/sse";
+import { broadcastAiHandoffToAgent } from "@/lib/agent-assist/ai-handoff-processor.js";
 import { findWorkflowByInsightGroup } from "@/lib/telnyx-insights";
 import { telnyxErrorPayload, telnyxResourcePayload, telnyxWebhookLogger } from "@/lib/telnyx-ai-logging.mjs";
-import { findWorkItemByProviderIdentifiers } from "@/lib/acd/work-item-repository.mjs";
+import { findTransferredAiWorkItemId } from "@/lib/agent-assist/handoff-correlation.mjs";
+import { findWorkItemByProviderIdentifiers, findWorkItemByReference } from "@/lib/acd/work-item-repository.mjs";
 
 export const dynamic = "force-dynamic";
 
@@ -16,14 +17,17 @@ export const dynamic = "force-dynamic";
  * @param {string} params.aiCallControlId - AI call control ID
  * @returns {Promise<Object|null>} Interaction or null
  */
-async function findInteractionForAiHandoff({ callSessionId, callLegId, aiCallControlId }) {
+async function findInteractionForAiHandoff({ callSessionId, callLegId, aiCallControlId, workflowId }) {
   const pool = getPostgresPool();
   if (!pool) return null;
 
-  return findWorkItemByProviderIdentifiers(pool, {
+  const direct = await findWorkItemByProviderIdentifiers(pool, {
     callControlId: aiCallControlId || callLegId || null,
     callSessionId,
   });
+  if (direct) return direct;
+  const workItemId = await findTransferredAiWorkItemId(pool, { aiCallControlId, workflowId });
+  return workItemId ? findWorkItemByReference(pool, workItemId) : null;
 }
 
 /**
@@ -31,14 +35,14 @@ async function findInteractionForAiHandoff({ callSessionId, callLegId, aiCallCon
  * @param {string} interactionId - Interaction ID
  * @returns {Promise<Object|null>} Workflow session or null
  */
-async function findWorkflowSessionByInteraction(interactionId) {
+async function findWorkflowSessionByInteraction(interactionId, workflowId) {
   const pool = getPostgresPool();
   if (!pool) return null;
 
   const { rows: [session] } = await pool.query(
     `SELECT * FROM aa_workflow_sessions
-      WHERE work_item_id::text = $1`,
-    [interactionId]
+      WHERE work_item_id::text = $1 AND workflow_id = $2`,
+    [interactionId, workflowId]
   );
 
   return session || null;
@@ -203,10 +207,12 @@ async function updateWorkflowSession(sessionId, data, workflow) {
   // Build only the AI slot keys that are eligible to land. The actual merge is
   // performed in PostgreSQL while the session row is locked so a snapshot read
   // before a concurrent agent/MCP write can never erase that newer state.
+  const configuredThreshold = Number(workflow.llm_confidence_threshold);
+  const confidenceThreshold = Number.isFinite(configuredThreshold) && configuredThreshold >= 0 && configuredThreshold <= 1 ? configuredThreshold : 0.95;
   const incomingSlots = {};
   for (const [slotName, slotData] of Object.entries(data.slots || {})) {
     const value = slotData?.value;
-    if (value !== null && value !== undefined) incomingSlots[slotName] = value;
+    if (value !== null && value !== undefined && (slotData?.confidence === undefined || slotData.confidence >= confidenceThreshold)) incomingSlots[slotName] = value;
   }
 
   const { rows: [slotWrite] } = await pool.query(
@@ -253,17 +259,18 @@ async function updateWorkflowSession(sessionId, data, workflow) {
     const value = slotData?.value;
     const confidence = slotData?.confidence;
 
-    // Only mark as completed if we have a value and reasonable confidence
+    // Apply the same confidence policy as pending handoffs and API fallback.
     if (value !== null && value !== undefined && (confidence === undefined || confidence >= 0.6)) {
+      const nextStatus = confidence === undefined || confidence >= confidenceThreshold ? "completed" : "suggested";
       await pool.query(
         `INSERT INTO aa_workflow_item_status (session_id, item_id, status, extracted_value, confidence_score, completed_at, completed_by, source_transcript, alternatives)
-         VALUES ($1, $2, 'completed', $3, $4, NOW(), 'ai', $5, $6::jsonb)
+         VALUES ($1, $2, $7::text, $3, $4, CASE WHEN $7::text='completed' THEN NOW() ELSE NULL END, 'ai', $5, $6::jsonb)
          ON CONFLICT (session_id, item_id) 
          DO UPDATE SET
-           status = CASE WHEN aa_workflow_item_status.completed_by IN ('agent', 'mcp', 'mcp_selected') THEN aa_workflow_item_status.status ELSE 'completed' END,
+           status = CASE WHEN aa_workflow_item_status.completed_by IN ('agent', 'mcp', 'mcp_selected') THEN aa_workflow_item_status.status ELSE $7::text END,
            extracted_value = CASE WHEN aa_workflow_item_status.completed_by IN ('agent', 'mcp', 'mcp_selected') THEN aa_workflow_item_status.extracted_value ELSE $3 END,
            confidence_score = CASE WHEN aa_workflow_item_status.completed_by IN ('agent', 'mcp', 'mcp_selected') THEN aa_workflow_item_status.confidence_score ELSE $4 END,
-           completed_at = CASE WHEN aa_workflow_item_status.completed_by IN ('agent', 'mcp', 'mcp_selected') THEN aa_workflow_item_status.completed_at ELSE NOW() END,
+           completed_at = CASE WHEN aa_workflow_item_status.completed_by IN ('agent', 'mcp', 'mcp_selected') THEN aa_workflow_item_status.completed_at ELSE CASE WHEN $7::text='completed' THEN NOW() ELSE NULL END END,
            completed_by = CASE WHEN aa_workflow_item_status.completed_by IN ('agent', 'mcp', 'mcp_selected') THEN aa_workflow_item_status.completed_by ELSE 'ai' END,
            source_transcript = CASE WHEN aa_workflow_item_status.completed_by IN ('agent', 'mcp', 'mcp_selected') THEN aa_workflow_item_status.source_transcript ELSE $5 END,
            alternatives = CASE WHEN aa_workflow_item_status.completed_by IN ('agent', 'mcp', 'mcp_selected') THEN aa_workflow_item_status.alternatives ELSE $6::jsonb END,
@@ -275,6 +282,7 @@ async function updateWorkflowSession(sessionId, data, workflow) {
           confidence || null,
           slotData?.source_utterance || null,
           Array.isArray(slotData?.alternatives) && slotData.alternatives.length > 0 ? JSON.stringify(slotData.alternatives) : null,
+          nextStatus,
         ]
       );
     }
@@ -307,50 +315,7 @@ async function updateWorkflowSession(sessionId, data, workflow) {
  * @param {Object} data - Parsed insight data
  */
 async function broadcastAiHandoffData(interaction, sessionId, data) {
-  if (!interaction?.agent_username) return;
-
-  try {
-    const pool = getPostgresPool();
-    const agent = pool
-      ? (
-          await pool.query(
-            `SELECT id, username FROM users WHERE username = $1 LIMIT 1`,
-            [interaction.agent_username],
-          )
-        ).rows[0]
-      : null;
-    if (!agent?.id) return;
-
-    // Transform slots for frontend (extract just values for simple slots_filled object)
-    const slotsFilled = {};
-    for (const [key, val] of Object.entries(data.slots || {})) {
-      slotsFilled[key] = val?.value ?? val;
-    }
-
-    const payload = {
-      type: "ai_handoff_data",
-      interactionId: interaction.id,
-      sessionId,
-      data: {
-        slots_filled: slotsFilled,
-        slots_details: data.slots, // Full slot data with confidence
-        summary: data.summary,
-        sentiment: data.sentiment,
-        completed_stages: data.completedStages,
-        received_at: new Date().toISOString(),
-      },
-    };
-
-    // Broadcast to user status stream (agent desktop listens here)
-    await broadcastToKey(`user:status:${agent.id}`, payload);
-    
-    // Also broadcast to contact-center agent stream
-    await broadcastToKey(`contact-center:agent:${agent.username}`, payload);
-
-    telnyxWebhookLogger.info("conversation_insight_handoff_broadcasted", { ...telnyxResourcePayload({ interactionId: interaction.id, sessionId }) });
-  } catch (err) {
-    telnyxWebhookLogger.error("conversation_insight_handoff_broadcast_failed", { ...telnyxResourcePayload({ interactionId: interaction?.id, sessionId }), ...telnyxErrorPayload(err) });
-  }
+  return broadcastAiHandoffToAgent(interaction, sessionId, data);
 }
 
 /**
@@ -392,7 +357,11 @@ export async function POST(request) {
     
     // Verify Telnyx signature
     const apiKeyValid = verifyApiKeyHeader(request);
-    const signatureValid = await verifyTelnyxSignature(request, rawBody);
+    // The portal and CC accounts have distinct signing keys. Both are already
+    // supported; accept the additional key only on this insights endpoint.
+    const signatureValid = await verifyTelnyxSignature(request, rawBody, {
+      extraPublicKeys: [process.env.TELNYX_DEMO_PORTAL_WEBHOOK_PUBLIC_KEY, process.env.TELNYX_WEBHOOK_PUBLIC_KEY],
+    });
     
     if (!apiKeyValid && !signatureValid) {
       telnyxWebhookLogger.warn("conversation_insight_rejected", { requestId, reason: "invalid_signature" });
@@ -440,14 +409,6 @@ export async function POST(request) {
     const workflow = await findWorkflowByInsightGroup(insightGroupId);
     if (!workflow) {
       telnyxWebhookLogger.warn("conversation_insight_workflow_not_found", { requestId, ...telnyxResourcePayload({ groupId: insightGroupId }) });
-      // Store event anyway for debugging
-      await storeHandoffEvent({
-        aiCallControlId: callControlId,
-        insightGroupId,
-        rawPayload: payload,
-        status: "failed",
-        errorMessage: "Workflow not found for insight_group_id",
-      });
       return NextResponse.json({ ok: true, processed: false, reason: "workflow_not_found" });
     }
 
@@ -456,32 +417,36 @@ export async function POST(request) {
       callSessionId,
       callLegId,
       aiCallControlId: callControlId,
+      workflowId: workflow.id,
     });
-    const workItemId = interaction?.work_item_id || null;
-    // Store raw event
+    if (!interaction) {
+      // Core artifacts require a real work item. Never insert an orphan event.
+      // Native Telnyx retry handles insights that beat SIP intake to this route.
+      const channel = metadata.telnyx_conversation_channel;
+      const tools = metadata.called_tools;
+      if (["web_chat", "sms_chat", "avatar_websocket"].includes(channel) ||
+          (Array.isArray(tools) && !tools.includes("transfer"))) {
+        return NextResponse.json({ ok: true, processed: false, reason: "no_voice_handoff" });
+      }
+      return NextResponse.json(
+        { ok: false, processed: false, reason: "interaction_pending" },
+        { status: 503, headers: { "Retry-After": "5" } },
+      );
+    }
+    const workItemId = interaction.work_item_id;
     const eventId = await storeHandoffEvent({
       workItemId,
       aiCallControlId: callControlId,
       insightGroupId,
       rawPayload: payload,
-      status: interaction ? "processing" : "pending_interaction",
+      status: "processing",
     });
-
-    if (!interaction) {
-      telnyxWebhookLogger.info("conversation_insight_interaction_pending", { requestId, ...telnyxResourcePayload({ eventId, groupId: insightGroupId }) });
-      return NextResponse.json({
-        ok: true,
-        processed: false,
-        eventId,
-        reason: "interaction_pending",
-      });
-    }
 
     // Parse insight results
     const parsedData = parseInsightResults(results, workflow);
 
     // Find workflow session
-    const session = await findWorkflowSessionByInteraction(interaction.id);
+    const session = await findWorkflowSessionByInteraction(interaction.id, workflow.id);
 
     if (session) {
       // Update existing session with AI data

@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {createRequire} from 'node:module';
+import {basename} from 'node:path';
 import {build} from 'esbuild';
 import puppeteer from 'puppeteer';
 const require=createRequire(import.meta.url);
 const hidden=['AgentAssist','AgentAssistWorkflow','AgentFormsView','AgentWebPagesView','TransportMcpSubmitControl','ChatInteractionDetail','EmailInteractionDetail','VideoInteractionDetail','CampaignDispositionSheet','AgentDashboard','AgentDataSources','CobrowseInteractionWorkspace','AiConversationSheet','MessagingInteractionActions','CobrowseAgentModal'];
-const bundle=await build({entryPoints:['tests/voice-handoff-card-browser/entry.jsx'],bundle:true,write:false,format:'iife',platform:'browser',jsx:'automatic',banner:{js:'window.process={env:{NODE_ENV:"test"}};'},alias:{'@':process.cwd()},define:{'process.env.NODE_ENV':'"test"'},plugins:[{name:'fixtures',setup(b){
+const bundle=await build({entryPoints:['tests/voice-handoff-card-browser/entry.jsx'],outfile:'bundle.js',bundle:true,write:false,format:'iife',platform:'browser',jsx:'automatic',banner:{js:'window.process={env:{NODE_ENV:"test"}};'},alias:{'@':process.cwd()},define:{'process.env.NODE_ENV':'"test"'},plugins:[{name:'fixtures',setup(b){
  b.onResolve({filter:/.*/},a=>{
   const name=a.path.split('/').at(-1).replace(/\.(jsx?|mjs)$/,'');
   if(hidden.includes(name)||['endpoint-client','status-stream-client','useChatInteractions','ToastNotify','auth-provider'].includes(name))return {path:name,namespace:'fixture'};
@@ -13,19 +14,23 @@ const bundle=await build({entryPoints:['tests/voice-handoff-card-browser/entry.j
  b.onLoad({filter:/.*/,namespace:'fixture'},a=>{
   let contents='';
   if(hidden.includes(a.path))contents=`export default function Hidden(){return null} export const ${a.path}=Hidden;`;
-  if(a.path==='endpoint-client')contents='export const voiceFetch=(...args)=>fetch(...args);export const refreshVoiceEndpoints=async()=>{};';
+  if(a.path==='endpoint-client')contents='export const voiceFetch=(...args)=>fetch(...args);export const refreshVoiceEndpoints=async()=>{};export const subscribeVoiceEndpoints=listener=>{listener(null);return()=>{};};export const voiceEndpointRegistration=()=>null;';
   if(a.path==='status-stream-client')contents='export const subscribeStatusStream=()=>()=>{};';
-  if(a.path==='auth-provider')contents='export const useAuth=()=>({canScreen:()=>true});';
+  if(a.path==='auth-provider')contents='export const useAuth=()=>({loaded:true,canScreen:()=>true,can:()=>true});';
   if(a.path==='ToastNotify')contents='export const notify=()=>{};';
   if(a.path==='useChatInteractions')contents='const feed={interactions:[],refresh:()=>{},setDesktopVisible:()=>{},clearRequestedInteraction:()=>{},requestedInteractionId:null};export const useChatInteractions=()=>feed;';
   return {contents,loader:'js'};
  });
  b.onResolve({filter:/^[^./]/},a=>{if(a.path.startsWith('@/'))return;try{return {path:require.resolve(a.path)};}catch{return;}});
 }}]});
+const assets = new Map(bundle.outputFiles.map(file => [basename(file.path), file.contents]));
 const work={id:'work',work_item_id:'work',interaction_type:'voice',state:'connected',from_name:'Test Customer',from_number:'+123456',call_control_id:'customer-leg',queue_name:'Support',agent_username:'tester',assigned_at:new Date().toISOString()};
 let interactions=[work],owner='web',version=1,progress=false;const commands=[];
 const server=createServer(async(req,res)=>{
- if(req.url==='/bundle.js'){res.setHeader('Content-Type','application/javascript');return res.end(bundle.outputFiles[0].contents);}
+ if(req.url==='/bundle.js' || req.url==='/bundle.css'){
+  res.setHeader('Content-Type',req.url==='/bundle.css'?'text/css':'application/javascript');
+  return res.end(assets.get(req.url.slice(1)));
+ }
  if(req.url.startsWith('/api/')){
   res.setHeader('Content-Type','application/json');
   if(req.url.includes('/device-handoff')){
@@ -36,7 +41,7 @@ const server=createServer(async(req,res)=>{
   if(req.url==='/api/auth/me')return res.end(JSON.stringify({user:{id:'agent',username:'tester'}}));
   return res.end(JSON.stringify({ok:true,user:{username:'tester',status:'Busy'}}));
  }
- res.end('<html><body><div id="root"></div><script src="/bundle.js"></script></body></html>');
+ res.end('<html><head><link rel="stylesheet" href="/bundle.css"></head><body><div id="root"></div><script src="/bundle.js"></script></body></html>');
 });
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 // Hosted Linux CI runners do not expose Chrome's unprivileged user namespace sandbox.

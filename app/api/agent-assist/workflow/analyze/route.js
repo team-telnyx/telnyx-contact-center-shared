@@ -7,11 +7,13 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 import { getPostgresPool } from "@/lib/postgres.mjs";
+import { linkedIntentId, signalsGoalChange, suggestLinkedIntent } from "@/lib/agent-assist/linked-intent.mjs";
 import { analyzeWorkflowTranscript } from "@/lib/agent-assist/workflow-analyzer";
 import { agentAssistRuntimePayload, workflowLogger } from "@/lib/agent-assist/logging.mjs";
 import { runAndPersistSlotMcpBindings } from "@/lib/agent-assist/slot-mcp-execute";
 import { isReadBackItem, mentionsCorrectionTrigger, matchesReadBackAffirmativeHints, matchesAgentRecitation } from "@/lib/agent-assist/readback.mjs";
-import { isAccumulatingSlot, accumulateSlotValue } from "@/lib/agent-assist/slot-accumulate.mjs";
+import { namesOpenIdentifier } from "@/lib/agent-assist/identifier-format.mjs";
+import { isAccumulatingSlot as legacyAccumulation, accumulateSlotValue } from "@/lib/agent-assist/slot-accumulate.mjs";
 import { resolveInferredBeds, NO_BED_VALUE, INFERRED_BY } from "@/lib/agent-assist/room-bed-inference.mjs";
 import { computeConceptGroups, classifyUtteranceGroup } from "@/lib/agent-assist/concept-groups.mjs";
 import { reconcileDerivedSlots } from "@/lib/agent-assist/derived-slot-reconciliation.mjs";
@@ -267,6 +269,9 @@ async function analyzeOneUtterance({
   slotsFilled,
   slotsDelta,
   requestSignal,
+  intentId = null,
+  speech = false,
+  intervening,
   // Concurrent group batching only (see runConceptGroupBranch below): when
   // this utterance has been classified into a concept group and is running
   // in a CONCURRENT branch alongside other groups, restrict "pending items"
@@ -281,12 +286,15 @@ async function analyzeOneUtterance({
 }) {
   const updates = [];
 
+  const adaptive = workflowSession.adaptive_assist === true;
+  const isAccumulatingSlot = adaptive ? () => false : legacyAccumulation;
   // Get unfinished items for current and upcoming stages.
   // Include suggested rows so a later, clearer utterance can replace a low-confidence
   // suggestion instead of freezing the slot until the agent edits it manually.
   const { rows: allPendingItems } = await connectionRef.client.query(
     `SELECT
       i.id as item_id,
+      i.stage_id, i.mcp_binding,
       i.type,
       i.label,
       i.prompt_hint,
@@ -298,7 +306,7 @@ async function analyzeOneUtterance({
       i.hints,
       s.name as stage_name,
       s.order_index as stage_order,
-      ist.status as current_status
+      ist.status as current_status, ist.is_manual_edit, ist.is_correction
      FROM aa_workflow_items i
      JOIN aa_workflow_stages s ON i.stage_id = s.id
      JOIN aa_workflow_item_status ist ON ist.item_id = i.id AND ist.session_id = $1
@@ -333,7 +341,7 @@ async function analyzeOneUtterance({
   let otherItemsSeen = 0;
   const relevantPendingItems = speakerRelevantPendingItems.filter((item) => {
     if (ALWAYS_VISIBLE_SLOT_NAMES.has(item.slot_name)) return true;
-    if (otherItemsSeen < otherItemBudget) {
+    if (adaptive || otherItemsSeen < otherItemBudget) {
       otherItemsSeen++;
       return true;
     }
@@ -410,8 +418,10 @@ async function analyzeOneUtterance({
   const midCallCorrectionWindow = recentContextEntries.slice(-1);
   const correctionWindow = isReadBackStage ? recentContextEntries : midCallCorrectionWindow;
   const correctionRequested =
-    mentionsCorrectionTrigger(transcript) ||
-    correctionWindow.some((c) => mentionsCorrectionTrigger(c?.text));
+    mentionsCorrectionTrigger(transcript) &&
+      !(adaptive && !isReadBackStage && namesOpenIdentifier(allPendingItems, transcript, slotsFilled)) ||
+    ((!adaptive || isReadBackStage || !["agent", "outbound"].includes(correctionWindow.at(-1)?.speaker)) &&
+      correctionWindow.some((c) => mentionsCorrectionTrigger(c?.text)));
 
   const correctionInProgress = correctionRequested;
 
@@ -439,7 +449,7 @@ async function analyzeOneUtterance({
   // call — confirmed live: completed_by='agent', confidence_score=1 rows
   // occur for values the agent RECITED, not typed.
   const { rows: completedSlotRows } = await connectionRef.client.query(
-    `SELECT i.id as item_id, i.type, i.label, i.prompt_hint, i.slot_name,
+    `SELECT i.id as item_id, i.stage_id, i.mcp_binding, i.type, i.label, i.prompt_hint, i.slot_name,
             i.slot_type, i.slot_options, i.slot_validation, i.completion_trigger,
             i.hints, s.name as stage_name, s.order_index as stage_order,
             ist.status as current_status, ist.completed_by, ist.confidence_score, ist.is_manual_edit,
@@ -486,6 +496,11 @@ async function analyzeOneUtterance({
   const correctionCandidateItems = correctionsAllowed
     ? completedSlotRows.filter((it) => !isAccumulatingSlot(it) && !isManualAgentRow(it))
     : [];
+  // An explicit change of goal exposes only the linked select field.
+  if (adaptive && intentId && !correctionsAllowed && ["customer","inbound"].includes(speaker) && signalsGoalChange(transcript)) {
+    const goal = completedSlotRows.find(i => i.item_id === intentId && i.slot_type === "select" && !isManualAgentRow(i) && !i.mcp_binding);
+    if (goal) correctionCandidateItems.push(goal);
+  }
   const analyzerItems = [...relevantPendingItems, ...completedNotesItems, ...correctionCandidateItems];
 
   if (analyzerItems.length === 0) {
@@ -661,7 +676,7 @@ async function analyzeOneUtterance({
   const currentStageOrder = currentTargetItem?.stage_order
     ?? pendingItems.find(i => i.current_status === "pending")?.stage_order
     ?? null;
-  const narrowedRelevantPendingItems = currentStageOrder == null
+  const narrowedRelevantPendingItems = adaptive || currentStageOrder == null
     ? relevantPendingItems
     : relevantPendingItems.filter((item) =>
         item.current_status === "suggested" ||
@@ -705,6 +720,11 @@ async function analyzeOneUtterance({
   const analysisResult = await analyzeWorkflowTranscript({
     transcript,
     speaker: speaker || "unknown",
+    adaptive,
+    intentId,
+    speech,
+    intervening,
+    workflowItems: adaptive ? [...allPendingItems, ...completedSlotRows] : undefined,
     pendingItems: narrowedAnalyzerItems,
     slotsFilled,
     model: llmModel,
@@ -723,7 +743,7 @@ async function analyzeOneUtterance({
     // explicit trigger is what put them there (an earlier fix).
     allowCorrections: correctionCandidateItems.length > 0,
     correctionInProgress,
-    recentContext: Array.isArray(recentContext) ? recentContext.slice(-6) : [],
+    recentContext: Array.isArray(recentContext) ? recentContext.slice(adaptive ? -8 : -6) : [],
     bleedGuardSlot,
     signal: requestSignal,
     observabilityContext: {
@@ -750,7 +770,7 @@ async function analyzeOneUtterance({
   // (stripping a pickup_/destination_/sending_/receiving_ prefix) and an
   // identical extracted value — keep only the earlier-stage one.
   const bleedRejectedItemIds = new Set();
-  {
+  if (!adaptive) {
     const itemById = new Map(analyzerItems.map((i) => [i.item_id, i]));
     const candidates = (analysisResult.completed_items || [])
       .map((completed) => {
@@ -798,7 +818,7 @@ async function analyzeOneUtterance({
   // is still open, and the utterance doesn't explicitly name the later
   // stage itself ("destination", "receiving", ...), redirect the
   // completion to the earlier, still-open sibling instead.
-  {
+  if (!adaptive) {
     const openSlotsByBase = new Map();
     for (const item of pendingItems) {
       if (item.type !== "slot" || !item.slot_name) continue;
@@ -867,7 +887,7 @@ async function analyzeOneUtterance({
   // earlier slot is already correctly filled), so reject the later
   // duplicate outright, same as the hard backstop does — unless the
   // utterance explicitly names the later stage itself.
-  {
+  if (!adaptive) {
     const completedSiblingsByBase = new Map();
     for (const row of completedSlotRows) {
       if (!row.slot_name || !hasMeaningfulExtractedValue(row.completed_value)) continue;
@@ -939,7 +959,7 @@ async function analyzeOneUtterance({
   // corrections instead of fresh fills, and without guard 2's requirement
   // that the earlier sibling still be "open" (a correction target is always
   // already completed, never pending).
-  {
+  if (!adaptive) {
     // Codex review (0557da1d54, P1, round 1): folding in the WHOLE
     // recentContext window (as originally written here) means a stage word
     // mentioned much earlier in the call — e.g. "pickup" from when
@@ -1089,7 +1109,7 @@ async function analyzeOneUtterance({
   // alone - a room/bed number genuinely IS just a number most of the time,
   // and redirecting on numeric shape alone would be far too trigger-happy
   // (it would wrongly steal legitimate room/bed numbers constantly).
-  {
+  if (!adaptive) {
     // Codex review (PR #1382, round 2, P1): short abbreviated forms (st,
     // ct, dr, ...) are dangerously ambiguous in THIS specific healthcare
     // domain - "CT" is a common department name (CT scan/imaging), "St."
@@ -1164,7 +1184,7 @@ async function analyzeOneUtterance({
   // its prompt context entirely outside the read-back correction path (see
   // the correction-candidate handling in the completed-items loop below), so
   // caller_facility's value is invisible to the LLM here regardless of hints.
-  {
+  if (!adaptive) {
     // Reported live: the LLM extracted extracted_value: true at 0.85
     // confidence (above confidenceThreshold) for this item from the
     // utterance "I want to transfer. One patient Talisis." - text with zero
@@ -1367,7 +1387,7 @@ async function analyzeOneUtterance({
   // for the boolean (value doesn't matter beyond "not blocking" — nothing
   // else reads it) instead of stalling the rest of the call on a question
   // whose answer no longer changes anything.
-  {
+  if (!adaptive) {
     const requestingFacilityOpenItem = allPendingItems.find(
       (i) => i.slot_name === "pickup_same_as_requesting_facility"
     );
@@ -1541,6 +1561,7 @@ async function analyzeOneUtterance({
       const { rowCount: correctionClaimed } = await connectionRef.client.query(
         `UPDATE aa_workflow_item_status
            SET status = 'suggested',
+               is_correction = TRUE,
                completed_at = NULL,
                completed_by = 'ai',
                extracted_value = $1,
@@ -1549,7 +1570,7 @@ async function analyzeOneUtterance({
                alternatives = $6::jsonb,
                updated_at = NOW()
          WHERE session_id = $4 AND item_id = $5
-           AND is_manual_edit IS NOT TRUE`,
+           AND is_manual_edit IS NOT TRUE AND status = 'completed'`,
         [
           completed.extracted_value,
           completed.confidence,
@@ -1613,9 +1634,11 @@ async function analyzeOneUtterance({
              source_transcript = $4,
              alternatives = NULL,
              derived_from_slot = $7,
+             is_correction = FALSE,
              updated_at = NOW()
          WHERE session_id = $5 AND item_id = $6
-           AND status IN ('pending', 'suggested')`,
+           AND status IN ('pending', 'suggested')
+           AND is_manual_edit IS NOT TRUE AND is_correction IS NOT TRUE`,
         [
           speakerType || "auto",
           completed.extracted_value ?? null,
@@ -1690,7 +1713,8 @@ async function analyzeOneUtterance({
              alternatives = $7::jsonb,
              updated_at = NOW()
          WHERE session_id = $5 AND item_id = $6
-           AND status IN ('pending', 'suggested')`,
+           AND status IN ('pending', 'suggested')
+           AND is_manual_edit IS NOT TRUE AND is_correction IS NOT TRUE`,
         [
           'suggested',
           completed.extracted_value ?? null,
@@ -1906,6 +1930,8 @@ async function analyzeOneUtterance({
     );
     for (const row of pendingCorrectionRows) {
       if (!row.slot_name) continue;
+      // A global read-back must never approve an unrelated change of goal.
+      if (adaptive && row.item_id === intentId) continue;
       if (!hasMeaningfulExtractedValue(slotsFilled[row.slot_name])) continue; // not a correction candidate
       if (!hasMeaningfulExtractedValue(row.extracted_value)) continue;
       // completed_at uses clock_timestamp(), not NOW() — same reasoning as
@@ -1916,7 +1942,7 @@ async function analyzeOneUtterance({
       await connectionRef.client.query(
         `UPDATE aa_workflow_item_status
            SET status = 'completed', completed_at = clock_timestamp(), completed_by = $1,
-               alternatives = NULL, derived_from_slot = NULL, updated_at = NOW()
+               is_correction = FALSE, alternatives = NULL, derived_from_slot = NULL, updated_at = NOW()
          WHERE session_id = $2 AND item_id = $3`,
         [speakerType || "customer", workflowSession.id, row.item_id]
       );
@@ -1943,7 +1969,7 @@ async function analyzeOneUtterance({
   //
   // Scoped to allPendingItems: a bed that already holds a value is not in this
   // list, so a bed the caller genuinely answered is never overwritten.
-  const inferredBeds = await resolveInferredBeds({
+  const inferredBeds = adaptive ? [] : await resolveInferredBeds({
     client: connectionRef.client,
     sessionId: workflowSession.id,
     items: allPendingItems,
@@ -2176,7 +2202,7 @@ async function POST_handler(request) {
 
     // Get workflow's LLM model and confidence threshold
     const { rows: [workflow] } = await client.query(
-      `SELECT llm_model, llm_fallback_model, llm_confidence_threshold, llm_reasoning_enabled, llm_max_output_tokens FROM aa_workflows WHERE id = $1`,
+      `SELECT llm_model, llm_fallback_model, llm_confidence_threshold, llm_reasoning_enabled, llm_max_output_tokens, turn_analysis FROM aa_workflows WHERE id = $1`,
       [workflowSession.workflow_id]
     );
     // Workflow model (optional override) > Admin → AI Copilot "Workflow analysis" > built-in default.
@@ -2187,6 +2213,15 @@ async function POST_handler(request) {
       ? workflow.llm_max_output_tokens
       : 1200;
     const confidenceThreshold = normalizeConfidenceThreshold(workflow?.llm_confidence_threshold);
+
+    const intentId = workflowSession.adaptive_assist ? linkedIntentId(workflow?.turn_analysis) : null;
+    if (validBatch.some(item => item.intentOnly)) {
+      const updates = validBatch.length === 1 && assistConfig.enable_intent_recognition === true
+        ? await suggestLinkedIntent(client, workflowSession, workflow?.turn_analysis, validBatch[0], confidenceThreshold)
+        : [];
+      await client.query("COMMIT");
+      return NextResponse.json({ ok: true, updates });
+    }
 
     // Fetch the whole workflow's item list (every status) once, to compute
     // the static "concept group" partition used below to decide which
@@ -2222,6 +2257,15 @@ async function POST_handler(request) {
     const runsByGroup = new Map(); // groupKey -> utterance items, in original order
     const groupKeyOrder = []; // first-seen order; length 1 == common single-group case
     for (const item of validBatch) {
+      // Overlapping group snapshots would lose the just-asked question.
+      if (workflowSession.adaptive_assist) {
+        if (!runsByGroup.has("adaptive")) {
+          runsByGroup.set("adaptive", []);
+          groupKeyOrder.push("adaptive");
+        }
+        runsByGroup.get("adaptive").push(item);
+        continue;
+      }
       const classifiedGroupKey = classifyUtteranceGroup(item.transcript, groupHintTokens);
       const groupKey = classifiedGroupKey || inheritedGroupKey || "unclassified";
       inheritedGroupKey = groupKey;
@@ -2308,6 +2352,9 @@ async function POST_handler(request) {
           transcriptionId,
           speaker,
           recentContext,
+          intentId,
+          speech: item.speech === true,
+          intervening: item.intervening,
           slotsFilled,
           slotsDelta,
           requestSignal: request.signal,
@@ -2421,7 +2468,7 @@ async function POST_handler(request) {
     // so a concurrent request that just captured the correct first name is never
     // wiped (the guard fails and we skip). Self-heals a duplicate created on an
     // earlier utterance since it scans the whole slot set.
-    for (const key of Object.keys(slotsFilled)) {
+    if (!workflowSession.adaptive_assist) for (const key of Object.keys(slotsFilled)) {
       if (!key.endsWith("_first_name")) continue;
       const lastKey = `${key.slice(0, -"_first_name".length)}_last_name`;
       const norm = (v) => (typeof v === "string" ? v.trim().toLowerCase() : "");
@@ -2456,7 +2503,7 @@ async function POST_handler(request) {
         `UPDATE aa_workflow_item_status ist
             SET status = 'pending', extracted_value = NULL, completed_at = NULL,
                 confidence_score = NULL, source_transcript = NULL,
-                alternatives = NULL, completed_by = NULL, is_manual_edit = FALSE, updated_at = NOW()
+                is_correction = FALSE, alternatives = NULL, completed_by = NULL, is_manual_edit = FALSE, updated_at = NOW()
            FROM aa_workflow_items i
           WHERE ist.item_id = i.id AND ist.session_id = $1 AND i.slot_name = $2
           RETURNING ist.item_id`,
@@ -2485,7 +2532,7 @@ async function POST_handler(request) {
     // must reconcile atomically with their own write, not just this one.
     // Runs on the final merged slotsFilled, same as the name-dedup pass
     // above, so it sees every branch's writes.
-    {
+    if (!workflowSession.adaptive_assist) {
       const { updates: derivedUpdates } = await reconcileDerivedSlots({ client, sessionId: workflowSession.id });
       for (const update of derivedUpdates) {
         if (update.status === "pending") {

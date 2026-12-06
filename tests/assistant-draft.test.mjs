@@ -72,3 +72,27 @@ test('catalog and advanced voice controls share a value without overwriting inde
  assert.equal(payload.voice_settings.voice,'{{voice_id}}');assert.equal(payload.voice_settings.speed,0.9);assert.equal(payload.voice_settings.voice_speed,1.2);
  draft.voice='catalog-selection';assert.equal(assistantVoiceSettings(draft).voice,'catalog-selection');
 });
+
+test('switching from a multilingual voice explicitly clears its spoken language', () => {
+  const draft = assistantForEditor({voice_settings: {voice: 'Soniox.tts-rt-v2.Emma', language: 'es'}});
+  draft.voice = 'Telnyx.KokoroTTS.af_heart';
+  draft.voice_language = '';
+  assert.deepEqual(payloadForSave(draft, {patch: true}).voice_settings, {voice: draft.voice, language: null});
+});
+
+test('custom LLM header validation hides schema patterns and ignores only unused rows', () => {
+  const external = {model: 'custom', base_url: 'https://example.com/v1'};
+  const withHeaders = extra_headers => ({...external, extra_headers});
+  for (const extra_headers of [{Authorization: 'unused'}, {'': 'preserve invalid input'}, {'X-Trace': 'bad\nvalue'}]) {
+    const payload = normalizeAssistantPayload({external_llm: withHeaders(extra_headers)});
+    assert.deepEqual(payload.external_llm.extra_headers, extra_headers);
+    const errors = validateAssistantDraftChanges(payload);
+    assert.ok(errors.length > 0);
+    assert.ok(errors.every(error => !error.includes('match pattern') && error.length < 120));
+  }
+  const config = withHeaders({'': '', 'X-Trace': 'keep'});
+  const payload = normalizeAssistantPayload({external_llm: config, fallback_config: {external_llm: config}});
+  assert.deepEqual(payload.external_llm.extra_headers, {'X-Trace': 'keep'});
+  assert.deepEqual(payload.fallback_config.external_llm.extra_headers, {'X-Trace': 'keep'});
+  assert.deepEqual(validateAssistantDraftChanges(payload), []);
+});

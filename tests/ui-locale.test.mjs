@@ -44,6 +44,7 @@ async function profileFixture({
   const writes = [],
     cookies = [];
   const route = await loadRoute("app/actions/user.js", {
+    "@/lib/agent-assist/translation-voices.mjs": await import("../lib/agent-assist/translation-voices.mjs"),
     "next-auth": {
       getServerSession: async () => authenticated ? {
         user: {

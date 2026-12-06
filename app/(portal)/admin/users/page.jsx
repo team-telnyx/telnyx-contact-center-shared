@@ -227,17 +227,16 @@ export default function AdminUsersPage() {
       });
       return;
     }
-    const r = await fetch(`/api/admin/users/${encodeURIComponent(id)}`, {
-      method: "DELETE",
-    });
-    if (r.ok) load();
-    else {
-      const d = await r.json().catch(() => ({}));
-      notify({
-        title: "Delete failed",
-        description: d?.error || "",
-        variant: "error",
-      });
+    try {
+      const response = await fetch(`/api/admin/users/${encodeURIComponent(id)}`, { method: "DELETE" });
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({}));
+        throw new Error(body.error || `HTTP ${response.status}`);
+      }
+      if (items.length === 1 && page > 1) setPage(page - 1);
+      else await load();
+    } catch (error) {
+      notify({ title: "Delete failed", description: error.message, variant: "error" });
     }
   }
 
@@ -449,37 +448,39 @@ export default function AdminUsersPage() {
                                     .includes("owner")) ||
                                 String(u.role || "").toLowerCase() === "owner"
                               ) ? (
-                                <Dialog>
-                                  <DialogTrigger asChild>
-                                    <Can permission="users:delete"><button
-                                      type="button"
-                                      className="inline-flex items-center text-red-500"
-                                      title={tUi("Delete user")}
-                                    >
-                                      <IconTrash className="size-4" />
-                                    </button></Can>
-                                  </DialogTrigger>
-                                  <DialogContent>
-                                    <DialogHeader>
-                                      <DialogTitle>{tUi("Delete user?")}</DialogTitle>
-                                      <DialogDescription>{tUi("This action cannot be undone. This will permanently delete the user \"")}{u.username}&quot;.
-                                      </DialogDescription>
-                                    </DialogHeader>
-                                    <div className="flex justify-end gap-2 pt-2">
-                                      <DialogClose asChild>
-                                        <Button variant="outline">{tUi("Cancel")}</Button>
-                                      </DialogClose>
-                                      <DialogClose asChild>
-                                        <Button
-                                          variant="destructive"
-                                          onClick={() =>
-                                            onDelete(u.id, u.roles || u.role)
-                                          }
-                                        >{tUi("Delete")}</Button>
-                                      </DialogClose>
-                                    </div>
-                                  </DialogContent>
-                                </Dialog>
+                                <Can permission="users:delete">
+                                  <Dialog>
+                                    <DialogTrigger asChild>
+                                      <button
+                                        type="button"
+                                        className="inline-flex items-center text-red-500"
+                                        title={tUi("Delete user")}
+                                      >
+                                        <IconTrash className="size-4" />
+                                      </button>
+                                    </DialogTrigger>
+                                    <DialogContent>
+                                      <DialogHeader>
+                                        <DialogTitle>{tUi("Delete user?")}</DialogTitle>
+                                        <DialogDescription>{tUi("This action cannot be undone. This will permanently delete the user \"")}{u.username}&quot;.
+                                        </DialogDescription>
+                                      </DialogHeader>
+                                      <div className="flex justify-end gap-2 pt-2">
+                                        <DialogClose asChild>
+                                          <Button variant="outline">{tUi("Cancel")}</Button>
+                                        </DialogClose>
+                                        <DialogClose asChild>
+                                          <Button
+                                            variant="destructive"
+                                            onClick={() =>
+                                              onDelete(u.id, u.roles || u.role)
+                                            }
+                                          >{tUi("Delete")}</Button>
+                                        </DialogClose>
+                                      </div>
+                                    </DialogContent>
+                                  </Dialog>
+                                </Can>
                               ) : (
                                 <button
                                   type="button"

@@ -15,7 +15,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { FormRenderer } from "@/components/forms/FormRenderer";
-import { createDefaultForm, slugifyFormName } from "@/lib/forms/form-schema";
+import { createBlankForm, slugifyFormName } from "@/lib/forms/form-schema";
 import { notify } from "@/components/ToastNotify";
 import { Can } from "@/components/auth-provider";
 
@@ -109,7 +109,7 @@ export default function AdminFormsPage() {
   async function createForm() {
     setLoading(true);
     try {
-      const draft = createDefaultForm({ name: "New agent form", slug: `${slugifyFormName("New agent form")}-${Date.now().toString(36)}` });
+      const draft = createBlankForm({ slug: `${slugifyFormName("New agent form")}-${Date.now().toString(36)}` });
       const res = await fetch("/api/admin/forms", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(draft) });
       const data = await res.json();
       if (!res.ok || !data.ok) throw new Error(data.error || "Failed to create form");

@@ -1,8 +1,15 @@
 "use client";
+import { TtsCatalogFields, useTtsCatalog } from "@/components/speech/TtsCatalogFields";
+
+import { SpeechLanguageSelect } from "@/components/speech/SpeechLanguageSelect";
+import { assistantVoiceUsage } from "@/lib/speech/voice-catalog.mjs";
+import { assistantCatalogModels } from "@/lib/ai/model-providers.mjs";
+import { TranscriptionModelSelect, useTranscriptionCatalog } from "@/components/speech/TranscriptionModelSelect";
+import { SpeechSelectContent } from "@/components/speech/SpeechCatalogSelect";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
-import React, { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo } from "react";
 import {
   Sheet,
   SheetContent,
@@ -27,33 +34,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { IconRobot, IconLoader2, IconVolume, IconMicrophone, IconBrain, IconCheck, IconHeadphones, IconCircleDashed, IconCircleX, IconPhoneCall } from "@tabler/icons-react";
 import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
-import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-} from "@/components/ui/command";
-import {
-  IconRobot,
-  IconLoader2,
-  IconVolume,
-  IconMicrophone,
-  IconBrain,
-  IconCheck,
-  IconHeadphones,
-  IconWorld,
-  IconCircleDashed,
-  IconCircleX,
-  IconPhoneCall,
-} from "@tabler/icons-react";
-import {
-  TRANSCRIPTION_PROVIDERS,
   NOISE_SUPPRESSION_PROVIDERS,
   getDefaultTranscriptionLanguage,
   getNoiseSuppressionConfigDefaults,
@@ -88,13 +70,6 @@ function regionToFlag(region) {
   }
 }
 
-function formatProviderLabel(providerId) {
-  if (!providerId) return "";
-  const id = String(providerId).toLowerCase();
-  if (id === "aws") return "AWS";
-  if (id === "elevenlabs") return "ElevenLabs";
-  return id.charAt(0).toUpperCase() + id.slice(1);
-}
 
 // Default region for language codes (for flags)
 const DEFAULT_REGION_MAP = {
@@ -185,25 +160,18 @@ export default function CreateAgentSheet({
   
   // TTS settings (default: Telnyx NaturalHD Astra)
   const DEFAULT_TTS_VOICE = "Telnyx.NaturalHD.astra";
-  const [ttsProviders, setTtsProviders] = useState([]);
-  const [loadingTts, setLoadingTts] = useState(false);
-  const [ttsProvider, setTtsProvider] = useState("telnyx");
-  const [ttsModel, setTtsModel] = useState("NaturalHD");
-  const [ttsVoice, setTtsVoice] = useState(DEFAULT_TTS_VOICE);
-  const [ttsLanguageFilter, setTtsLanguageFilter] = useState("");
-  const [ttsLanguageSearch, setTtsLanguageSearch] = useState("");
-  const [ttsLanguagePopoverOpen, setTtsLanguagePopoverOpen] = useState(false);
-  const [ttsVoiceSearch, setTtsVoiceSearch] = useState("");
-  const [ttsVoicePopoverOpen, setTtsVoicePopoverOpen] = useState(false);
-  
-  // ElevenLabs API Key Reference (loaded from server config)
-  const [elevenLabsApiKeyRef, setElevenLabsApiKeyRef] = useState("");
-  
-  // STT settings - using TRANSCRIPTION_PROVIDERS from config
+  const ttsCatalog = useTtsCatalog(assistantVoiceUsage(selectedModel), open);
+  const [chosenVoice, setTtsVoice] = useState(DEFAULT_TTS_VOICE);
+  const ttsVoice = useMemo(() => {
+    const candidates = ttsCatalog.providers.flatMap(p => p.models.flatMap(m => m.voices));
+    return candidates.find(v => v.id === chosenVoice)?.id || candidates[0]?.id || "";
+  }, [ttsCatalog.providers, chosenVoice]);
+  const [selectedRef, setSelectedRef] = useState("");
+  const [voiceReady, setVoiceReady] = useState(false);
+  const elevenLabsApiKeyRef = selectedRef || ttsCatalog.elevenLabsApiKeyRef || "";
+
   const [sttModel, setSttModel] = useState("deepgram/flux");
   const [sttLanguage, setSttLanguage] = useState("auto");
-  const [sttLanguageSearch, setSttLanguageSearch] = useState("");
-  const [sttLanguagePopoverOpen, setSttLanguagePopoverOpen] = useState(false);
   
   // Noise suppression
   const [noiseSuppressionEnabled, setNoiseSuppressionEnabled] = useState(true);
@@ -224,7 +192,7 @@ export default function CreateAgentSheet({
   const [selectedCallFlowId, setSelectedCallFlowId] = useState("");
   
   // Check if ElevenLabs is selected
-  const isElevenLabs = ttsProvider?.toLowerCase() === "elevenlabs";
+  const isElevenLabs = ttsVoice?.toLowerCase().startsWith("elevenlabs.");
   
   const assistantNoiseSuppressionProviders = NOISE_SUPPRESSION_PROVIDERS.filter((engine) =>
     ["krisp", "deepfilternet"].includes(engine.value)
@@ -256,10 +224,7 @@ export default function CreateAgentSheet({
             if (!controller.signal.aborted) setLoadingDefaultModel(false);
           });
       }
-      setTtsProvider("telnyx");
-      setTtsModel("NaturalHD");
       setTtsVoice(DEFAULT_TTS_VOICE);
-      setTtsLanguageFilter("");
       setSttModel("deepgram/flux");
       setSttLanguage(getDefaultTranscriptionLanguage("deepgram/flux"));
       setNoiseSuppressionEngine("krisp");
@@ -283,7 +248,7 @@ export default function CreateAgentSheet({
         const res = await fetch("/api/ai/models");
         const data = await res.json();
         if (data.ok && data.models) {
-          setLlmModels(data.models);
+          setLlmModels(assistantCatalogModels(data.models));
         }
       } catch (err) {
         console.error("Failed to load models:", err);
@@ -317,189 +282,15 @@ export default function CreateAgentSheet({
     fetchCallFlows();
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Load TTS voices (uses ELEVENLABS_API_KEY_REF from server .env)
-  useEffect(() => {
-    async function fetchVoices() {
-      if (!open) return;
-      setLoadingTts(true);
-      try {
-        const res = await fetch("/api/tts/voices");
-        const data = await res.json();
-        if (data.ok && data.providers) {
-          let providers = data.providers;
-          // Always ensure ElevenLabs is in the list if API key is configured
-          if (data.elevenLabsApiKeyRef) {
-            const hasElevenLabs = providers.some(
-              (p) => p.id?.toLowerCase() === "elevenlabs"
-            );
-            if (!hasElevenLabs) {
-              providers = [
-                ...providers,
-                { id: "ElevenLabs", name: "ElevenLabs", models: [] },
-              ];
-            }
-          }
-          setTtsProviders(providers);
-        }
-        // Store ElevenLabs API key ref if returned from server
-        if (data.elevenLabsApiKeyRef) {
-          setElevenLabsApiKeyRef(data.elevenLabsApiKeyRef);
-        }
-      } catch (err) {
-        console.error("Failed to load TTS voices:", err);
-      } finally {
-        setLoadingTts(false);
-      }
-    }
-    fetchVoices();
-  }, [open]);
-
-  // Preselect default voice when providers load
-  useEffect(() => {
-    if (!open || !ttsProviders.length || loadingTts) return;
-    const targetVoiceId = DEFAULT_TTS_VOICE;
-    for (const prov of ttsProviders) {
-      for (const m of prov.models || []) {
-        const voice = (m.voices || []).find(
-          (v) => String(v?.id || "").toLowerCase() === targetVoiceId.toLowerCase()
-        );
-        if (voice) {
-          setTtsProvider(prov.id);
-          setTtsModel(m.id);
-          setTtsVoice(voice.id);
-          return;
-        }
-      }
-    }
-    const telnyxProv = ttsProviders.find(
-      (p) => String(p?.id || "").toLowerCase() === "telnyx"
-    );
-    if (telnyxProv?.models?.length) {
-      const firstModel = telnyxProv.models[0];
-      const firstVoice = firstModel?.voices?.[0];
-      if (firstVoice) {
-        setTtsProvider(telnyxProv.id);
-        setTtsModel(firstModel.id);
-        setTtsVoice(firstVoice.id);
-      }
-    }
-  }, [open, ttsProviders, loadingTts]);
-
-  // Get available models for selected TTS provider
-  const getTtsModels = () => {
-    const provider = ttsProviders.find(
-      (p) => String(p?.id || "").toLowerCase() === String(ttsProvider || "").toLowerCase()
-    );
-    return provider?.models || [];
-  };
-  
-  // Get all voices for selected TTS provider and model
-  const allTtsVoices = useMemo(() => {
-    const provider = ttsProviders.find(
-      (p) => String(p?.id || "").toLowerCase() === String(ttsProvider || "").toLowerCase()
-    );
-    if (!provider?.models) return [];
-    
-    if (!ttsModel) {
-      const allVoices = [];
-      for (const m of provider.models) {
-        const modelVoices = typeof m === "object" && m.voices ? m.voices : [];
-        allVoices.push(...modelVoices);
-      }
-      return allVoices.filter((v) => v?.id);
-    }
-    
-    const model = provider.models.find(m => m.id === ttsModel);
-    return model?.voices?.filter((v) => v?.id) || [];
-  }, [ttsProviders, ttsProvider, ttsModel]);
-
-  // Extract available languages from TTS voices
-  const ttsLanguageOptions = useMemo(() => {
-    const map = new Map();
-    for (const v of allTtsVoices) {
-      const norm = normalizeLocaleCode(v?.language);
-      if (!norm || map.has(norm)) continue;
-      const info = getLanguageDisplayInfo(v?.language);
-      map.set(norm, info);
-    }
-    return Array.from(map.values()).sort((a, b) => a.label.localeCompare(b.label));
-  }, [allTtsVoices]);
-
-  const filteredTtsLanguageOptions = useMemo(() => {
-    if (!ttsLanguageSearch.trim()) return ttsLanguageOptions;
-    const search = ttsLanguageSearch.toLowerCase();
-    return ttsLanguageOptions.filter(
-      (option) =>
-        option.label.toLowerCase().includes(search) ||
-        option.value.toLowerCase().includes(search)
-    );
-  }, [ttsLanguageOptions, ttsLanguageSearch]);
-
-  // Filter voices by language
-  const getTtsVoices = () => {
-    let filtered = allTtsVoices;
-    if (ttsLanguageFilter) {
-      filtered = filtered.filter(
-        (v) => normalizeLocaleCode(v?.language) === ttsLanguageFilter
-      );
-    }
-    const seen = new Set();
-    return filtered.filter((v) => {
-      if (!v?.id || seen.has(v.id)) return false;
-      seen.add(v.id);
-      return true;
-    });
-  };
-
-  const selectedTtsLanguageInfo = useMemo(() => {
-    if (!ttsLanguageFilter) return null;
-    return ttsLanguageOptions.find((opt) => opt.value === ttsLanguageFilter);
-  }, [ttsLanguageFilter, ttsLanguageOptions]);
-
-  // Filter voices by search
-  const filteredTtsVoices = useMemo(() => {
-    const voices = getTtsVoices();
-    if (!ttsVoiceSearch.trim()) return voices;
-    const search = ttsVoiceSearch.toLowerCase();
-    return voices.filter(
-      (v) =>
-        (v.name || "").toLowerCase().includes(search) ||
-        (v.id || "").toLowerCase().includes(search) ||
-        (v.language || "").toLowerCase().includes(search)
-    );
-  }, [ttsVoiceSearch, getTtsVoices]);
-
-  // Get selected voice info
-  const selectedTtsVoiceInfo = useMemo(() => {
-    if (!ttsVoice) return null;
-    const voices = getTtsVoices();
-    return voices.find((v) => v.id === ttsVoice);
-  }, [ttsVoice, getTtsVoices]);
-
-  // STT language options from TRANSCRIPTION_PROVIDERS
+  const {models: speechModels} = useTranscriptionCatalog("ai_assistant");
   const sttLanguageOptions = useMemo(() => {
-    const provider = TRANSCRIPTION_PROVIDERS.find(p => p.model_name === sttModel);
+    const provider = speechModels?.find(p => p.id === sttModel);
     if (!provider?.languages?.length) return [];
     
-    // Preserve the OpenAPI/config order so Flux appears consistently as:
-    // Auto (experimental), Multilingual (No audio hint), English, Spanish, ...
     return provider.languages.map(lang => getLanguageDisplayInfo(lang));
-  }, [sttModel]);
+  }, [sttModel, speechModels]);
 
-  const filteredSttLanguageOptions = useMemo(() => {
-    if (!sttLanguageSearch.trim()) return sttLanguageOptions;
-    const search = sttLanguageSearch.toLowerCase();
-    return sttLanguageOptions.filter(
-      (option) =>
-        option.label.toLowerCase().includes(search) ||
-        option.value.toLowerCase().includes(search)
-    );
-  }, [sttLanguageOptions, sttLanguageSearch]);
 
-  const selectedSttLanguageInfo = useMemo(() => {
-    if (!sttLanguage) return null;
-    return sttLanguageOptions.find((opt) => opt.value === sttLanguage);
-  }, [sttLanguage, sttLanguageOptions]);
 
   // Helper to update a creation step status
   const updateStepStatus = (stepId, status, error = null) => {
@@ -603,7 +394,7 @@ export default function CreateAgentSheet({
 
   // Create the AI agent
   async function handleCreate() {
-    if (!selectedModel || loadingDefaultModel) return; // never send an empty model to Telnyx
+    if (!selectedModel || loadingDefaultModel || !ttsVoice || (isElevenLabs && !voiceReady)) return; // never send an empty model to Telnyx
     setCreating(true);
     let assistantId = null;
     let hasErrors = false;
@@ -661,7 +452,7 @@ export default function CreateAgentSheet({
       // Add ElevenLabs-specific settings (required for ElevenLabs voices)
       if (voiceIsElevenLabs || isElevenLabs) {
         // api_key_ref is REQUIRED for ElevenLabs - use state value or fallback
-        voiceSettings.api_key_ref = elevenLabsApiKeyRef || "elevenlabs-api-key";
+        voiceSettings.api_key_ref = elevenLabsApiKeyRef;
         // ElevenLabs-specific parameters - all must have values (not null)
         voiceSettings.temperature = 0.5;
         voiceSettings.similarity_boost = 0.5;
@@ -928,13 +719,13 @@ export default function CreateAgentSheet({
                           <SelectTrigger aria-invalid={!selectedModel}>
                             <SelectValue placeholder={tUi("Select model")} />
                           </SelectTrigger>
-                          <SelectContent>
+                          <SpeechSelectContent>
                             {llmModels.map((model) => (
                               <SelectItem key={model.id || model} value={model.id || model}>
                                 {model.name || model.id || model}
                               </SelectItem>
                             ))}
-                          </SelectContent>
+                          </SpeechSelectContent>
                         </Select>
                       )}
                       {!loadingModels && !loadingDefaultModel && !selectedModel && (
@@ -952,236 +743,8 @@ export default function CreateAgentSheet({
                       <h3 className="font-semibold">{tUi("Text-to-Speech (TTS)")}</h3>
                     </div>
                     
-                    {loadingTts ? (
-                      <div className="space-y-2">
-                        <Skeleton className="h-10 w-full" />
-                        <Skeleton className="h-10 w-full" />
-                      </div>
-                    ) : (
-                      <div className="space-y-3">
-                        {/* Row 1: Provider + Model */}
-                        <div className="grid grid-cols-2 gap-3">
-                          <div className="space-y-2">
-                            <Label>{tUi("Provider")}</Label>
-                            <Select 
-                              value={ttsProvider} 
-                              onValueChange={(v) => {
-                                setTtsProvider(v);
-                                const provider = ttsProviders.find(
-                                  (p) => String(p?.id || "").toLowerCase() === String(v || "").toLowerCase()
-                                );
-                                const firstModel = provider?.models?.[0];
-                                setTtsModel(firstModel?.id || "");
-                                setTtsVoice("");
-                                setTtsLanguageFilter("");
-                              }}
-                            >
-                              <SelectTrigger>
-                                <SelectValue placeholder={tUi("Select provider")} />
-                              </SelectTrigger>
-                              <SelectContent>
-                                {ttsProviders.map((provider) => (
-                                  <SelectItem key={provider.id} value={provider.id}>
-                                    {formatProviderLabel(provider.id)}
-                                  </SelectItem>
-                                ))}
-                              </SelectContent>
-                            </Select>
-                          </div>
-                          
-                          <div className="space-y-2">
-                            <Label>{tUi("Model")}</Label>
-                            <Select 
-                              value={ttsModel} 
-                              onValueChange={(v) => {
-                                setTtsModel(v);
-                                setTtsVoice("");
-                                setTtsLanguageFilter("");
-                              }}
-                            >
-                              <SelectTrigger>
-                                <SelectValue placeholder={tUi("Select model")} />
-                              </SelectTrigger>
-                              <SelectContent>
-                                {getTtsModels()
-                                  .filter((model) => model.id)
-                                  .map((model) => (
-                                    <SelectItem key={model.id} value={model.id}>
-                                      {model.name || model.id}
-                                    </SelectItem>
-                                  ))}
-                              </SelectContent>
-                            </Select>
-                          </div>
-                        </div>
-
-                        {/* Row 2: Language Filter + Voice */}
-                        <div className="grid grid-cols-2 gap-3">
-                          <div className="space-y-2">
-                            <Label>{tUi("Language")}</Label>
-                            <Popover
-                              open={ttsLanguagePopoverOpen}
-                              onOpenChange={setTtsLanguagePopoverOpen}
-                            >
-                              <PopoverTrigger asChild>
-                                <Button
-                                  variant="outline"
-                                  role="combobox"
-                                  className="w-full justify-between"
-                                  disabled={loadingTts}
-                                >
-                                  <div className="flex items-center gap-2">
-                                    {selectedTtsLanguageInfo ? (
-                                      <>
-                                        <span>{selectedTtsLanguageInfo.flag}</span>
-                                        <span className="truncate">{selectedTtsLanguageInfo.label}</span>
-                                      </>
-                                    ) : (
-                                      <>
-                                        <IconWorld className="h-4 w-4" />
-                                        <span>{tUi("All languages")}</span>
-                                      </>
-                                    )}
-                                  </div>
-                                </Button>
-                              </PopoverTrigger>
-                              <PopoverContent
-                                className="w-[300px] p-0"
-                                align="start"
-                              >
-                                <Command>
-                                  <CommandInput
-                                    placeholder={tUi("Search languages...")}
-                                    value={ttsLanguageSearch}
-                                    onValueChange={setTtsLanguageSearch}
-                                    className="h-9"
-                                  />
-                                  <div
-                                    className="max-h-[300px] overflow-y-auto overflow-x-hidden"
-                                    onWheel={(e) => {
-                                      const el = e.currentTarget;
-                                      el.scrollTop += e.deltaY;
-                                      e.preventDefault();
-                                      e.stopPropagation();
-                                    }}
-                                  >
-                                    <CommandEmpty>{tUi("No language found.")}</CommandEmpty>
-                                    <CommandGroup>
-                                      <CommandItem
-                                        value="__any__"
-                                        onSelect={() => {
-                                          setTtsLanguageFilter("");
-                                          setTtsVoice("");
-                                          setTtsLanguagePopoverOpen(false);
-                                        }}
-                                      >
-                                        <IconCheck
-                                          className={`mr-2 h-4 w-4 shrink-0 text-telnyx-green ${
-                                            !ttsLanguageFilter ? "opacity-100" : "opacity-0"
-                                          }`}
-                                        />
-                                        <IconWorld className="size-4 mr-2" />
-                                        <span>{tUi("All languages")}</span>
-                                      </CommandItem>
-                                      {filteredTtsLanguageOptions.map((opt) => (
-                                        <CommandItem
-                                          key={opt.value}
-                                          value={`${opt.label}-${opt.value}`}
-                                          onSelect={() => {
-                                            setTtsLanguageFilter(opt.value);
-                                            setTtsVoice("");
-                                            setTtsLanguagePopoverOpen(false);
-                                          }}
-                                        >
-                                          <IconCheck
-                                            className={`mr-2 h-4 w-4 shrink-0 text-telnyx-green ${
-                                              ttsLanguageFilter === opt.value
-                                                ? "opacity-100"
-                                                : "opacity-0"
-                                            }`}
-                                          />
-                                          <span className="mr-2">{opt.flag}</span>
-                                          <span>{opt.label}</span>
-                                        </CommandItem>
-                                      ))}
-                                    </CommandGroup>
-                                  </div>
-                                </Command>
-                              </PopoverContent>
-                            </Popover>
-                          </div>
-                          
-                          <div className="space-y-2">
-                            <Label>{tUi("Voice")}</Label>
-                            <Popover
-                              open={ttsVoicePopoverOpen}
-                              onOpenChange={setTtsVoicePopoverOpen}
-                            >
-                              <PopoverTrigger asChild>
-                                <Button
-                                  variant="outline"
-                                  role="combobox"
-                                  className="w-full justify-between"
-                                  disabled={loadingTts}
-                                >
-                                  <span className="truncate">
-                                    {selectedTtsVoiceInfo
-                                      ? selectedTtsVoiceInfo.language
-                                        ? tUi("{value0} ({value1})", { value0: selectedTtsVoiceInfo.name || selectedTtsVoiceInfo.id, value1: selectedTtsVoiceInfo.language })
-                                        : selectedTtsVoiceInfo.name || selectedTtsVoiceInfo.id
-                                      : tUi("Select voice")}
-                                  </span>
-                                </Button>
-                              </PopoverTrigger>
-                              <PopoverContent className="w-[300px] p-0" align="start">
-                                <Command>
-                                  <CommandInput
-                                    placeholder={tUi("Search voices...")}
-                                    value={ttsVoiceSearch}
-                                    onValueChange={setTtsVoiceSearch}
-                                    className="h-9"
-                                  />
-                                  <div
-                                    className="max-h-[300px] overflow-y-auto overflow-x-hidden"
-                                    onWheel={(e) => {
-                                      const el = e.currentTarget;
-                                      el.scrollTop += e.deltaY;
-                                      e.preventDefault();
-                                      e.stopPropagation();
-                                    }}
-                                  >
-                                    <CommandEmpty>{tUi("No voice found.")}</CommandEmpty>
-                                    <CommandGroup>
-                                      {filteredTtsVoices.map((voice) => (
-                                        <CommandItem
-                                          key={voice.id}
-                                          value={`${voice.name}-${voice.id}`}
-                                          onSelect={() => {
-                                            setTtsVoice(voice.id);
-                                            setTtsVoicePopoverOpen(false);
-                                          }}
-                                        >
-                                          <IconCheck
-                                            className={`mr-2 h-4 w-4 shrink-0 text-telnyx-green ${
-                                              ttsVoice === voice.id ? "opacity-100" : "opacity-0"
-                                            }`}
-                                          />
-                                          <span>
-                                            {voice.language
-                                              ? tUi("{value0} ({value1})", { value0: voice.name || voice.id, value1: voice.language })
-                                              : voice.name || voice.id}
-                                          </span>
-                                        </CommandItem>
-                                      ))}
-                                    </CommandGroup>
-                                  </div>
-                                </Command>
-                              </PopoverContent>
-                            </Popover>
-                          </div>
-                        </div>
-                      </div>
-                    )}
+                    <TtsCatalogFields idPrefix="create-agent-tts" catalog={ttsCatalog} value={ttsVoice} voiceApiKeyRef={selectedRef} onVoiceApiKeyRefChange={setSelectedRef} onValidityChange={setVoiceReady}
+                      className="grid gap-3 sm:grid-cols-2" onChange={voice => setTtsVoice(voice.id)} />
                   </div>
 
                   <Separator />
@@ -1197,24 +760,10 @@ export default function CreateAgentSheet({
                       <div className="grid gap-3 grid-cols-1">
                         <div className="space-y-2">
                           <Label>{tUi("Model")}</Label>
-                          <Select 
-                            value={sttModel} 
-                            onValueChange={(v) => {
+                          <TranscriptionModelSelect id="create-agent-stt-model" value={sttModel} onChange={(v) => {
                               setSttModel(v);
                               setSttLanguage(getDefaultTranscriptionLanguage(v, ""));
-                            }}
-                          >
-                            <SelectTrigger>
-                              <SelectValue placeholder={tUi("Select model")} />
-                            </SelectTrigger>
-                            <SelectContent>
-                              {TRANSCRIPTION_PROVIDERS.map((provider) => (
-                                <SelectItem key={provider.model_name} value={provider.model_name}>
-                                  {provider.label || provider.model_name}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
+                            }} />
                         </div>
                       </div>
                       
@@ -1222,75 +771,8 @@ export default function CreateAgentSheet({
                       {sttLanguageOptions.length > 0 && (
                         <div className="space-y-2">
                           <Label>{tUi("Language")}</Label>
-                          <Popover
-                            open={sttLanguagePopoverOpen}
-                            onOpenChange={setSttLanguagePopoverOpen}
-                          >
-                            <PopoverTrigger asChild>
-                              <Button
-                                variant="outline"
-                                role="combobox"
-                                className="w-full justify-between"
-                              >
-                                <div className="flex items-center gap-2">
-                                  {selectedSttLanguageInfo ? (
-                                    <>
-                                      <span>{selectedSttLanguageInfo.flag}</span>
-                                      <span className="truncate">{selectedSttLanguageInfo.label}</span>
-                                    </>
-                                  ) : (
-                                    <>
-                                      <IconWorld className="h-4 w-4" />
-                                      <span>{tUi("Select language")}</span>
-                                    </>
-                                  )}
-                                </div>
-                              </Button>
-                            </PopoverTrigger>
-                            <PopoverContent className="w-[300px] p-0" align="start">
-                              <Command>
-                                <CommandInput
-                                  placeholder={tUi("Search languages...")}
-                                  value={sttLanguageSearch}
-                                  onValueChange={setSttLanguageSearch}
-                                  className="h-9"
-                                />
-                                <div
-                                  className="max-h-[300px] overflow-y-auto overflow-x-hidden"
-                                  onWheel={(e) => {
-                                    const el = e.currentTarget;
-                                    el.scrollTop += e.deltaY;
-                                    e.preventDefault();
-                                    e.stopPropagation();
-                                  }}
-                                >
-                                  <CommandEmpty>{tUi("No language found.")}</CommandEmpty>
-                                  <CommandGroup>
-                                    {filteredSttLanguageOptions.map((opt) => (
-                                      <CommandItem
-                                        key={opt.value}
-                                        value={`${opt.label}-${opt.value}`}
-                                        onSelect={() => {
-                                          setSttLanguage(opt.value);
-                                          setSttLanguagePopoverOpen(false);
-                                        }}
-                                      >
-                                        <IconCheck
-                                          className={`mr-2 h-4 w-4 shrink-0 text-telnyx-green ${
-                                            sttLanguage === opt.value
-                                              ? "opacity-100"
-                                              : "opacity-0"
-                                          }`}
-                                        />
-                                        <span className="mr-2">{opt.flag}</span>
-                                        <span>{opt.label}</span>
-                                      </CommandItem>
-                                    ))}
-                                  </CommandGroup>
-                                </div>
-                              </Command>
-                            </PopoverContent>
-                          </Popover>
+                          <SpeechLanguageSelect label={tUi("Language")} value={sttLanguage} options={sttLanguageOptions}
+                            onChange={setSttLanguage} />
                           <p className="text-xs text-muted-foreground">
                             {tUi("Languages available for this model: {value0}", {value0: sttLanguageOptions.length})}</p>
                         </div>
@@ -1396,7 +878,7 @@ export default function CreateAgentSheet({
             >{tUi("Cancel")}</Button>
             <Button
               onClick={handleCreate}
-              disabled={creating || !agentName.trim() || !selectedModel || loadingDefaultModel}
+              disabled={creating || !agentName.trim() || !selectedModel || loadingDefaultModel || !ttsVoice || (isElevenLabs && !voiceReady)}
             >
               {creating ? (
                 <>

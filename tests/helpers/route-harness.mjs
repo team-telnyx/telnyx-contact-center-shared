@@ -5,10 +5,14 @@ import { randomUUID } from "node:crypto";
 import ts from "typescript";
 import { guardStubFromDeps } from "./authz-harness.mjs";
 import * as campaignConfigurationModule from "../../lib/outbound-dialer/configuration-authorization.mjs";
+import * as adminWrite from "../../lib/users/admin-write.mjs";
 import * as publicUserModule from "../../lib/users/public-user.mjs";
 import * as mobilePagesModule from "../../lib/acd/mobile-monitor-pages.mjs";
 import * as providerStatusModule from "../../lib/provider-http-status.mjs";
 import * as scopeModule from "../../lib/authz/scope.mjs";
+import * as flowInputs from "../../lib/flows/app-inputs.mjs";
+import * as flowConfiguration from "../../lib/flows/configuration.mjs";
+import * as processCatalog from "../../lib/processes/catalog.mjs";
 import * as uiLocaleModule from "../../lib/i18n/locales.mjs";
 
 // Platform default model returned by the AI operation runtime stub.
@@ -53,8 +57,12 @@ export async function loadRoute(path, dependencies) {
     "next/server": { NextResponse: { json: (body, options = {}) => ({ body, status: options.status || 200 }) } },
     "@/lib/acd/mobile-monitor-pages.mjs": mobilePagesModule,
     "@/lib/provider-http-status.mjs": providerStatusModule,
+    "./flows/configuration.mjs": flowConfiguration,
+    "./flows/app-inputs.mjs": flowInputs,
+    "./processes/catalog.mjs": processCatalog,
     "@/lib/i18n/locales.mjs": uiLocaleModule,
     "@/lib/users/public-user.mjs": publicUserModule,
+    "@/lib/users/admin-write.mjs": adminWrite,
     "@/lib/outbound-dialer/configuration-authorization.mjs": campaignConfigurationModule,
     ...dependencies,
   };

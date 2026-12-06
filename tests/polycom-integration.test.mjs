@@ -174,3 +174,12 @@ test("provisioning-file labels stay managed by the file and active calls block l
   const active=fixture({call:[{Ref:"ongoing"}]});
   assert.equal((await synchronizePolycomLineLabel(active.pool,phone,{driver:active.driver})).reason,"phone_has_active_call");
 });
+
+test('fast call observation skips registration but keeps idle, unsupported and failure semantics',async()=>{
+ for(const result of [success([{Ref:'42',CallState:'Connected',Muted:true}]),{ok:false,polyStatus:'4007'},{ok:false,reason:'phone_unreachable'}]){
+  const paths=[];const driver=createPolycomDriver(async(_p,_m,path)=>{paths.push(path);return result;});
+  const status=await driver.status(phone,{includeRegistration:false});
+  assert.deepEqual(paths,['/api/v2/webCallControl/callStatus']);
+  assert.equal(status.ok,result.ok||result.polyStatus==='4007');assert.equal(status.reachable,status.ok);
+ }
+});

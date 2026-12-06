@@ -4,7 +4,7 @@ import { createServer } from 'node:http';
 import { build } from 'esbuild';
 import puppeteer from 'puppeteer';
 import { installHeadsetTransportProbe } from './transport-probe.mjs';
-const output = process.env.HEADSET_UI_OUTPUT || 'the internal documentation';
+const output = process.env.HEADSET_UI_OUTPUT || 'tmp/headsets-jabra-poly-2026-10-20';
 await fs.mkdir(output,{recursive:true});
 const bundle=await build({stdin:{contents:`import {createJabraAdapter} from './lib/headsets/adapters/jabra-adapter.mjs';
 window.adapter=createJabraAdapter({partnerKey:'',logger:{write:e=>console.log(e.message)}}); window.devices=[]; window.commands=[];

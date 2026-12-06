@@ -1,8 +1,8 @@
 "use client";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
-import { useCallback, useEffect, useState } from "react";
-import { Clock3, Save } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Clock3 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,55 +10,57 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { InteractionChannel } from "./InteractionChannel";
 import { notify } from "@/components/ToastNotify";
 import { channelDefinition } from "@/lib/acd/channel-registry.mjs";
-export function useSlaSettings(queueId = null) {
-  const [data, setData] = useState(null),
-    [draft, setDraft] = useState({}),
-    [error, setError] = useState(null),
-    [saving, setSaving] = useState(false),
-    [saved, setSaved] = useState(false),
-    [units, setUnits] = useState({});
-  const load = useCallback(
-    async (signal) => {
-      setError(null);
-      const response = await fetch(
-        `/api/admin/sla${queueId ? "?queueId=" + encodeURIComponent(queueId) : ""}`,
-        { cache: "no-store", signal },
-      );
+export function useSlaSettings(queueId = null, enabled = true) {
+  const scope = useMemo(() => ({ queueId, enabled }), [queueId, enabled]);
+  const activeRequest = useRef(null);
+  const [snapshot, setSnapshot] = useState(null);
+  const [changes, setChanges] = useState({});
+  const [error, setError] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [units, setUnits] = useState({});
+  const data = snapshot?.scope === scope ? snapshot.data : null;
+  const draft = data ? { ...snapshot.defaults, ...changes } : {};
+  const load = useCallback(() => {
+    if (!scope.enabled) return;
+    activeRequest.current?.abort();
+    const request = new AbortController();
+    activeRequest.current = request;
+    return fetch(
+        `/api/admin/sla${scope.queueId ? "?queueId=" + encodeURIComponent(scope.queueId) : ""}`,
+        { cache: "no-store", signal: request.signal },
+    ).then(async response => {
       const next = await response.json();
       if (!response.ok) throw new Error(next.error);
-      if (signal?.aborted) return;
-      setData(next);
-      setDraft(
-        Object.fromEntries(
-          next.channels.map((channel) => [
-            channel,
-            queueId
-              ? next.policies[channel] || {
-                  mode:
-                    next.effective[channel].source === "queue"
-                      ? "override"
-                      : "inherit",
-                  policy: next.effective[channel],
-                }
-              : next.policies[channel] || null,
-          ]),
-        ),
-      );
-    },
-    [queueId],
-  );
-  useEffect(() => {
-    const controller = new AbortController();
-    setData(null);
-    load(controller.signal).catch((e) => {
-      if (!controller.signal.aborted) setError(e.message);
+      return next;
+    }).then(next => {
+      if (request.signal.aborted) return;
+      const defaults = Object.fromEntries(next.channels.map(channel => {
+        let entry = next.policies[channel] || null;
+        if (scope.queueId && !entry) {
+          entry = next.effective[channel].source === "queue"
+            ? { mode: "override", policy: next.effective[channel] }
+            : { mode: "inherit" };
+        }
+        return [channel, entry];
+      }));
+      setSnapshot({ scope, data: next, defaults });
+      setChanges({});
+      setUnits({});
+      setError(null);
+    }).catch(reason => {
+      if (!request.signal.aborted) {
+        setSnapshot(current => current?.scope === scope ? current : { scope, data: null });
+        setError(reason.message);
+      }
     });
-    return () => controller.abort();
+  }, [scope]);
+  useEffect(() => {
+    load();
+    return () => activeRequest.current?.abort();
   }, [load]);
   async function save() {
     setSaving(true);
     setError(null);
-    setSaved(false);
     try {
       const response = await fetch("/api/admin/sla", {
         method: "PUT",
@@ -74,7 +76,6 @@ export function useSlaSettings(queueId = null) {
       const body = await response.json();
       if (!response.ok) throw new Error(body.error);
       await load();
-      setSaved(true);
       notify({ title: "SLA settings saved", description: "Existing deadlines are unchanged.", variant: "success" });
     } catch (e) {
       setError(e.message);
@@ -84,15 +85,22 @@ export function useSlaSettings(queueId = null) {
     }
   }
   const update = (channel, value) => {
-    setDraft((previous) => ({ ...previous, [channel]: value }));
-    setSaved(false);
+    setChanges(previous => {
+      const next = { ...previous };
+      if (JSON.stringify(value) === JSON.stringify(snapshot.defaults[channel])) delete next[channel];
+      else next[channel] = value;
+      return next;
+    });
   };
-  return { data, draft, error, saving, saved, units, setUnits, load, setError, save, update };
+  const payload = data && Object.keys(changes).length
+    ? { revision: data.revision, policies: changes }
+    : undefined;
+  return { data, draft, payload, error: snapshot?.scope === scope ? error : null, saving, units, setUnits, load, setError, save, update };
 }
 
-export function SlaSettingsFields({ controller, queueId = null, compact = false, showSave = true }) {
+export function SlaSettingsFields({ controller, queueId = null, compact = false }) {
   const tUi = useUiText();
-  const { data, draft, error, saving, saved, units, setUnits, load, setError, save, update } = controller;
+  const { data, draft, error, units, setUnits, load, update } = controller;
   const Body = compact ? "div" : CardContent;
   return (
       <Body className="space-y-4">
@@ -106,7 +114,7 @@ export function SlaSettingsFields({ controller, queueId = null, compact = false,
               type="button"
               variant="ghost"
               size="sm"
-              onClick={() => load().catch((e) => setError(e.message))}
+              onClick={load}
             >{tUi("Reload")}</Button>
           </div>
         )}
@@ -276,31 +284,17 @@ export function SlaSettingsFields({ controller, queueId = null, compact = false,
             );
           })
         )}
-        {data && showSave && (
-          <div className="flex items-center justify-between gap-3">
-            <p className="text-xs text-muted-foreground">
-              {saved
-                ? tUi("Saved. Existing deadlines are unchanged.")
-                : tUi("SLA settings are saved separately.")}
-            </p>
-            <Button type="button" size="sm" disabled={saving} onClick={save}>
-              <Save className="mr-2 size-3" />
-              {saving ? tUi("Saving…") : tUi("Save SLA")}
-            </Button>
-          </div>
-        )}
       </Body>
   );
 }
 
-export default function SlaSettings({ queueId = null }) {
+export default function SlaSettings({ queueId, controller, disabled }) {
   const tUi = useUiText();
-  const controller = useSlaSettings(queueId);
   return <Card>
     <CardHeader>
       <CardTitle className="flex items-center gap-2 text-base"><Clock3 className="size-4" />{queueId ? tUi("Queue SLA policies") : tUi("Service level agreements")}</CardTitle>
       <p className="text-xs text-muted-foreground">{queueId ? tUi("Inherit a channel default, override it for this queue, or disable measurement.") : tUi("Set a separate response target for each released channel.")}{tUi(" Changes apply to new measurements. Clock: 24×7.")}</p>
     </CardHeader>
-    <SlaSettingsFields controller={controller} queueId={queueId} />
+    <fieldset disabled={disabled}><SlaSettingsFields controller={controller} queueId={queueId} /></fieldset>
   </Card>;
 }

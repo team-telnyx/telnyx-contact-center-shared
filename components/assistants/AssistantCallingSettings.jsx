@@ -44,6 +44,12 @@ export default function AssistantCallingSettings({
   }
   if (section === "behavior") return <div className="grid items-start gap-5 lg:grid-cols-2">
     <AssistantConfigurationCard title="Call timing" description="Set the maximum call length and how the assistant reacts to silence.">
+      <div className="space-y-1" data-setting-path="telephony_settings.greeting_delay_ms">
+        <Label htmlFor="calling-greeting-delay">{tUi("Inbound greeting delay (ms)")}</Label>
+        <Input id="calling-greeting-delay" type="number" min={0} max={2000} placeholder="250"
+          value={telephony.greeting_delay_ms ?? ""}
+          onChange={event => update({ greeting_delay_ms: event.target.value === "" ? null : Number(event.target.value) })} />
+      </div>
       {[["time_limit_secs", "Maximum call duration", 30, 14400, "1800"], ["user_idle_timeout_secs", "End call after silence", 10, 14400, "60"], ["user_idle_reply_secs", "Prompt after silence", 0, undefined, "10"]].map(([key, label, min, max, placeholder]) => <div key={key} className="flex flex-wrap items-center justify-between gap-3" data-setting-path={`telephony_settings.${key}`}><Label htmlFor={`calling-${key}`}>{tUi(label)}</Label><div className="flex items-center gap-2"><Input id={`calling-${key}`} type="number" min={min} max={max} className="w-28" value={telephony[key] ?? ""} placeholder={placeholder} onChange={e => update({ [key]: e.target.value === "" ? undefined : Number(e.target.value) })} /><span className="text-xs text-muted-foreground">{tUi("seconds")}</span></div></div>)}
     </AssistantConfigurationCard>
     <AssistantConfigurationCard title="Routing & keypad" description="Choose where callers go if the assistant cannot continue."><NestedAssistantFields root="telephony_settings" alias="telephony" schemaName="TelephonySettings" fields={["fallback_destination", "disable_dtmf"]} values={values} setValues={setValues} /></AssistantConfigurationCard>

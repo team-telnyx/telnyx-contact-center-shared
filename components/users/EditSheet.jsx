@@ -1,5 +1,5 @@
 "use client";
-import ExtensionAssignment from "@/components/telephony/ExtensionAssignment";
+import ExtensionAssignment, { useExtensionAssignment } from "@/components/telephony/ExtensionAssignment";
 import { roleDisplayText } from "@/lib/i18n/role-labels.mjs";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
@@ -464,8 +464,10 @@ export default function EditSheet({
 
   const utilization = useChannelUtilization("agent", createMode ? null : userId, open);
 
+  const extension = useExtensionAssignment("user", createMode ? null : userId, open, { createMode });
+
   async function onSave() {
-    if (!utilization.ready) return;
+    if (saving || !utilization.ready || !extension.ready) return;
     if (createMode) {
       // Validate required fields
       if (!firstName.trim() || !lastName.trim() || !username.trim()) {
@@ -512,6 +514,7 @@ export default function EditSheet({
             voiceNumber: voiceNumber || null,
             skills,
             sendInvite,
+            extensionAssignment: extension.payload,
             experimentalFeatures,
             headsetControlsEnabled,
             active, verified, smsNumber, queueIds: userQueueIds, utilization: utilization.payload,
@@ -579,6 +582,7 @@ export default function EditSheet({
     setSaving(true);
     try {
       const payload = {
+        extensionAssignment: extension.payload,
         username,
         firstName,
         lastName,
@@ -762,7 +766,7 @@ export default function EditSheet({
                 <>
                   <Card className="mx-5 my-4"><CardContent className="space-y-4 p-6">
                     <h3 className="text-sm font-semibold">{tUi("Account Settings")}</h3>
-                    <ExtensionAssignment type="user" targetId={createMode ? null : userId} />
+                    <ExtensionAssignment assignment={extension} disabled={saving} />
                   {/* Invite Status Section */}
                   <div>
                     <h3 className="text-sm font-semibold text-muted-foreground mb-3 flex items-center gap-1">
@@ -1263,7 +1267,7 @@ export default function EditSheet({
             onClick={() => onOpenChange(false)}
             disabled={saving}
           >{tUi("Cancel")}</Button>
-          <Button onClick={onSave} disabled={saving || (!createMode && loading) || !utilization.ready}>
+          <Button onClick={onSave} disabled={saving || (!createMode && loading) || !utilization.ready || !extension.ready}>
             {saving
               ? createMode ? tUi("Creating...") : tUi("Saving...")
               : createMode ? tUi("Create User") : tUi("Save Changes")}
