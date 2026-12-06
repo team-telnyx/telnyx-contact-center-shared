@@ -7,20 +7,18 @@ are also available inside the application through **About Contact Center → Rel
 
 **AI-assisted form and flow design**
 
-*Development milestone covering 2026-12-05 to 2026-12-06. Dates reflect integration into the main branch.*
-
 Form and flow editors now share a right-side Copilot panel. Choose a group, select an editable example and refine the draft through conversation.
 
 ### Added
 
-- **5 December · Agent Assist.** Enable adaptive field extraction and grouped guidance for selected workflows.
-- **6 December · Flow Builder Copilot.** Create, edit or review Call, App and Process Flows using 25 localized examples per flow type. Preview the proposed diagram, apply it to the draft or discard it. Undo remains available while the applied version is current.
-- **6 December · Configuration checks.** Green checks identify nodes with no outstanding settings. Select an amber item on a node or in the validator to choose a queue, recording, published form or field mapping. Blocking issues must be resolved before saving.
+- **Agent Assist.** Enable adaptive field extraction and grouped guidance for selected workflows.
+- **Flow Builder Copilot.** Create, edit or review Call, App and Process Flows using 25 localized examples per flow type. Preview the proposed diagram, apply it to the draft or discard it. Undo remains available while the applied version is current.
+- **Configuration checks.** Green checks identify nodes with no outstanding settings. Select an amber item on a node or in the validator to choose a queue, recording, published form or field mapping. Blocking issues must be resolved before saving.
 
 ### Changed
 
-- **5–6 December · Form Builder Copilot.** Generate a multi-page form, adjust a layout or change a selected field. Validated edits update the draft and can be undone while current. The panel offers 25 localized requests in five groups.
-- **5–6 December · AI settings.** Inspect effective prompts and test draft guidance in a side panel. The operation catalog now includes AI Flow Builder, bringing the total to 19 configurable operations.
+- **Form Builder Copilot.** Generate a multi-page form, adjust a layout or change a selected field. Validated edits update the draft and can be undone while current. The panel offers 25 localized requests in five groups.
+- **AI settings.** Inspect effective prompts and test draft guidance in a side panel. The operation catalog now includes AI Flow Builder, bringing the total to 19 configurable operations.
 
 ### Upgrade notes
 
@@ -30,26 +28,24 @@ Check the models and provider credentials inherited by AI Form Builder and AI Fl
 
 **Process Automation, AI Copilot and MCP**
 
-*Development milestone covering 2026-12-01 to 2026-12-04. Dates reflect integration into the main branch.*
-
 Teams can route human tasks, use AI Copilot in their own workspaces and connect external MCP clients with their Contact Center permissions.
 
 ### Added
 
-- **1 December · Process Automation and Tasks.** Publish versioned processes with human forms, field mappings, external waits and deadlines. Assign work by queue, skill and capacity. Supervisors can inspect the current stage, assignee and remaining time.
-- **2 December · Agent Copilot.** Ask which calls you answered, which offers timed out and when your next shift begins. Personal results use the signed-in account and show your own handling time on transferred calls.
-- **2 December · Administrator Copilot.** Inspect configuration, consult Help and review tool calls. Compare current and proposed values before approving supported changes. Use a separate image model for illustrations or render diagrams from saved flows.
-- **2 December · Contact Center MCP server.** Connect clients such as Claude Desktop, Claude Code, Codex and ChatGPT through `/api/mcp`. Users can choose OAuth scopes and revoke access. Tool availability follows current permissions. Existing connections to remote MCP servers remain available.
-- **2–4 December · Supervisor Copilot.** Compare queues, investigate failed offers and review active or closed interactions. Inspect sentiment, routing and SLA evidence. Explore a customer’s history over 7 or 30 days. Download a Word report or PowerPoint briefing from the same report results.
+- **Process Automation and Tasks.** Publish versioned processes with human forms, field mappings, external waits and deadlines. Assign work by queue, skill and capacity. Supervisors can inspect the current stage, assignee and remaining time.
+- **Agent Copilot.** Ask which calls you answered, which offers timed out and when your next shift begins. Personal results use the signed-in account and show your own handling time on transferred calls.
+- **Administrator Copilot.** Inspect configuration, consult Help and review tool calls. Compare current and proposed values before approving supported changes. Use a separate image model for illustrations or render diagrams from saved flows.
+- **Contact Center MCP server.** Connect clients such as Claude Desktop, Claude Code, Codex and ChatGPT through `/api/mcp`. Users can choose OAuth scopes and revoke access. Tool availability follows current permissions. Existing connections to remote MCP servers remain available.
+- **Supervisor Copilot.** Compare queues, investigate failed offers and review active or closed interactions. Inspect sentiment, routing and SLA evidence. Explore a customer’s history over 7 or 30 days. Download a Word report or PowerPoint briefing from the same report results.
 
 ### Changed
 
-- **1 December · Workforce calendar.** Published shifts now appear on the agent dashboard and in an interactive calendar with daily activity timelines and shift details.
-- **2 December · AI Reporting.** A 23rd dataset tracks linked AI-to-human queue entries. It separates confirmed human responses, abandonment and cases where the available evidence cannot establish an outcome.
+- **Workforce calendar.** Published shifts now appear on the agent dashboard and in an interactive calendar with daily activity timelines and shift details.
+- **AI Reporting.** A 23rd dataset tracks linked AI-to-human queue entries. It separates confirmed human responses, abandonment and cases where the available evidence cannot establish an outcome.
 
 ### Fixed
 
-- **2–4 December.** Improved keyboard focus visibility on workspace tiles and reduced unnecessary headset notifications.
+- Improved keyboard focus visibility on workspace tiles and reduced unnecessary headset notifications.
 
 ### Upgrade notes
 
@@ -59,25 +55,23 @@ Enable the Task channel for the relevant queues and users and set capacity befor
 
 **Workforce, AI Reporting and Customer Journey**
 
-*Development milestone covering 2026-11-08 to 2026-11-26. Dates reflect integration into the main branch.*
-
 Supervisors can plan staffing, compare operational results and review a customer’s previous contacts. Agents can check published schedules and request changes.
 
 ### Added
 
-- **8 November · Workforce Management.** Group queues and channels into workloads, import traffic history, compare forecasts and generate schedules for named agents. Inspect breaks and staffing gaps before publishing. Track intraday demand, adherence, conformance and fairness.
-- **8 November · My Workforce.** Agents can view published activities, download a calendar, submit availability and time-off requests, bid for shifts and propose trades. Both agents must consent before a manager can approve an exchange.
-- **12 November · AI Reporting.** Ask a question or configure a report using 22 datasets, 64 built-in templates and 24 visualization types. Compare periods, inspect the numbers, save or share definitions and schedule background runs. Export results to CSV, Excel or PDF. Coverage includes queue SLA, agent handling, workforce, quality and outbound activity.
-- **20 November · Customer Journey.** Review previous contacts across channels and an AI summary in Agent Desktop and Supervisor Analytics. Agents can also open the journey on mobile.
+- **Workforce Management.** Group queues and channels into workloads, import traffic history, compare forecasts and generate schedules for named agents. Inspect breaks and staffing gaps before publishing. Track intraday demand, adherence, conformance and fairness.
+- **My Workforce.** Agents can view published activities, download a calendar, submit availability and time-off requests, bid for shifts and propose trades. Both agents must consent before a manager can approve an exchange.
+- **AI Reporting.** Ask a question or configure a report using 22 datasets, 64 built-in templates and 24 visualization types. Compare periods, inspect the numbers, save or share definitions and schedule background runs. Export results to CSV, Excel or PDF. Coverage includes queue SLA, agent handling, workforce, quality and outbound activity.
+- **Customer Journey.** Review previous contacts across channels and an AI summary in Agent Desktop and Supervisor Analytics. Agents can also open the journey on mobile.
 
 ### Changed
 
-- **14–15 November · Agent Assist and speech.** Configure intent and sentiment analysis for completed turns. Search providers and voices by language, filter unavailable voices and preview supported real-time voices.
-- **26 November · Assistant transfers.** Configure the SIP region, transport and media encryption. Review additional conversation insights after a chat handoff.
+- **Agent Assist and speech.** Configure intent and sentiment analysis for completed turns. Search providers and voices by language, filter unavailable voices and preview supported real-time voices.
+- **Assistant transfers.** Configure the SIP region, transport and media encryption. Review additional conversation insights after a chat handoff.
 
 ### Fixed
 
-- **10–15 November.** Restored transcript links, limited handoff photos to the relevant conversation and improved the display of Vision messages. Fixed bidirectional translation and speech-recognition language selection. Translations are retained and assistant recordings are available again.
+- Restored transcript links, limited handoff photos to the relevant conversation and improved the display of Vision messages. Fixed bidirectional translation and speech-recognition language selection. Translations are retained and assistant recordings are available again.
 
 ### Upgrade notes
 
@@ -87,25 +81,23 @@ Back up PostgreSQL and verify schema initialization and background jobs for Work
 
 **Voice, devices and AI handoffs**
 
-*Development milestone covering 2026-10-22 to 2026-11-07. Dates reflect integration into the main branch.*
-
 Agents can take over their own WebRTC session. Calls can carry context from an AI assistant to a human agent, and supervisors can inspect how the system chose a destination.
 
 ### Added
 
-- **22 October · Voice sessions.** Take over your own WebRTC session on another device. Supervisors who sign in without voice can continue working without activating a phone.
-- **23–24 October · AI Decision routing.** Restrict routing to selected queues and skills, choose a fallback queue and inspect decision scores and the model response in the flow monitor. Pass collected context to Agent Assist before a transfer.
-- **24–25 October · Widgets and conferencing.** Supply fresh context for each widget channel, share images during WebRTC sessions and use a mobile agent's screen broadcast as a Vision source. Conference participants can follow live captions for the assistant's speech.
+- **Voice sessions.** Take over your own WebRTC session on another device. Supervisors who sign in without voice can continue working without activating a phone.
+- **AI Decision routing.** Restrict routing to selected queues and skills, choose a fallback queue and inspect decision scores and the model response in the flow monitor. Pass collected context to Agent Assist before a transfer.
+- **Widgets and conferencing.** Supply fresh context for each widget channel, share images during WebRTC sessions and use a mobile agent's screen broadcast as a Vision source. Conference participants can follow live captions for the assistant's speech.
 
 ### Changed
 
-- **22–23 October · Phones and headsets.** Desktop provisioning checks server inventory and station ownership. Updated phone and headset artwork covers the expanded hardware catalog.
-- **6 November · Avatar voice.** Telnyx avatars now use WebRTC. The Telnyx WebRTC SDK moves to 2.28.2.
+- **Phones and headsets.** Desktop provisioning checks server inventory and station ownership. Updated phone and headset artwork covers the expanded hardware catalog.
+- **Avatar voice.** Telnyx avatars now use WebRTC. The Telnyx WebRTC SDK moves to 2.28.2.
 
 ### Fixed
 
-- **22–23 October.** Synchronized hold state between deskphones and desktop controls, preserved legacy phone configuration and kept the choice to continue without voice within the current sign-in session.
-- **24–25 October and 7 November.** Kept embedded widgets on the visible page, restricted assistant invitations to the controlling device and corrected avatar startup delays and unnecessary playback prompts.
+- Synchronized hold state between deskphones and desktop controls, preserved legacy phone configuration and kept the choice to continue without voice within the current sign-in session.
+- Kept embedded widgets on the visible page, restricted assistant invitations to the controlling device and corrected avatar startup delays and unnecessary playback prompts.
 
 ### Upgrade notes
 
