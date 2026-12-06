@@ -24,6 +24,7 @@ export const MONITOR_RAIL_ITEMS = [
   { id: "agents", label: "Agents", icon: IconUsers, description: "Agent status and live interactions" },
   { id: "queues", label: "Queues", icon: IconTrendingUp, description: "Queue performance and waiting interactions" },
   { id: "interactions", label: "Interactions", icon: IconMessages, description: "All live interactions, manual calls and consultation legs" },
+  { id: "processes", label: "Processes", icon: IconActivity, description: "Process stages, deadlines and incidents" },
   { id: "operations", label: "Operations", icon: IconShieldCheck, description: "Voice platform health and audited recovery" },
 ];
 

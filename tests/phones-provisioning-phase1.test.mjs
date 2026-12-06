@@ -2,6 +2,7 @@ import assert from "node:assert";
 import { describe, it } from "node:test";
 import { readFile } from "./helpers/ui-source.mjs";
 import { existsSync, readdirSync } from "node:fs";
+import { VENDOR_MODELS, modelCatalogEntry } from "../lib/hardphones/model-catalog.mjs";
 import {
   createPhoneSipConnection,
   clearPhoneSipConnectionCallerId,
@@ -209,7 +210,7 @@ describe("hard phones provisioning (Phase 1)", () => {
     assert.match(cfg, /account\.1\.user_name = gencredabc123/);
     assert.match(cfg, /account\.1\.password = secretpw/);
     assert.match(cfg, /account\.1\.sip_server\.1\.address = sip\.telnyx\.com/);
-    assert.match(cfg, /features\.action_uri\.enable = 0/);
+    assert.match(cfg, /features\.action_uri\.enable = 1/);
     assert.match(cfg, /action_url\.incoming_call = /);
     assert.match(cfg, /action_url\.call_terminated = /);
     assert.match(cfg, /static\.security\.user_password = admin:newadminpw/);
@@ -395,12 +396,13 @@ describe("hard phones provisioning (Phase 1)", () => {
     assert.match(code, /id: "logs"[\s\S]*label: "Logs"/);
     assert.match(code, /id: "bridges"[\s\S]*id: "logs"[\s\S]*id: "settings"/);
     assert.match(code, /MAC address/);
-    assert.match(code, /disabled=\{!draftValid \|\| saving \|\| \(!selectedPhone && \(!hardphoneConfig\.phoneAdminPasswordConfigured \|\| !hardphoneConfig\.outboundVoiceProfileConfigured\)\)\}/);
+    assert.match(code, /disabled=\{!draftValid \|\| saving \|\| !extension\.ready \|\| \(!selectedPhone && \(!hardphoneConfig\.phoneAdminPasswordConfigured \|\| !hardphoneConfig\.outboundVoiceProfileConfigured\)\)\}/);
     assert.match(code, /phoneDraftValid/);
     assert.match(code, /PHONE_MODEL_CATALOG/);
     assert.match(code, /PhoneModelPreview/);
     assert.match(code, /Full manufacturer documentation/);
-    assert.match(code, /\/images\/hardphones\/poly-vvx-450\.png/);
+    assert.match(code, /PhoneModelSelect/);
+    assert.equal(modelCatalogEntry("polycom", "VVX 450").image, "/images/hardphones/studio-v2/source/poly-vvx-450.png");
     assert.match(code, /VVX 101/);
     assert.match(code, /Edge E550/);
     assert.match(code, /420HD/);
@@ -438,46 +440,20 @@ describe("hard phones provisioning (Phase 1)", () => {
 
   });
 
-  it("bundles exact model artwork without the replaced inventory photos", async () => {
+  it("bundles studio artwork for every selectable model without legacy phone photos", () => {
     const base = new URL("..", import.meta.url).pathname;
     const files = readdirSync(`${base}public/images/hardphones`).filter((name) => /\.(png|jpe?g|webp)$/i.test(name));
-    const page = await src("lib/hardphones/model-catalog.mjs");
-
-    [
-      "yealink-t31p.png",
-      "yealink-t33g.png",
-      "yealink-t43u.png",
-      "yealink-t46u.png",
-      "yealink-t48u.png",
-      "yealink-t53w.png",
-      "yealink-t54w.png",
-      "yealink-t57w.png",
-      "yealink-t58w.png",
-      "audiocodes-405hd.png",
-      "audiocodes-425hd.png",
-      "audiocodes-430hd.png",
-      "audiocodes-c430hd.png",
-      "audiocodes-445hd.png",
-      "audiocodes-450hd.png",
-      "audiocodes-c450hd.png",
-    ].forEach((file) => assert.ok(files.includes(file), `missing ${file}`));
-
-    const studio = readdirSync(`${base}public/images/hardphones/studio-v2/source`);
-    for (const file of ["audiocodes-420hd.png", "audiocodes-440hd.png", "poly-vvx-300.png", "yealink-t22p.png"]) {
-      assert.ok(studio.includes(file), `missing studio artwork ${file}`);
-      assert.ok(!files.includes(file), `obsolete photograph ${file}`);
+    assert.deepStrictEqual(files, []);
+    for (const [vendor, models] of Object.entries(VENDOR_MODELS)) {
+      for (const model of models) {
+        const entry = modelCatalogEntry(vendor, model);
+        assert.ok(entry?.image, `${vendor} ${model}`);
+        for (const file of [entry.image, entry.thumbnail, entry.preview]) {
+          assert.match(file, /^\/images\/hardphones\/studio-v2\//);
+          assert.ok(existsSync(`${base}public${file}`), file);
+        }
+      }
     }
-
-    assert.match(page, /T54W[\s\S]*yealink-t54w\.png/);
-    assert.match(page, /T57W[\s\S]*yealink-t57w\.png/);
-    assert.match(page, /420HD[\s\S]*audiocodes-420hd\.png/);
-    assert.match(page, /425HD[\s\S]*audiocodes-425hd\.png/);
-    assert.match(page, /430HD[\s\S]*audiocodes-430hd\.png/);
-    assert.match(page, /440HD[\s\S]*audiocodes-440hd\.png/);
-    assert.match(page, /450HD[\s\S]*audiocodes-450hd\.png/);
-    assert.match(page, /C450HD[\s\S]*audiocodes-c450hd\.png/);
-    assert.doesNotMatch(page, /\["T53", "T53W", "T52S", "T54S", "T54W"\]\.includes\(model\)\) return "\/images\/hardphones\/yealink-t53w\.png"/);
-    assert.ok(files.length >= 30);
   });
 
   it("menu replaces CTI Testing with Phones Provisioning", async () => {

@@ -1,4 +1,8 @@
 "use client";
+import { intentSignal } from "@/lib/agent-assist/linked-intent.mjs";
+import { contextForFinal } from "@/lib/agent-assist/turn-context.mjs";
+import { UNRECOGNIZED_INTENT } from "@/lib/agent-assist/turn-analysis-config.mjs";
+import VisualPhotoGallery from "./VisualPhotoGallery";
 import { transcriptSpeaker, transcriptSpeakerLabel } from "@/lib/agent-assist/transcription-speaker.mjs";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
@@ -35,7 +39,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import useWorkflowStore, { useSlotsFilled } from "@/lib/stores/workflow-store";
 import useActiveCallStore from "@/lib/stores/active-call-store";
-import ReactMarkdown from "react-markdown";
+import InsightMarkdown from "./InsightMarkdown";
 import {
   ClipboardList,
   MessageSquare,
@@ -68,6 +72,8 @@ import {
 } from "lucide-react";
 import { notify } from "@/components/ToastNotify";
 import { normalizeLanguageCode as normalizeBaseLanguageCode } from "@/lib/language-code-utils";
+import { TranscriptTranslation, displayedTranslation } from "./TranscriptTranslation";
+import { configuredCallerLanguage, transcriptTranslationLanguages } from "@/lib/agent-assist/translation-languages.mjs";
 import { resolveSuggestedResponseTarget, isItemStillRelevantInStage } from "@/lib/agent-assist/suggestion-target-resolver.mjs";
 import { hasSlotValue, pickSlotValue, formatSlotDisplay } from "@/lib/agent-assist/slot-display.mjs";
 import { upsertSuggestionByTarget } from "@/lib/agent-assist/suggestion-dedup.mjs";
@@ -123,6 +129,7 @@ export function AgentAssistWorkflow({ interactionId, workflowId, interaction }) 
   // Map transcript id -> last analyzed text. Coalesced Flux fragments reuse the
   // same bubble id with longer text; comparing text lets us re-queue analyze.
   const analyzedTranscriptionIdsRef = useRef(new Map());
+  const intentSignalRef = useRef(null);
   // Per-bubble debounce state plus a bounded latest-value queue. A single
   // global trailing timer could be reset forever by unrelated STT partials;
   // a promise-per-event FIFO could then preserve obsolete versions of a
@@ -165,23 +172,12 @@ export function AgentAssistWorkflow({ interactionId, workflowId, interaction }) 
     ...(activeCall?.metadata || {}),
     ...(contactCenter?.metadata || {}),
   };
-  const callerLanguage = normalizeBaseLanguageCode(interactionMetadata.caller_language, { fallback: null });
-  const agentLanguage = normalizeBaseLanguageCode(interactionMetadata.agent_language, { fallback: null });
+  const callerLanguage = configuredCallerLanguage(interactionMetadata)
+    || normalizeBaseLanguageCode(interactionMetadata.caller_language, { fallback: null, preserveAuto: false });
+  const agentLanguage = normalizeBaseLanguageCode(interactionMetadata.agent_language, { fallback: null, preserveAuto: false });
 
   const translationLanguages = useMemo(() => {
-    if (!Array.isArray(transcriptions)) return null;
-    const finalWithTranslation = transcriptions.filter(
-      (t) => t?.isFinal && t?.translation?.text,
-    );
-    if (finalWithTranslation.length === 0) return null;
-    const latest = finalWithTranslation[finalWithTranslation.length - 1];
-    return {
-      sourceLanguage:
-        latest?.translation?.sourceLanguage ||
-        latest?.translation?.detectedSourceLanguage ||
-        null,
-      targetLanguage: latest?.translation?.targetLanguage || null,
-    };
+    return transcriptTranslationLanguages(transcriptions || []);
   }, [transcriptions]);
 
   const workflowDataActionButtons = useMemo(
@@ -377,6 +373,9 @@ export function AgentAssistWorkflow({ interactionId, workflowId, interaction }) 
         sessionId: currentSessionId,
         transcriptions: currentTranscriptions.filter(t => t.isFinal).map(t => ({
           id: t.id,
+          transcriptionKey: t.transcriptionKey,
+          translationExpected: t.translationExpected,
+          translation: t.translation || undefined,
           transcript: t.transcript,
           track: t.track,
           timestamp: t.timestamp,
@@ -492,15 +491,25 @@ export function AgentAssistWorkflow({ interactionId, workflowId, interaction }) 
         const queued = Array.from(analysisQueueRef.current.values());
         analysisQueueRef.current.clear();
         const activeInteractionId = useWorkflowStore.getState().activeInteractionId;
-        const currentBatch = queued.filter((item) => item.interactionId === activeInteractionId);
-        if (currentBatch.length === 0) continue;
+        const active = queued.filter((item) => item.interactionId === activeInteractionId);
+        if (active.length === 0) continue;
         try {
-          await analyzeTranscriptBatch(currentBatch.map(({ transcriptionId, transcript, speaker, recentContext }) => ({
-            transcriptionId,
-            transcript,
-            speaker,
-            recentContext,
+          const currentBatch = active.filter(item => !item.intentOnly);
+          if (currentBatch.length) await analyzeTranscriptBatch(currentBatch.map(({ transcriptionId, transcript, speaker, speech, intervening, recentContext }) => ({
+            transcriptionId, transcript, speaker, speech, intervening, recentContext,
           })));
+          for (const signal of active.filter(item => item.intentOnly)) {
+            const state = useWorkflowStore.getState();
+            if (state.activeInteractionId !== signal.interactionId || signal.sessionId !== state.session?.id) continue;
+            const latest = transcriptionsRef.current;
+            const turn = latest.find(t => t.id === signal.transcriptionId);
+            const fresh = intentSignal(state.session, turn, latest);
+            const status = state.itemStatuses?.[signal.intentItemId];
+            if (fresh && fresh.intent === signal.intent && fresh.transcript === signal.transcript &&
+                !status?.is_manual_edit && status?.status !== "suggested" && status?.extracted_value !== signal.intent) {
+              await analyzeTranscriptBatch([fresh]);
+            }
+          }
         } catch (err) {
           console.error("[AgentAssistWorkflow] Analysis error:", err);
         }
@@ -518,7 +527,8 @@ export function AgentAssistWorkflow({ interactionId, workflowId, interaction }) 
 
   const enqueueAnalysis = useCallback((utterance) => {
     // Map.set replaces a stale queued version of the same growing STT bubble.
-    analysisQueueRef.current.set(utterance.transcriptionId, utterance);
+    if (utterance.intentOnly) analysisQueueRef.current.set("intent:" + utterance.transcriptionId, utterance);
+    else analysisQueueRef.current.set(utterance.transcriptionId, utterance);
     if (!analysisDrainRunningRef.current && !analysisDrainTimerRef.current) {
       // A tiny collection window preserves batching for finals that become due
       // together without materially increasing user-visible latency.
@@ -538,7 +548,7 @@ export function AgentAssistWorkflow({ interactionId, workflowId, interaction }) 
       if (!transcription?.isFinal || !transcription?.id) return false;
       // These utterances were already analyzed by the previous agent segment;
       // the durable workflow session loaded above contains their effects.
-      if (transcription.historyHydrated === true) return false;
+      if (transcription.historyHydrated === true || (session.adaptive_assist && transcription.supersededInterim)) return false;
       const prevText = analyzedTranscriptionIdsRef.current.get(transcription.id);
       if (prevText === undefined) return true;
       // Coalesce grew the bubble — re-analyze the merged utterance.
@@ -559,11 +569,13 @@ export function AgentAssistWorkflow({ interactionId, workflowId, interaction }) 
       const existing = pendingAnalysisTimersRef.current.get(transcription.id);
       // An unrelated partial/final changed the array, but this bubble did not:
       // keep its original timer instead of globally restarting the debounce.
-      if (existing?.text === text) continue;
+      if (existing?.text === text && (!session.adaptive_assist || existing.speechFinal === transcription.speechFinal)) continue;
       if (existing) clearTimeout(existing.timer);
       const firstSeenAt = existing?.firstSeenAt || now;
       const elapsed = now - firstSeenAt;
-      const delay = Math.max(0, Math.min(500, 1500 - elapsed));
+      const delay = session.adaptive_assist && transcription.speechFinal !== false && (!existing || transcription.speechFinal === true)
+        ? 0
+        : Math.max(0, Math.min(500, 1500 - elapsed));
       const timer = setTimeout(() => {
         pendingAnalysisTimersRef.current.delete(transcription.id);
         const latest = transcriptionsRef.current;
@@ -572,19 +584,30 @@ export function AgentAssistWorkflow({ interactionId, workflowId, interaction }) 
         const currentText = String(current.transcript || "");
         analyzedTranscriptionIdsRef.current.set(current.id, currentText);
         const at = latest.findIndex((item) => item?.id === current.id);
-        const recentContext = (at > 0 ? latest.slice(0, at) : [])
+        const timed = session.adaptive_assist ? contextForFinal(latest, current) : null;
+        const recentContext = timed?.recentContext ?? (at > 0 ? latest.slice(0, at) : [])
           .filter((item) => item?.isFinal && item?.transcript)
-          .slice(-4)
-          .map((item) => ({ speaker: item.track, text: item.transcript }));
+          .slice(-4).map((item) => ({ speaker: item.track, text: item.transcript }));
         enqueueAnalysis({
           transcriptionId: current.id,
           interactionId,
           transcript: currentText,
           speaker: current.track,
           recentContext,
+          speech: !!(current.provider || current.model || current.speechFinal != null || current.callControlId),
+          intervening: timed?.intervening,
         });
       }, delay);
-      pendingAnalysisTimersRef.current.set(transcription.id, { timer, text, firstSeenAt });
+      pendingAnalysisTimersRef.current.set(transcription.id, { timer, text, firstSeenAt, speechFinal: transcription.speechFinal });
+    }
+    if (session.adaptive_assist && session.intent_item_id) {
+      const last = transcriptions.findLast(t => !t.historyHydrated && ["customer","inbound"].includes(t.track));
+      const signal = intentSignal(session,last,transcriptions);
+      const key = signal && JSON.stringify([session.id,signal.transcriptionId,signal.intent,signal.transcript]);
+      if (signal && key !== intentSignalRef.current) {
+        intentSignalRef.current = key;
+        enqueueAnalysis({...signal,interactionId,sessionId:session.id});
+      }
     }
   }, [session, transcriptions, assistConfig.auto_detect_completion, interactionId, enqueueAnalysis]);
 
@@ -607,21 +630,15 @@ export function AgentAssistWorkflow({ interactionId, workflowId, interaction }) 
       itemStatuses,
       slotsFilled,
       transcriptions,
+      adaptive: session?.adaptive_assist === true,
     });
-  }, [stages, itemStatuses, slotsFilled, transcriptions]);
+  }, [stages, itemStatuses, slotsFilled, transcriptions, session?.adaptive_assist]);
 
   // Click slot -> jump transcript to exact utterance
   const [jumpTarget, setJumpTarget] = useState({ transcriptId: null, nonce: 0 });
   const requestJumpToUtterance = useCallback((sourceUtterance) => {
     const id = findTranscriptIdForUtterance(transcriptions, sourceUtterance);
-    if (!id) {
-      notify({
-        title: "Transcript not found",
-        description: "No matching utterance in the transcript yet",
-        variant: "info",
-      });
-      return;
-    }
+    if (!id) return;
     setJumpTarget((prev) => ({ transcriptId: id, nonce: prev.nonce + 1 }));
   }, [transcriptions]);
 
@@ -688,8 +705,8 @@ export function AgentAssistWorkflow({ interactionId, workflowId, interaction }) 
       {translationEnabled && (
         <div className="shrink-0 mb-3">
           <TranslationIndicator
-            sourceLanguage={callerLanguage || translationLanguages?.sourceLanguage}
-            targetLanguage={agentLanguage || translationLanguages?.targetLanguage}
+            sourceLanguage={callerLanguage || translationLanguages?.callerLanguage}
+            targetLanguage={agentLanguage || translationLanguages?.agentLanguage}
           />
         </div>
       )}
@@ -708,6 +725,7 @@ export function AgentAssistWorkflow({ interactionId, workflowId, interaction }) 
       <div className="flex gap-4 flex-1 min-h-0 min-w-0 overflow-hidden">
         {/* Left: Workflow Stages & Items */}
         <WorkflowStagesCard
+          aiCallControlId={aiCallControlId}
           stages={stages}
           itemStatuses={itemStatuses}
           isAnalyzing={isAnalyzing}
@@ -718,6 +736,7 @@ export function AgentAssistWorkflow({ interactionId, workflowId, interaction }) 
           showLlmConfidence={showLlmConfidence}
           showExpandedStages={assistConfig.show_expanded_stages === true}
           onJumpToUtterance={requestJumpToUtterance}
+          transcriptions={transcriptions}
         />
 
         {/* Center: Live Transcription */}
@@ -731,6 +750,7 @@ export function AgentAssistWorkflow({ interactionId, workflowId, interaction }) 
 
         {/* Right: Suggested Response (single) */}
         <SuggestedResponseCard 
+          key={session.id}
           currentSlot={currentSuggestionTarget} 
           onSuggestionsChange={handleSuggestionsChange}
           isAiAssisted={aiHandoff.isAiAssisted}
@@ -975,7 +995,7 @@ function AiSummaryPanel({ summary, sentiment }) {
 
   return (
     <Collapsible open={isOpen} onOpenChange={setIsOpen}>
-      <Card className="border border-violet-500/30 bg-violet-500/5">
+      <Card className="border border-border bg-card">
         <CollapsibleTrigger className="w-full">
           <CardHeader className="py-3 px-4 cursor-pointer hover:bg-violet-500/10 transition-colors">
             <CardTitle className="text-sm font-medium flex items-center gap-2">
@@ -1003,48 +1023,26 @@ function AiSummaryPanel({ summary, sentiment }) {
             <div className="grid grid-cols-2 gap-4">
               {/* Summary Column */}
               {summary && (
-                <div className="space-y-2">
+                <div className="min-w-0 space-y-2">
                   <div className="flex items-center gap-2">
                     <MessageSquare className="h-4 w-4 text-sky-500" />
                     <span className="text-sm font-medium">{tUi("Call Summary")}</span>
                   </div>
                   <div className="prose prose-xs dark:prose-invert max-w-none bg-muted/50 rounded-lg p-3 max-h-40 overflow-y-auto">
-                    <ReactMarkdown
-                      components={{
-                        h1: ({ ...props }) => <h1 className="text-sm font-bold mb-2" {...props} />,
-                        h2: ({ ...props }) => <h2 className="text-sm font-bold mb-2" {...props} />,
-                        p: ({ ...props }) => <p className="text-xs leading-relaxed mb-2" {...props} />,
-                        ul: ({ ...props }) => <ul className="list-disc list-inside text-xs mb-2" {...props} />,
-                        li: ({ ...props }) => <li className="mb-0.5" {...props} />,
-                        strong: ({ ...props }) => <strong className="font-bold" {...props} />,
-                      }}
-                    >
-                      {summary}
-                    </ReactMarkdown>
+                    <InsightMarkdown compact>{summary}</InsightMarkdown>
                   </div>
                 </div>
               )}
 
               {/* Sentiment Column */}
               {sentiment && (
-                <div className="space-y-2">
+                <div className="min-w-0 space-y-2">
                   <div className="flex items-center gap-2">
                     <Heart className="h-4 w-4 text-rose-500" />
                     <span className="text-sm font-medium">{tUi("Sentiment Analysis")}</span>
                   </div>
                   <div className="prose prose-xs dark:prose-invert max-w-none bg-muted/50 rounded-lg p-3 max-h-40 overflow-y-auto">
-                    <ReactMarkdown
-                      components={{
-                        h1: ({ ...props }) => <h1 className="text-sm font-bold mb-2" {...props} />,
-                        h2: ({ ...props }) => <h2 className="text-sm font-bold mb-2" {...props} />,
-                        p: ({ ...props }) => <p className="text-xs leading-relaxed mb-2" {...props} />,
-                        ul: ({ ...props }) => <ul className="list-disc list-inside text-xs mb-2" {...props} />,
-                        li: ({ ...props }) => <li className="mb-0.5" {...props} />,
-                        strong: ({ ...props }) => <strong className="font-bold" {...props} />,
-                      }}
-                    >
-                      {sentiment}
-                    </ReactMarkdown>
+                    <InsightMarkdown compact>{sentiment}</InsightMarkdown>
                   </div>
                 </div>
               )}
@@ -1115,7 +1113,7 @@ function getStageVerificationAlert(stage, itemStatuses, completedBlinkStageIds =
 /**
  * Workflow Stages Card with Accordions
  */
-function WorkflowStagesCard({ stages, itemStatuses, isAnalyzing, onCompleteItem, onSkipItem, aiSlotsDetails = {}, slotsFilled = {}, showLlmConfidence = true, showExpandedStages = false, onJumpToUtterance }) {
+function WorkflowStagesCard({ aiCallControlId, stages, itemStatuses, isAnalyzing, onCompleteItem, onSkipItem, aiSlotsDetails = {}, slotsFilled = {}, showLlmConfidence = true, showExpandedStages = false, onJumpToUtterance, transcriptions = [] }) {
   const tUi = useUiText();
   // Track which stage is expanded (user can manually toggle)
   const [expandedStage, setExpandedStage] = useState(null);
@@ -1383,6 +1381,7 @@ function WorkflowStagesCard({ stages, itemStatuses, isAnalyzing, onCompleteItem,
                           const isInferred = completedBy === "inferred";
                           // Source utterance used to jump to the matching transcript bubble
                           const sourceUtteranceForJump = status?.source_transcript || aiSlotInfo?.source_utterance || null;
+                          const canJumpToUtterance = Boolean(onJumpToUtterance && findTranscriptIdForUtterance(transcriptions, sourceUtteranceForJump));
                           // Preview of the question this item would ask, shown on hover over
                           // the label. Static lookup (same resolver the suggested-response
                           // panel uses for its fast path) — no LLM call, no dependency on
@@ -1501,27 +1500,26 @@ function WorkflowStagesCard({ stages, itemStatuses, isAnalyzing, onCompleteItem,
                                           <X className="h-3.5 w-3.5" />
                                         </Button>
                                       </div>
+                                    ) : item.slot_name === "photo_documentation" && aiCallControlId ? (
+                                      <VisualPhotoGallery callControlId={aiCallControlId}/>
                                     ) : (hasSlotValue(slotValue) || hasAlternatives) ? (
                                       <div className="flex items-center gap-1.5 flex-wrap">
-                                        {sourceUtteranceForJump ? (
-                                          <>
+                                        <span className="text-sm font-medium text-foreground break-words min-w-0">
+                                          {formatSlotDisplay(slotValue, item.slot_type, tUi)}
+                                        </span>
+                                        {canJumpToUtterance && (
                                             <button
                                               type="button"
                                               title={tUi("Jump to transcript")}
-                                              className="text-sm font-medium truncate hover:underline cursor-pointer text-left"
+                                              aria-label={tUi("Jump to transcript")}
+                                              className="shrink-0 rounded p-1 text-muted-foreground hover:text-foreground focus-visible:outline focus-visible:outline-2"
                                               onClick={(e) => {
                                                 e.stopPropagation();
                                                 onJumpToUtterance?.(sourceUtteranceForJump);
                                               }}
                                             >
-                                              {formatSlotDisplay(slotValue, item.slot_type, tUi)}
+                                              <MessageSquare className="h-3 w-3" aria-hidden="true" />
                                             </button>
-                                            <MessageSquare className="h-3 w-3 text-muted-foreground shrink-0" aria-hidden="true" />
-                                          </>
-                                        ) : (
-                                          <span className="text-sm font-medium text-foreground">
-                                            {formatSlotDisplay(slotValue, item.slot_type, tUi)}
-                                          </span>
                                         )}
                                         {/* Pending correction: the analyzer heard a replacement
                                             for an already-captured value. The old value stays
@@ -1938,6 +1936,8 @@ function TranscriptionBubble({ transcription, translationConfig, interactionId, 
   const intent = transcription.intent;
   const sttConfidencePercent = formatSttConfidencePercent(transcription.confidence);
   const [isSpeaking, setIsSpeaking] = useState(false);
+  const speechRetry = useRef(null);
+  const [audioRetryQueued, setAudioRetryQueued] = useState(false);
   const isInterim = !transcription.isFinal;
 
   const SentimentIcon = sentiment === "positive" ? Smile :
@@ -1950,21 +1950,17 @@ function TranscriptionBubble({ transcription, translationConfig, interactionId, 
     : "text-amber-600 dark:text-amber-400 border-amber-500/40 bg-amber-500/10";
 
   const translation = transcription.translation;
-  // Hide identity translations (same language / model echo) — they look like
-  // duplicate transcript bubbles under the original line.
-  const translationText = String(translation?.text || "").replace(/\s+/g, " ").trim();
-  const originalText = String(transcription.transcript || "").replace(/\s+/g, " ").trim();
-  const showTranslation =
-    Boolean(translationText) &&
-    translationText.toLowerCase() !== originalText.toLowerCase();
+  const translationText = displayedTranslation(transcription);
+  const showTranslation = Boolean(translationText);
   const autoSendEnabled = translationConfig?.auto_send_response === true;
-  const manualAllowed = !isAssistant && showTranslation && !autoSendEnabled;
+  const manualAllowed = !isAssistant && showTranslation && (!autoSendEnabled || (translation.audioStatus === "failed" && !audioRetryQueued));
 
   const handleSpeakTranslation = async () => {
     if (!manualAllowed || !interactionId || !transcription.callControlId || !translationText) return;
 
     try {
       setIsSpeaking(true);
+      speechRetry.current ||= translation.audioRetry || { playbackId: crypto.randomUUID(), nextChunk: 0 };
       const resp = await fetch("/api/agent-assist/workflow/speak-translation", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -1974,13 +1970,17 @@ function TranscriptionBubble({ transcription, translationConfig, interactionId, 
           text: translationText,
           targetLanguage: translation.targetLanguage || null,
           targetLeg: isCustomer ? "agent" : "caller",
+          retry: speechRetry.current,
         }),
       });
 
       if (!resp.ok) {
         const data = await resp.json().catch(() => ({}));
+        if (data.retry) speechRetry.current = data.retry;
         throw new Error(data?.error || "Failed to speak translation");
       }
+      speechRetry.current = null;
+      setAudioRetryQueued(true);
     } catch (err) {
       notify({
         title: "TTS failed",
@@ -2018,12 +2018,7 @@ function TranscriptionBubble({ transcription, translationConfig, interactionId, 
       </div>
 
       {/* Translation bubble */}
-      {showTranslation && (
-        <div className={`max-w-[90%] rounded-xl px-3 py-2 mt-1 border border-border bg-muted/40 text-foreground ${
-          isCustomer ? "rounded-tl-sm" : "rounded-tr-sm"
-        }`}>
-          <div className="flex items-center gap-2">
-            <p className="text-sm leading-relaxed flex-1">{translationText}</p>
+      <TranscriptTranslation turn={transcription} isCustomer={isCustomer}>
             {manualAllowed && (
               <Button
                 type="button"
@@ -2037,9 +2032,7 @@ function TranscriptionBubble({ transcription, translationConfig, interactionId, 
                 <Volume2 className="h-3.5 w-3.5" />
               </Button>
             )}
-          </div>
-        </div>
-      )}
+      </TranscriptTranslation>
 
       {/* Intent, sentiment, and STT confidence badges */}
       {(intent || sentiment || (showSttConfidence && sttConfidencePercent !== null)) && (
@@ -2058,7 +2051,7 @@ function TranscriptionBubble({ transcription, translationConfig, interactionId, 
           {intent && (
             <Badge variant="outline" className="text-[10px] text-violet-600 dark:text-violet-400 border-violet-500/40">
               <Target className="h-3 w-3 mr-1" />
-              {intent}
+              {intent === UNRECOGNIZED_INTENT ? tUi("Unrecognized") : intent}
             </Badge>
           )}
           {sentiment && (
@@ -2088,6 +2081,23 @@ function formatSttConfidencePercent(confidence) {
  */
 async function generateSuggestion(stage, item, session, transcriptions, { isAiAssisted = false, slotsFilled = {}, isFirstItem = false, targetMode = null, conversationContext = null, blockedItem = null, itemStatus = null } = {}) {
   try {
+    // Opening/handoff, read-back, prerequisite and confirmation scripts keep
+    // the server's specialized wording. Standard collection has no network wait.
+    if (session?.adaptive_assist && !isFirstItem && item.type === "slot" && targetMode === "collect_missing_slot") {
+      const text = resolveFastSuggestionTemplate({
+        itemType: item.type, itemLabel: item.label, slotName: item.slot_name,
+        suggestionTemplate: item.suggestion_template, itemPromptHint: item.prompt_hint, itemHints: item.hints,
+        targetMode, agentName: session.agent_name, brandName: session.brand_name, prefilledSlots: slotsFilled,
+        slotTemplates: Object.create(null), allowGenericSlot: false,
+      });
+      const prompt = text || (item.label?.trim().endsWith("?") ? item.label.trim() :
+        item.label?.trim() ? "Could you provide the " + item.label.trim().toLowerCase() + "?" : null);
+      if (prompt && !prompt.includes("{{")) return {
+        id: item.id + "-" + Date.now(), text: prompt, stageName: stage.name, itemId: item.id,
+        itemLabel: item.label, itemType: item.type, slotOptions: Array.isArray(item.slot_options) ? item.slot_options : null,
+        timestamp: new Date(), model: "local-template", targetMode, reason: conversationContext?.reason,
+      };
+    }
     // Prepare conversation context (last 5 messages)
     const previousConversation = transcriptions
       .filter(t => t.isFinal)
@@ -2112,6 +2122,7 @@ async function generateSuggestion(stage, item, session, transcriptions, { isAiAs
         slotOptions: Array.isArray(item.slot_options) ? item.slot_options : null,
         suggestionTemplate: item.suggestion_template || item.suggestionTemplate || null,
         workflowId: session?.workflow_id,
+        adaptive: session?.adaptive_assist === true,
         agentName: session?.agent_name || "the agent",
         brandName: session?.brand_name,
         previousConversation,
@@ -2323,10 +2334,10 @@ function SuggestedResponseCard({ currentSlot, onSuggestionsChange, isAiAssisted,
   const generatingSuggestionCountRef = useRef(0);
   const scrollRef = useRef(null);
   const endRef = useRef(null);
-  // Set of target keys already generated this session. Using a set (not a single
-  // last-key ref) prevents the same guide being appended twice when the resolved
-  // target oscillates back to a previously-suggested one (A -> B -> A).
+  // Deduplicate only within the active revision. Returning to a previously
+  // removed target must always restore a visible guide.
   const generatedTargetKeysRef = useRef(new Set());
+  const activeRequestRef = useRef(null);
   const prevAiDataReceivedRef = useRef(false);
   // Track whether the handoff greeting has already been sent (or is in-flight)
   // to avoid race condition where suggestions.length===0 still sees 0 mid-flight
@@ -2356,10 +2367,12 @@ function SuggestedResponseCard({ currentSlot, onSuggestionsChange, isAiAssisted,
   // Fix 3: On AI-assisted calls, defer suggestion generation until AI data is received
   // to avoid generating suggestions for slots AI may have already filled.
   useEffect(() => {
-    if (!currentSlot) return;
+    if (!currentSlot || (isAiAssisted && aiDataLoading)) {
+      activeRequestRef.current = null;
+      generatedTargetKeysRef.current.clear();
+      return;
+    }
 
-    // Fix 3: Wait for AI context before generating first suggestion on AI-assisted calls
-    if (isAiAssisted && aiDataLoading) return;
     
     const { stage, item, targetMode, conversationContext, blockedItem, itemStatus } = currentSlot;
     // matchedItemId and conversationContext.reason are intentionally excluded:
@@ -2400,55 +2413,11 @@ function SuggestedResponseCard({ currentSlot, onSuggestionsChange, isAiAssisted,
       isReadBackTarget ? JSON.stringify(readBackSlots) : "",
     ].join(":");
 
-    // Only generate for a target key we haven't already generated for. A set
-    // (rather than just the previous key) is what prevents duplicate guides when
-    // the resolved target oscillates back to a previously-suggested one.
-    //
-    // However, when a low-confidence slot value oscillates (e.g.
-    // "General Hospital" → "General Hospital in San Francisco" → "General
-    // Hospital"), the value component of the key changes on the refinement but
-    // reverts to the original on the last oscillation. The Set would block
-    // regenerating for the reverted key, even though the prior suggestion's
-    // context (the intermediate value) is now stale. Fix: when the same item+mode
-    // was previously generated with a DIFFERENT value, invalidate the old key so
-    // the reverted value triggers a fresh suggestion.
-    const baseKey = [
-      item.id,
-      targetMode || "default",
-      blockedItem?.id || "none",
-    ].join(":");
-    const currentValue = itemStatus?.extracted_value ?? itemStatus?.value ?? "none";
-    // Check if we previously generated for this item+mode with a different value
-    let staleKey = null;
-    for (const existingKey of generatedTargetKeysRef.current) {
-      if (existingKey === targetKey) continue;
-      const existingParts = existingKey.split(":");
-      const existingBase = existingParts.slice(0, 3).join(":");
-      if (existingBase === baseKey && existingParts[3] !== String(currentValue)) {
-        staleKey = existingKey;
-        break;
-      }
+    if (activeRequestRef.current?.key !== targetKey) {
+      activeRequestRef.current = { key: targetKey };
+      generatedTargetKeysRef.current.clear();
     }
-    if (staleKey) {
-      generatedTargetKeysRef.current.delete(staleKey);
-    }
-    // The read-back target bypasses the "already generated" Set gate entirely
-    // and just always regenerates on every dependency change. It's a free,
-    // instant deterministic template (no LLM call), so there's no cost to
-    // regenerating on every render where something relevant changed — and
-    // this sidesteps a whole class of key-comparison bugs (React can apply
-    // itemStatuses and slots_filled from the SAME analyze response in
-    // separate renders, so the effect can transiently run with an
-    // inconsistent in-between snapshot, e.g. is_correction already cleared
-    // but slots_filled not yet updated — producing a key equal to neither the
-    // pre- nor post-correction key, and various historical variants of this
-    // logic have each let some such interleaving silently skip regenerating
-    // the final, correct content). Not adding a read-back key to the Set also
-    // avoids it growing by one entry per distinct snapshot for the rest of
-    // the call. Correctness is guaranteed downstream instead: the .then()
-    // freshness check below discards a response whose snapshot has gone
-    // stale by the time it resolves, and upsertSuggestionByTarget is a no-op
-    // when the regenerated text is identical to what's already displayed.
+    const revision = activeRequestRef.current;
     if (isReadBackTarget || !generatedTargetKeysRef.current.has(targetKey)) {
       if (!isReadBackTarget) generatedTargetKeysRef.current.add(targetKey);
 
@@ -2469,7 +2438,7 @@ function SuggestedResponseCard({ currentSlot, onSuggestionsChange, isAiAssisted,
         itemStatus,
       })
         .then((newSuggestion) => {
-          if (!newSuggestion) return;
+          if (!newSuggestion || activeRequestRef.current !== revision) return;
           // Fix 5: If the slot was completed while the request was in-flight,
           // discard the suggestion. Read store state directly (not a ref or
           // closure) so this check is never stale at promise resolution time.
@@ -2507,6 +2476,7 @@ function SuggestedResponseCard({ currentSlot, onSuggestionsChange, isAiAssisted,
           });
         })
         .catch((err) => {
+          if (activeRequestRef.current === revision) generatedTargetKeysRef.current.delete(targetKey);
           console.error("[SuggestedResponseCard] Failed to generate suggestion:", err);
         })
         .finally(() => {
@@ -2629,12 +2599,16 @@ function SuggestedResponseCard({ currentSlot, onSuggestionsChange, isAiAssisted,
       });
   }, [itemStatuses, slotsFilled, stages, session, transcriptions, isAiAssisted, onSuggestionsChange]);
 
-  // Auto-scroll to bottom when new suggestions added
+  const current = suggestions.find(s => currentSlot && s.itemId === currentSlot.item.id &&
+    s.targetMode === currentSlot.targetMode && !(isAiAssisted && aiDataLoading));
+  const orderedSuggestions = current ? [...suggestions.filter(s => s !== current), current] : suggestions;
+
+  // Scroll on target switches even if the history length did not change.
   useEffect(() => {
     if (suggestions.length > 0) {
       endRef.current?.scrollIntoView({ behavior: "smooth" });
     }
-  }, [suggestions.length]);
+  }, [suggestions.length, current?.id]);
 
   const handleCopy = (suggestion) => {
     navigator.clipboard.writeText(suggestion.text);
@@ -2694,9 +2668,9 @@ function SuggestedResponseCard({ currentSlot, onSuggestionsChange, isAiAssisted,
               </div>
             ) : (
               <>
-                {suggestions.map((suggestion, index) => {
+                {orderedSuggestions.map((suggestion) => {
                   const isCopied = copiedId === suggestion.id;
-                  const isLatest = index === suggestions.length - 1;
+                  const isLatest = suggestion === current;
                   
                   return (
                     <div

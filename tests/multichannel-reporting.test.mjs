@@ -98,7 +98,9 @@ const scope = {
   agentId: null,
 };
 test("catalogue separates release gates, viewer families and capabilities", () => {
-  assert.deepEqual(RELEASED_CHANNELS, ["voice", "chat", "email", "whatsapp", "sms", "video"]);
+  assert.deepEqual(RELEASED_CHANNELS, ["voice", "chat", "email", "whatsapp", "sms", "video", "task"]);
+  assert.equal(parseChannel("task"), "task");
+  assert.equal(channelDefinition("task").viewer, "task");
   assert.equal(channelDefinition("video").viewer, "video");
   assert.equal(channelDefinition("video").family, "video");
   assert.equal(channelDefinition("video").lifecycle, "native");

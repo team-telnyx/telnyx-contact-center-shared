@@ -12,7 +12,6 @@ import { HandoffProblemNote } from "@/components/contact-center/handoff/HandoffP
 import { getHeadsetControlService, getHeadsetAudioRouter, refreshHeadsetAudioDevices, selectAudioCallControl, selectHeadsetControlDevice } from "@/lib/headsets/client-headset-service";
 import { headsetControlReady, headsetDeviceKey } from "@/lib/headsets/headset-control-service.mjs";
 import { headsetCallInProgress } from "@/lib/headsets/call-controller.mjs";
-import { shouldAutoOpenAudioSuggestion } from "@/lib/headsets/audio-device-discovery.mjs";
 import { createHeadsetDiagnostics } from "@/lib/headsets/diagnostics.mjs";
 import useHeadsetStore from "@/lib/stores/headset-store";
 import useActiveCallStore from "@/lib/stores/active-call-store";
@@ -36,7 +35,8 @@ const subscribeModelPreferences = listener => {
 export function HeadsetStatusBadge() {
   const tUi = useUiText();
   const [open, setOpen] = useState(false);
-  const [quickOpen, setQuickOpen] = useState(() => shouldAutoOpenAudioSuggestion(useHeadsetStore.getState().audioSuggestion, null, useActiveCallStore.getState()));
+  const [quickOpen, setQuickOpen] = useState(false);
+  const [seenChange, setSeenChange] = useState(null);
   const triggerRef = useRef(null);
   const [working, setWorking] = useState(false);
   const [problem, setProblem] = useState(null);
@@ -60,9 +60,14 @@ export function HeadsetStatusBadge() {
     window.dispatchEvent(new Event("headsets:model-change"));
   };
   useEffect(() => { if (open || quickOpen) void refreshHeadsetAudioDevices(); }, [open, quickOpen]);
-  useEffect(() => useHeadsetStore.subscribe((next, previous) => {
-    if (shouldAutoOpenAudioSuggestion(next.audioSuggestion, previous.audioSuggestion, useActiveCallStore.getState())) setQuickOpen(true);
-  }), []);
+  // A device event may only mark the trigger. Opening the panel is always a user action.
+  const change = audio.error || audioSuggestion || audio.notice;
+  const notice = audio.error ? tUi(audio.error) : audioSuggestion ? tUi("New audio device detected") : audio.notice && tUi(audio.notice);
+  const unread = change && change !== seenChange && !quickOpen && !open;
+  const toggleQuick = next => {
+    setSeenChange(change);
+    setQuickOpen(next);
+  };
   const run = async operation => {
     setWorking(true); setProblem(null);
     try { await operation(); } catch (err) { setProblem(err.message); }
@@ -94,11 +99,15 @@ export function HeadsetStatusBadge() {
     : status === "connecting" ? "Connecting to headsets" : status === "in-use" ? "Controls in another tab" : "Choose a headset";
   return (
     <>
-      <Popover open={quickOpen} onOpenChange={setQuickOpen}>
+      <Popover open={quickOpen} onOpenChange={toggleQuick}>
         <PopoverTrigger asChild>
-          <button ref={triggerRef} type="button" title={tUi(statusText)} aria-label={tUi("Headset controls")} data-testid="headset-trigger"
+          <button ref={triggerRef} type="button" title={unread ? notice : tUi(statusText)} aria-label={tUi("Headset controls")} aria-describedby={unread ? "headset-change" : undefined} data-testid="headset-trigger"
             className={`relative grid h-7 w-7 place-items-center rounded-full border transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-telnyx-green ${ready && sync !== "error" ? "border-telnyx-green text-emerald-700 dark:text-telnyx-green" : "border-border text-muted-foreground"}`}>
             <Headphones className="size-4" />
+            {unread && <span id="headset-change" role="status" data-testid="headset-change"
+              className={`absolute -right-0.5 -top-0.5 size-2.5 rounded-full border border-background ${audio.error ? "bg-red-500" : "bg-amber-400"}`}>
+              <span className="sr-only">{notice}</span>
+            </span>}
           </button>
         </PopoverTrigger>
         <PopoverContent data-testid="headset-quick-panel" align="end" side="bottom" sideOffset={10} collisionPadding={12}
@@ -107,7 +116,7 @@ export function HeadsetStatusBadge() {
           <div className="mb-3 flex items-center gap-2 border-b pb-3">
             <HeadsetArtwork device={display.artworkDevice} className="size-16" />
             <div className="min-w-0 flex-1"><p className="text-sm font-semibold leading-snug break-words">{display.name || tUi("Headset")}</p>{display.adapterName && <p className="mt-1 text-xs text-muted-foreground">{tUi("via {value0}", { value0: display.adapterName })}</p>}<p className="mt-1 text-xs text-muted-foreground" role="status">{tUi(statusText)}</p></div>
-            <button type="button" aria-label={tUi("Headset settings and tests")} title={tUi("Headset settings and tests")} data-testid="headset-settings" onClick={() => { setQuickOpen(false); setOpen(true); }}
+            <button type="button" aria-label={tUi("Headset settings and tests")} title={tUi("Headset settings and tests")} data-testid="headset-settings" onClick={() => { toggleQuick(false); setOpen(true); }}
               className="shrink-0 rounded-full p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-telnyx-green"><Settings className="size-5" /></button>
           </div>
           <div className="space-y-3">

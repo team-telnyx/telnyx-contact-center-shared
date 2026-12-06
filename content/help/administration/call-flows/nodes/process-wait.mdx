@@ -1,0 +1,14 @@
+---
+title: Wait for External Result
+description: Suspend a case until an external service supplies its result or the wait expires.
+audiences: [admin, owner]
+keywords: [process automation, wait for external result]
+owner: contact-center
+lastReviewed: 2026-11-30
+---
+
+Set the integration identity, expected event type, result schema and output mapping. If this stage also dispatches the request, choose an integration connection and map the input. The worker creates the wait ID before dispatch so the recipient can return a result immediately.
+
+The recipient sends the wait ID, event ID, event type and data to the authenticated `POST /api/process-events` endpoint. A valid completion follows **Completed**. A configured progress event can update mapped fields while the wait remains open. Polling is also available for services that expose a completion flag.
+
+Set the execution timeout and connect **Timed out** to a recovery stage. Choose independently whether the overall and stage SLA clocks pause during the wait.

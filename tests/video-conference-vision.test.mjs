@@ -15,6 +15,7 @@ test("agent-join policy requires a bound agent actually present in the room", ()
   assert.equal(hasJoinedConferenceAgent([{...member, role:"customer"}], [participant]), false);
   assert.equal(hasJoinedConferenceAgent([member], [{...participant, self:true}]), false);
   assert.equal(hasJoinedConferenceAgent([member], [participant]), true, "camera-off agents still count once joined and bound");
+  assert.equal(hasJoinedConferenceAgent([{...member, companion:true}], [participant]), false, "a screen broadcast alone is not the agent joining");
   assert.equal(hasJoinedConferenceAgent([], [participant]), false, "a revoked agent is not admitted");
 });
 

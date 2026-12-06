@@ -12,8 +12,9 @@ export default async function SigninPage({ searchParams }) {
     const active = (await cookies()).get('cc-desktop-active')?.value;
     if (/^[a-f0-9]{48}$/.test(active || '')) redirect(`/api/auth/desktop/browser?request=${active}&error=cancelled`);
   }
+  const returnPath = /^[A-Za-z0-9_-]{12,128}$/.test(params?.mcp || "") ? "/api/mcp-identity/interaction/" + params.mcp : "/signin/phone";
   const session = await getServerSession(authOptions);
-  if (session?.user) redirect("/signin/phone");
+  if (session?.user) redirect(returnPath);
 
   if (params?.username || params?.password) {
     const cleanParams = new URLSearchParams();
@@ -29,5 +30,5 @@ export default async function SigninPage({ searchParams }) {
     redirect(query ? `/signin?${query}` : "/signin");
   }
 
-  return <AuthPageLayout><LoginForm /></AuthPageLayout>;
+  return <AuthPageLayout><LoginForm returnPath={returnPath} /></AuthPageLayout>;
 }

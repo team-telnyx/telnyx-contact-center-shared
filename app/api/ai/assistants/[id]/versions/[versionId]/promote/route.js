@@ -10,7 +10,7 @@ async function POST_handler(_request, { params }) {
     if (!apiKey) return NextResponse.json({ ok: false, error: "Missing TELNYX_API_KEY" }, { status: 500 });
     const { id, versionId } = await params;
     const response = await fetch(buildTelnyxV2Url(`/ai/assistants/${encodeURIComponent(id)}/versions/${encodeURIComponent(versionId)}/promote`), {
-      method: "PUT",
+      method: "POST",
       headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
       cache: "no-store",
     });

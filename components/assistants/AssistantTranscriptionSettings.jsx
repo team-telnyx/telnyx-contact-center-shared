@@ -1,4 +1,8 @@
 "use client";
+import { Label } from "@/components/ui/label";
+import { SpeechSelectContent } from "@/components/speech/SpeechCatalogSelect";
+import { SpeechLanguageSelect } from "@/components/speech/SpeechLanguageSelect";
+import { TranscriptionModelSelect, useTranscriptionCatalog } from "@/components/speech/TranscriptionModelSelect";
 import { useId, useState } from "react";
 import * as Tabs from "@radix-ui/react-tabs";
 import {
@@ -21,10 +25,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import { Combobox } from "@/components/ui/combobox";
 import {
   Select,
-  SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
@@ -45,7 +47,6 @@ import {
   validateTranscriptionOverride,
 } from "@/lib/ai/assistant-transcription.mjs";
 import {
-  TRANSCRIPTION_MODELS,
   transcriptionSettingNames,
   transcriptionLanguages,
   inheritedTranscriptionSettings,
@@ -62,6 +63,8 @@ const settingLabels = {
   eot_threshold: "End-of-turn Threshold",
   eot_timeout_ms: "End-of-turn Timeout (ms)",
   eager_eot_threshold: "Eager End-of-turn Threshold",
+  prompt: "Transcription context",
+  remove_disfluencies: "Remove filler words",
   keyterm: "Keyterm Boost",
   end_of_turn_confidence_threshold: "End-of-turn Confidence Threshold",
   min_turn_silence: "Minimum Turn Silence (ms)",
@@ -109,7 +112,10 @@ function languageLabel(code, locale) {
 }
 function LanguagePicker({ id, model, value, inherited, onChange }) {
   const tUi = useUiText();
-  const codes = transcriptionLanguages(model);
+  const {models} = useTranscriptionCatalog("ai_assistant");
+  const legacy = transcriptionLanguages(model);
+  const live = models?.find(row => row.id === model);
+  const codes = live ? [...new Set([...live.languages, ...legacy.filter(code => ["auto", "multi"].includes(code))])] : legacy;
   const [custom, setCustom] = useState(false);
   const labels = {
     auto: tUi("Auto (automatic detection)"),
@@ -130,7 +136,7 @@ function LanguagePicker({ id, model, value, inherited, onChange }) {
   ];
   return (
     <div className="space-y-2">
-      <Combobox
+      <SpeechLanguageSelect triggerClassName="h-9" label={tUi("Language")}
         id={id}
         value={
           custom ? "__custom__" : value || (inherited ? "__inherit__" : "auto")
@@ -141,10 +147,7 @@ function LanguagePicker({ id, model, value, inherited, onChange }) {
             onChange(next === "__inherit__" ? null : next);
         }}
         options={options}
-        triggerClassName="w-full h-10 bg-background"
-        contentClassName="w-[var(--radix-dropdown-menu-trigger-width)]"
         placeholder={tUi("Select language")}
-        emptyLabel={tUi("No matching language")}
       />
       {custom ? (
         <Input
@@ -281,7 +284,8 @@ function ProviderSettings({
                 onChange={(next) => update(name, next || undefined)}
                 availableVariables={availableVariables}
                 secrets={[]}
-                placeholder={tUi("e.g., Telnyx,VoIP,SIP")}
+                maxLength={schema.maxLength}
+                placeholder={name === "prompt" ? tUi("Describe the conversation domain and terminology") : tUi("e.g., Telnyx,VoIP,SIP")}
               />
             ) : (
               <Input
@@ -325,20 +329,11 @@ export function TranscriptionModelFields({
   const defaults = isPrimary
     ? createTranscriptionOverride(model).settings || {}
     : inheritedTranscriptionSettings(primary, model);
-  const options = [
-    ...new Set([
-      ...(model && !models.includes(model) ? [model] : []),
-      ...models,
-    ]),
-  ];
   return (
     <div className="space-y-4">
-      <div className="grid gap-4 md:grid-cols-2">
-        <div>
-          <FieldLabel htmlFor={`${id}-model`}>{tUi("Model")}</FieldLabel>
-          <Select
-            value={model}
-            onValueChange={(next) => {
+      <div className="grid items-start gap-4 sm:grid-cols-3">
+        <div className="min-w-0 sm:col-span-2">
+          <TranscriptionModelSelect id={id+"-model"} allowed={models} value={model} onChange={(next) => {
               if (isPrimary)
                 onChange({
                   ...entry,
@@ -355,30 +350,10 @@ export function TranscriptionModelFields({
                   settings: null,
                   language: null,
                 });
-            }}
-          >
-            <SelectTrigger
-              id={`${id}-model`}
-              className="h-10 w-full bg-background"
-            >
-              <SelectValue placeholder={tUi("Select transcription model")} />
-            </SelectTrigger>
-            <SelectContent>
-              {options.map((option) => (
-                <SelectItem key={option} value={option}>
-                  {option}
-                  {option.startsWith("deepgram/") ? (
-                    <span className="ml-2 text-xs text-muted-foreground">
-                      {tUi("Self-hosted by Telnyx")}
-                    </span>
-                  ) : null}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            }} />
         </div>
-        <div>
-          <FieldLabel htmlFor={`${id}-language`}>{tUi("Language")}</FieldLabel>
+        <div className="grid min-w-0 gap-1.5">
+          <Label htmlFor={`${id}-language`}>{tUi("Language")}</Label>
           <LanguagePicker
             id={`${id}-language`}
             model={model}
@@ -401,7 +376,7 @@ export function TranscriptionModelFields({
               <SelectTrigger id={`${id}-region`} className="w-full h-10">
                 <SelectValue />
               </SelectTrigger>
-              <SelectContent>
+              <SpeechSelectContent>
                 {AZURE_TRANSCRIPTION_REGIONS.map((region) => (
                   <SelectItem key={region} value={region}>
                     {region === "latency"
@@ -409,7 +384,7 @@ export function TranscriptionModelFields({
                       : region}
                   </SelectItem>
                 ))}
-              </SelectContent>
+              </SpeechSelectContent>
             </Select>
           </div>
           <IntegrationSecretField
@@ -543,7 +518,9 @@ export default function AssistantTranscriptionSettings({
     ...validateTranscriptionOverride(value),
     ...validateAdditionalTranscription(value),
   ];
-  const available = additionalTranscriptionModels(value, mode, entries);
+  const {models: catalog} = useTranscriptionCatalog("ai_assistant");
+  const catalogIds = (catalog || []).map(row => row.id);
+  const available = additionalTranscriptionModels(value, mode, entries, -1, catalogIds);
   function changeMode(next) {
     if (next === mode) return;
     setUndo(
@@ -616,9 +593,6 @@ export default function AssistantTranscriptionSettings({
             entry={value}
             onChange={onChange}
             primary={value}
-            models={TRANSCRIPTION_MODELS.filter(
-              (model) => model !== "assemblyai/universal-streaming",
-            )}
             availableVariables={availableVariables}
             isPrimary
           />
@@ -883,6 +857,7 @@ export default function AssistantTranscriptionSettings({
                       mode,
                       entries,
                       activeIndex,
+                      catalogIds,
                     )}
                     availableVariables={availableVariables}
                     onChange={(next) =>
@@ -913,7 +888,7 @@ export default function AssistantTranscriptionSettings({
                         >
                           <SelectValue />
                         </SelectTrigger>
-                        <SelectContent>
+                        <SpeechSelectContent>
                           {ruleOptions.map((rule) => (
                             <SelectItem
                               key={rule.value}
@@ -929,7 +904,7 @@ export default function AssistantTranscriptionSettings({
                               {tUi(rule.label)}
                             </SelectItem>
                           ))}
-                        </SelectContent>
+                        </SpeechSelectContent>
                       </Select>
                       <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
                         {tUi(

@@ -2,7 +2,7 @@
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
-import { useState, useEffect, useMemo, useCallback } from "react";
+import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import {
@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/accordion";
 import {
   IconAddressBook,
+  IconChevronDown,
   IconSearch,
   IconPhone,
   IconMail,
@@ -29,12 +30,15 @@ import { Button } from "@/components/ui/button";
 import { notify } from "@/components/ToastNotify";
 import { cn } from "@/lib/utils";
 import ContactEditSheet from "@/components/contacts/EditSheet";
+import { CustomerJourneyShortcut } from "./InteractionActionGroup";
 import { AgentDataSourcePagination } from "./AgentDataSourcePagination";
 
-export function AgentContactsView({ selectedInteraction, onBackToInteraction }) {
+export function AgentContactsView({ selectedInteraction, onOpenJourney }) {
   const tUi = useUiText();
   const [searchQuery, setSearchQuery] = useState("");
   const [expandedItem, setExpandedItem] = useState("");
+  const searchEdits = useRef(0);
+  const listRequest = useRef(null);
   const [isHydrated, setIsHydrated] = useState(false);
 
   // Restore state from localStorage after hydration
@@ -54,7 +58,8 @@ export function AgentContactsView({ selectedInteraction, onBackToInteraction }) 
     }
   }, []);
   const [items, setItems] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [totalCount, setTotalCount] = useState(0);
@@ -63,7 +68,7 @@ export function AgentContactsView({ selectedInteraction, onBackToInteraction }) 
 
   // Save search query to localStorage
   useEffect(() => {
-    if (typeof window !== "undefined") {
+    if (isHydrated) {
       try {
         if (searchQuery) {
           localStorage.setItem("agent-desktop.contacts.searchQuery", searchQuery);
@@ -72,11 +77,11 @@ export function AgentContactsView({ selectedInteraction, onBackToInteraction }) 
         }
       } catch (_) {}
     }
-  }, [searchQuery]);
+  }, [searchQuery, isHydrated]);
 
   // Save expanded item to localStorage
   useEffect(() => {
-    if (typeof window !== "undefined") {
+    if (isHydrated) {
       try {
         if (expandedItem) {
           localStorage.setItem("agent-desktop.contacts.expandedItem", expandedItem);
@@ -85,10 +90,12 @@ export function AgentContactsView({ selectedInteraction, onBackToInteraction }) 
         }
       } catch (_) {}
     }
-  }, [expandedItem]);
+  }, [expandedItem, isHydrated]);
 
   // Identify caller when interaction is selected
   useEffect(() => {
+    const controller = new AbortController();
+    const editsAtStart = searchEdits.current;
     async function identifyCaller() {
       if (!selectedInteraction?.from_number) {
         setIdentifiedContact(null);
@@ -97,28 +104,35 @@ export function AgentContactsView({ selectedInteraction, onBackToInteraction }) 
 
       try {
         const res = await fetch(
-          `/api/contacts?phone=${encodeURIComponent(selectedInteraction.from_number)}&pageSize=1`,
-          { cache: "no-store" },
+          `/api/contacts?phone=${encodeURIComponent(selectedInteraction.from_number)}&pageSize=2`,
+          { cache: "no-store", signal: controller.signal },
         );
         const data = await res.json();
-        if (res.ok && data.rows?.length > 0) {
+        if (controller.signal.aborted) return;
+        if (res.ok && data.rows?.length === 1) {
           setIdentifiedContact(data.rows[0]);
           // Auto-filter to show this contact
-          setSearchQuery(selectedInteraction.from_number);
+          if (searchEdits.current === editsAtStart) setSearchQuery(selectedInteraction.from_number);
         } else {
           setIdentifiedContact(null);
         }
       } catch (err) {
+        if (controller.signal.aborted) return;
         console.error("Failed to identify caller:", err);
         setIdentifiedContact(null);
       }
     }
 
     identifyCaller();
+    return () => controller.abort();
   }, [selectedInteraction?.from_number]);
 
   const loadContacts = useCallback(async () => {
+    listRequest.current?.abort();
+    const controller = new AbortController();
+    listRequest.current = controller;
     setLoading(true);
+    setLoadError(false);
     try {
       const query = new URLSearchParams();
       // If there's a connected call, search by phone number specifically
@@ -132,13 +146,15 @@ export function AgentContactsView({ selectedInteraction, onBackToInteraction }) 
       query.set("pageSize", String(pageSize));
 
       const res = await fetch(`/api/contacts?${query}`, {
-        cache: "no-store",
+        cache: "no-store", signal: controller.signal,
       });
       const data = await res.json();
+      if (controller.signal.aborted) return;
       if (res.ok) {
         setItems(data.rows || []);
         setTotalCount(Number(data.count || 0));
       } else {
+        setLoadError(true);
         notify({
           title: "Load failed",
           description: data?.error || "Failed to fetch contacts",
@@ -146,20 +162,23 @@ export function AgentContactsView({ selectedInteraction, onBackToInteraction }) 
         });
       }
     } catch (err) {
+      if (controller.signal.aborted) return;
+      setLoadError(true);
       notify({
         title: "Load failed",
         description: String(err.message || err),
         variant: "error",
       });
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
   }, [page, pageSize, searchQuery, selectedInteraction?.from_number]);
 
   // Load contacts
   useEffect(() => {
-    loadContacts();
-  }, [loadContacts]);
+    if (isHydrated) loadContacts();
+    return () => listRequest.current?.abort();
+  }, [isHydrated, loadContacts]);
 
   useEffect(() => {
     setPage(1);
@@ -245,6 +264,7 @@ export function AgentContactsView({ selectedInteraction, onBackToInteraction }) 
               <Input
                 value={searchQuery}
                 onChange={(e) => {
+                  searchEdits.current += 1;
                   setSearchQuery(e.target.value);
                   setPage(1);
                 }}
@@ -255,6 +275,7 @@ export function AgentContactsView({ selectedInteraction, onBackToInteraction }) 
                 <button
                   type="button"
                   onClick={() => {
+                    searchEdits.current += 1;
                     setSearchQuery("");
                     setPage(1);
                   }}
@@ -286,6 +307,10 @@ export function AgentContactsView({ selectedInteraction, onBackToInteraction }) 
                 <Skeleton key={i} className="h-16 w-full" />
               ))}
             </div>
+          ) : loadError ? (
+            <div role="alert" className="flex items-center justify-center gap-2 py-8 text-sm">
+              {tUi("Load failed")}<Button size="sm" variant="outline" onClick={loadContacts}>{tUi("Retry")}</Button>
+            </div>
           ) : filteredItems.length === 0 ? (
             <div className="text-center text-muted-foreground py-8 text-sm">{tUi("No contacts found")}</div>
           ) : (
@@ -298,6 +323,7 @@ export function AgentContactsView({ selectedInteraction, onBackToInteraction }) 
             >
               {filteredItems.map((contact) => {
                 const isIdentified = identifiedContact?.id === contact.id;
+                const iconColors = isIdentified ? "bg-primary text-primary-foreground" : "bg-muted text-foreground";
                 const phones = formatPhoneNumbers(contact);
                 const emails = formatEmails(contact);
 
@@ -310,32 +336,32 @@ export function AgentContactsView({ selectedInteraction, onBackToInteraction }) 
                       isIdentified && "ring-2 ring-primary bg-primary/5",
                     )}
                   >
-                    <AccordionTrigger className="hover:no-underline py-3">
-                      <div className="flex items-center gap-3 flex-1 text-left">
-                        <div
-                          className={cn(
-                            "p-2 rounded-md",
-                            isIdentified
-                              ? "bg-primary text-primary-foreground"
-                              : "bg-muted",
-                          )}
-                        >
-                          <IconAddressBook className="h-4 w-4" />
+                    <div className="group/contact relative flex items-center gap-3 py-3">
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <div className={cn("grid size-8 place-items-center rounded-md", iconColors)}>
+                          <IconAddressBook className="size-4" />
                         </div>
-                        <div className="flex-1 min-w-0">
-                          <div className="font-semibold text-sm">
-                            {getDisplayName(contact)}
-                            {isIdentified && (
-                              <span className="ml-2 text-xs text-primary">{tUi("(Caller)")}</span>
-                            )}
-                          </div>
-                          <div className="text-xs text-muted-foreground">
-                            {contact.company_name || "—"}
-                            {phones.length > 0 && tUi(" • {value0}", { value0: phones[0] })}
-                          </div>
+                        {onOpenJourney && (
+                          <CustomerJourneyShortcut
+                            standalone
+                            className={cn("relative z-10", iconColors, isIdentified && "hover:bg-primary/90 hover:text-primary-foreground")}
+                            onClick={() => onOpenJourney(contact.id)}
+                          />
+                        )}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <AccordionTrigger className="min-w-0 py-0 text-left font-semibold after:absolute after:inset-0 hover:no-underline [&>svg]:hidden">
+                          <span className="break-words">{getDisplayName(contact)}
+                            {isIdentified && <span className="ml-2 text-xs text-primary">{tUi("(Caller)")}</span>}
+                          </span>
+                        </AccordionTrigger>
+                        <div className="text-xs text-muted-foreground">
+                          {contact.company_name || "—"}
+                          {phones.length > 0 && tUi(" • {value0}", { value0: phones[0] })}
                         </div>
                       </div>
-                    </AccordionTrigger>
+                      <IconChevronDown aria-hidden="true" className="pointer-events-none size-4 text-muted-foreground group-has-[[aria-expanded=true]]/contact:rotate-180" />
+                    </div>
                     <AccordionContent className="pb-4 pt-0">
                       <div className="space-y-4 text-sm">
                         {/* Contact Info - Phones & Emails */}
@@ -480,7 +506,7 @@ export function AgentContactsView({ selectedInteraction, onBackToInteraction }) 
           )}
         </div>
       </ScrollArea>
-      <AgentDataSourcePagination
+      {loading ? <Skeleton className="m-3 h-6 w-40 shrink-0" /> : !loadError && <AgentDataSourcePagination
         page={page}
         pageSize={pageSize}
         totalCount={totalCount}
@@ -490,7 +516,7 @@ export function AgentContactsView({ selectedInteraction, onBackToInteraction }) 
           setPageSize(nextPageSize);
           setPage(1);
         }}
-      />
+      />}
       </div>
 
       {/* Contact Edit Sheet */}

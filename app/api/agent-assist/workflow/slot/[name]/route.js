@@ -164,7 +164,7 @@ async function PUT_handler(request, { params }) {
         // keep re-syncing the agent's deliberate edit right back.
         await client.query(
           `UPDATE aa_workflow_item_status
-           SET status = 'completed',
+           SET status = 'completed', is_correction = FALSE,
                completed_at = NOW(),
                completed_by = 'agent',
                extracted_value = $1,

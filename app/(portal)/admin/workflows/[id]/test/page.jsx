@@ -1,4 +1,6 @@
 "use client";
+import { TtsCatalogFields, useTtsCatalog } from "@/components/speech/TtsCatalogFields";
+
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
@@ -463,13 +465,13 @@ function Message({ message, isUser }) {
 // Synthesize the simulated caller's line. Returns the encoded audio so it can
 // be decoded to PCM16 for the Telnyx conversation socket and, optionally,
 // played locally for monitoring.
-async function generateTTS(text, voice) {
+async function generateTTS(text, voice, voiceApiKeyRef) {
   console.log(`[TTS] Generating for: "${text.substring(0, 50)}..." with voice: ${voice}`);
 
   const response = await fetch("/api/tts/speech", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ text, voice }),
+    body: JSON.stringify({ text, voice, voice_api_key_ref: /^elevenlabs\./i.test(voice) ? voiceApiKeyRef : undefined }),
   });
 
   if (!response.ok) {
@@ -615,10 +617,14 @@ export default function TestAgentPage() {
   const [userSpeaking, setUserSpeaking] = useState(false); // Telnyx VAD detected the caller's voice
 
   // TTS configuration
-  const [ttsVoices, setTtsVoices] = useState({});
-  const [ttsProvider, setTtsProvider] = useState("");
-  const [ttsModel, setTtsModel] = useState("");
-  const [ttsVoiceId, setTtsVoiceId] = useState(""); // Full voice ID like "Minimax.speech-2.8-turbo.English_male"
+  const ttsCatalog = useTtsCatalog();
+  const [selectedKey, setSelectedKey] = useState("");
+  const [voiceReady, setVoiceReady] = useState(false);
+  const [chosenVoice, setTtsVoiceId] = useState(""); // Full voice ID like "Minimax.speech-2.8-turbo.English_male"
+
+  const defaultProvider = ttsCatalog.providers.find(p => p.id === "Telnyx") || ttsCatalog.providers[0];
+  const defaultModel = defaultProvider?.models.find(m => m.id === "NaturalHD") || defaultProvider?.models[0];
+  const ttsVoiceId = chosenVoice || defaultModel?.voices[0]?.id || "";
 
   // Agent state (from workflow config - no dropdown)
   const [agentId, setAgentId] = useState(null);
@@ -649,7 +655,9 @@ export default function TestAgentPage() {
   const currentStepRef = useRef(0); // Track current step in ref for voice callbacks
   const respondingInProgressRef = useRef(false); // Prevent double responses
   const localAudioEnabledRef = useRef(true); // Track local audio playback
-  const ttsVoiceRef = useRef("Minimax.speech-2.8-turbo.English_magnetic_voiced_man"); // Current TTS voice
+  const keyRef = useRef("");
+  useEffect(() => { keyRef.current = selectedKey || ttsCatalog.elevenLabsApiKeyRef; }, [selectedKey, ttsCatalog.elevenLabsApiKeyRef]);
+  const ttsVoiceRef = useRef(""); // Current TTS voice
   const expressiveRef = useRef(false); // Expressive Mode, read by voice callbacks without stale closures
   const selectedPersonaRef = useRef("neutral"); // Persona, read by voice callbacks / expression helper
   const analysisModelOverrideRef = useRef(""); // Per-test analysis model, read by the analysis queue
@@ -775,62 +783,6 @@ export default function TestAgentPage() {
     voiceClientRef.current?.setPlaybackHeld?.(!localAudioEnabled);
   }, [localAudioEnabled]);
 
-  // Load TTS voices from API
-  useEffect(() => {
-    async function loadVoices() {
-      try {
-        const res = await fetch("/api/tts/voices");
-        const data = await res.json();
-        if (data.ok && data.providers) {
-          // Transform providers array to nested object format: { provider: { model: [voices] } }
-          const voicesMap = {};
-          for (const provider of data.providers) {
-            const providerId = provider.id || provider.name;
-            voicesMap[providerId] = {};
-            for (const model of provider.models || []) {
-              const modelId = model.id || model.name || "default";
-              // Deduplicate voices by ID
-              const seenIds = new Set();
-              const uniqueVoices = [];
-              for (const v of model.voices || []) {
-                if (v.id && !seenIds.has(v.id)) {
-                  seenIds.add(v.id);
-                  uniqueVoices.push({
-                    id: v.id,
-                    name: v.name || v.label || v.id,
-                    gender: v.gender,
-                    language: v.language,
-                  });
-                }
-              }
-              voicesMap[providerId][modelId] = uniqueVoices;
-            }
-          }
-          setTtsVoices(voicesMap);
-
-          // Set defaults - prefer Telnyx NaturalHD
-          const providerKeys = Object.keys(voicesMap);
-          if (providerKeys.length > 0) {
-            const defaultProvider = providerKeys.includes("Telnyx") ? "Telnyx" : providerKeys[0];
-            setTtsProvider(defaultProvider);
-            const models = Object.keys(voicesMap[defaultProvider] || {});
-            if (models.length > 0) {
-              const defaultModel = models.includes("NaturalHD") ? "NaturalHD" : models[0];
-              setTtsModel(defaultModel);
-              const voices = voicesMap[defaultProvider][defaultModel] || [];
-              if (voices.length > 0) {
-                setTtsVoiceId(voices[0].id);
-              }
-            }
-          }
-        }
-      } catch (err) {
-        console.error("Failed to load TTS voices:", err);
-      }
-    }
-    loadVoices();
-  }, []);
-
   // Keep ttsVoiceRef in sync with selected voice ID
   useEffect(() => {
     ttsVoiceRef.current = ttsVoiceId;
@@ -876,32 +828,6 @@ export default function TestAgentPage() {
       cancelled = true;
     };
   }, [flowId]);
-
-  // Reset model and voice when provider changes
-  useEffect(() => {
-    if (!ttsProvider || !ttsVoices[ttsProvider]) return;
-    const models = Object.keys(ttsVoices[ttsProvider] || {});
-    if (models.length > 0) {
-      setTtsModel(models[0]);
-      const voices = ttsVoices[ttsProvider][models[0]] || [];
-      if (voices.length > 0) {
-        setTtsVoiceId(voices[0].id);
-      }
-    }
-  }, [ttsProvider, ttsVoices]);
-
-  // Reset voice when model changes
-  useEffect(() => {
-    if (!ttsProvider || !ttsModel || !ttsVoices[ttsProvider]) return;
-    const voices = ttsVoices[ttsProvider]?.[ttsModel] || [];
-    if (voices.length > 0) {
-      // Voice ids are unique; names are not (Minimax lists several voices per name).
-      const currentVoice = voices.find(v => v.id === ttsVoiceId);
-      if (!currentVoice) {
-        setTtsVoiceId(voices[0].id);
-      }
-    }
-  }, [ttsModel, ttsProvider, ttsVoiceId, ttsVoices]);
 
   // Load the model catalogue (same list as Admin → AI Copilot) and the defaults.
   useEffect(() => {
@@ -971,10 +897,10 @@ export default function TestAgentPage() {
     }
     async function resolveAssistantName() {
       try {
-        const res = await fetch("/api/ai/assistants?pageSize=100&onlyWorkflowAssistants=true");
+        const res = await fetch(`/api/ai/assistants/${workflow.ai_assistant_id}`);
         const data = await res.json();
-        if (data.ok && data.items) {
-          const assistant = data.items.find((a) => a.id === workflow.ai_assistant_id);
+        if (data.ok && data.assistant) {
+          const assistant = data.assistant;
           setAssistantName(assistant?.name || workflow.ai_assistant_id);
         } else {
           setAssistantName(workflow.ai_assistant_id);
@@ -1305,7 +1231,7 @@ export default function TestAgentPage() {
       expressive: expressiveRef.current,
     });
 
-    const { arrayBuffer, contentType } = await generateTTS(spokenText, ttsVoiceRef.current);
+    const { arrayBuffer, contentType } = await generateTTS(spokenText, ttsVoiceRef.current, keyRef.current);
     const pcm = await decodeToPcm16Mono(arrayBuffer, { rate: VOICE_INPUT_RATE });
     const { frames, speechMs } = buildInjection(pcm, { rate: VOICE_INPUT_RATE });
     if (!client.active || !isTestRunningRef.current) return { sent: 0, cancelled: true };
@@ -1946,61 +1872,8 @@ export default function TestAgentPage() {
                   <div className="space-y-3 pt-3 border-t">
                     <label className="text-sm font-medium">{tUi("TTS Voice")}</label>
 
-                    {/* Provider */}
-                    <Select
-                      value={ttsProvider}
-                      onValueChange={setTtsProvider}
-                      disabled={isTestRunning}
-                    >
-                      <SelectTrigger size="sm" className={CONFIG_SELECT_TRIGGER}>
-                        <SelectValue placeholder={tUi("Provider")} />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {Object.keys(ttsVoices).map((provider) => (
-                          <SelectItem key={provider} value={provider}>
-                            {provider.charAt(0).toUpperCase() + provider.slice(1)}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-
-                    {/* Model */}
-                    <Select
-                      value={ttsModel}
-                      onValueChange={setTtsModel}
-                      disabled={isTestRunning}
-                    >
-                      <SelectTrigger size="sm" className={CONFIG_SELECT_TRIGGER}>
-                        <SelectValue placeholder={tUi("Model")} />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {Object.keys(ttsVoices[ttsProvider] || {}).map((model) => (
-                          <SelectItem key={model} value={model}>
-                            {model}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-
-                    {/* Voice */}
-                    {/* Keyed by voice id: several voices can share a name, and a
-                        name used as the value showed every match in the trigger. */}
-                    <Select
-                      value={ttsVoiceId}
-                      onValueChange={setTtsVoiceId}
-                      disabled={isTestRunning}
-                    >
-                      <SelectTrigger size="sm" className={CONFIG_SELECT_TRIGGER}>
-                        <SelectValue placeholder={tUi("Voice")} />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {(ttsVoices[ttsProvider]?.[ttsModel] || []).map((voice) => (
-                          <SelectItem key={voice.id} value={voice.id}>
-                            {voice.name} {voice.gender ? tUi("({value0})", { value0: voice.gender }) : ""}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                    <TtsCatalogFields catalog={ttsCatalog} value={ttsVoiceId} voiceApiKeyRef={selectedKey} onVoiceApiKeyRefChange={setSelectedKey} onValidityChange={setVoiceReady} disabled={isTestRunning}
+                      onChange={voice => setTtsVoiceId(voice.id)} />
 
                     {/* Expressive Mode — only meaningful for Telnyx Ultra and
                         xAI voices, which support inline expression tags. The
@@ -2083,7 +1956,7 @@ export default function TestAgentPage() {
                   <Button
                     className="w-full"
                     onClick={channel === "chat" ? startChatTest : startVoiceTest}
-                    disabled={!agentId}
+                    disabled={!agentId || (channel === "voice" && isAutoMode && !voiceReady)}
                   >
                     <IconPlayerPlay className="size-4 mr-2" />{tUi("Start Test")}</Button>
                 ) : (

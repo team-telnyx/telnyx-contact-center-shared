@@ -153,7 +153,7 @@ export function NavMain({ groups = [] }) {
 
   if (!activeWorkspace) {
     return (
-      <nav aria-label={tUi("Workspaces")} className="flex flex-col gap-3">
+      <nav aria-label={tUi("Workspaces")} className="-m-1 flex min-h-0 flex-col gap-3 overflow-y-auto p-1">
         {visibleGroups.map((group) => {
           const meta = WORKSPACE_META[group.label] || {
             name: group.label,
@@ -181,7 +181,7 @@ export function NavMain({ groups = [] }) {
                   <Icon className="size-8" stroke={1.7} />
                 </span>
                 <span className="min-w-0">
-                  <span className="block text-lg font-semibold leading-tight">
+                  <span className="block truncate text-lg font-semibold leading-tight">
                     {tUi(meta.name)}
                   </span>
                   <span className="block text-sm font-medium leading-tight text-muted-foreground">{tUi("Workspace")}</span>
@@ -215,7 +215,7 @@ export function NavMain({ groups = [] }) {
                 ))}
               </span>
               <span className="flex w-full items-center gap-3">
-                <span className="min-w-0 flex-1 text-sm leading-snug text-muted-foreground">
+                <span className="line-clamp-2 min-w-0 flex-1 text-sm leading-snug text-muted-foreground">
                   {tUi(meta.description)}
                 </span>
                 <span
@@ -241,9 +241,17 @@ export function NavMain({ groups = [] }) {
   return (
     <nav
       aria-label={tUi("{value0} navigation", { value0: tUi(workspaceMeta.title) })}
-      className="flex min-h-full flex-col"
+      className="flex min-h-0 flex-1 flex-col"
     >
-      <div className="flex flex-col gap-3">
+      <button
+        type="button"
+        onClick={() => setWorkspaceChooserPath(pathname)}
+        className="mb-2 flex min-h-11 w-full shrink-0 items-center gap-2 rounded-lg px-3 text-start text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-telnyx-green"
+      >
+        <IconArrowLeft aria-hidden="true" className="size-4 shrink-0 rtl:rotate-180" />
+        {tUi("All workspaces")}
+      </button>
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-0.5">
         {activeWorkspace.items.map((item) => {
           const ItemIcon = item.icon;
           const active = isItemActive(item);
@@ -257,27 +265,27 @@ export function NavMain({ groups = [] }) {
                 item.url && setWorkspaceLastMenu(activeWorkspace.label, itemUrl)
               }
               aria-current={active ? "page" : undefined}
-              className={`group flex h-28 w-full items-center gap-3 rounded-2xl border p-4 text-start shadow-xs transition-all hover:-translate-y-0.5 hover:shadow-md focus-visible:ring-2 focus-visible:ring-ring ${
+              className={`group flex min-h-20 w-full shrink-0 items-center gap-2 rounded-2xl border px-3 py-3 text-start shadow-xs transition-all hover:-translate-y-0.5 hover:shadow-md focus-visible:ring-2 focus-visible:ring-ring ${
                 active
                   ? "border-brand-primary bg-brand-primary/10"
                   : `bg-card/70 hover:bg-card ${workspaceMeta.hoverBorder}`
               }`}
             >
               <span
-                className={`flex size-11 shrink-0 items-center justify-center rounded-xl ${workspaceMeta.iconBackground} ${workspaceMeta.accent}`}
+                className={`flex size-9 shrink-0 items-center justify-center rounded-xl ${workspaceMeta.iconBackground} ${workspaceMeta.accent}`}
               >
                 {ItemIcon ? <ItemIcon className="size-6" stroke={1.7} /> : null}
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block text-sm font-semibold leading-tight">
+                <span title={tUi(item.title)} className="block truncate text-sm font-semibold leading-tight">
                   {tUi(item.title)}
                 </span>
-                <span className="mt-1 block text-xs leading-snug text-muted-foreground">
+                <span className="mt-1 line-clamp-2 text-xs leading-snug text-muted-foreground">
                   {tUi(item.description || "Open module")}
                 </span>
               </span>
               <span
-                className={`flex size-8 shrink-0 items-center justify-center rounded-full border bg-background transition-transform group-hover:translate-x-0.5 ${workspaceMeta.accent}`}
+                className={`flex size-5 shrink-0 items-center justify-center rounded-full bg-background transition-transform group-hover:translate-x-0.5 ${workspaceMeta.accent}`}
               >
                 <IconChevronRight className="size-4 rtl:rotate-180" />
               </span>
@@ -285,17 +293,6 @@ export function NavMain({ groups = [] }) {
           );
         })}
       </div>
-
-      <button
-        type="button"
-        onClick={() => setWorkspaceChooserPath(pathname)}
-        className="mt-3 flex min-h-14 w-full items-center gap-3 rounded-2xl border bg-card/70 px-4 text-start text-sm font-semibold shadow-xs transition-all hover:border-brand-primary/55 hover:bg-card focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        <span className="flex size-9 items-center justify-center rounded-xl bg-muted text-foreground">
-          <IconArrowLeft className="size-5 rtl:rotate-180" />
-        </span>
-        <span>{tUi("Back")}</span>
-      </button>
     </nav>
   );
 }

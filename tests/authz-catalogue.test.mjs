@@ -85,10 +85,11 @@ test("system roles reproduce the agreed access levels", () => {
 });
 
 test("preset roles are add-ons without agent desktop access", () => {
-  assert.equal(PRESET_ROLES.length, 10);
+  assert.equal(PRESET_ROLES.length, 13);
   for (const role of PRESET_ROLES) {
     const { screens, operations } = expandGrants(role.permissions);
-    assert.equal([...screens].some((s) => s.startsWith("agent.")), false, `${role.key} must not grant agent screens`);
+    const agentScreens = [...screens].filter((s) => s.startsWith("agent."));
+    assert.deepEqual(agentScreens, role.key === "workforce-manager" ? ["agent.workforce"] : [], `${role.key} must not grant agent desktop access`);
     assert.equal(operations.has("agent:self"), false, `${role.key} must not grant agent:self`);
     assert.ok(screens.size > 0, `${role.key} grants at least one screen`);
   }
@@ -98,6 +99,17 @@ test("preset roles are add-ons without agent desktop access", () => {
   const reporting = expandGrants(PRESET_ROLES.find((r) => r.key === "reporting-analyst").permissions);
   assert.equal(reporting.operations.has("recordings:read"), false, "reporting analyst never sees recordings");
   assert.equal(reporting.screens.has("supervisor.analytics.call-history"), false);
+});
+
+test("workforce manager grants planning and personal workforce without unrelated operations", () => {
+  const { screens, operations, wildcard } = expandGrants(PRESET_ROLES.find((r) => r.key === "workforce-manager").permissions);
+  assert.equal(wildcard, false);
+  assert.ok(screens.has("agent.workforce"));
+  assert.ok(screens.has("supervisor.workforce.units"));
+  assert.ok(screens.has("supervisor.workforce.schedules"));
+  assert.ok([...screens].every((s) => s === "agent.workforce" || s.startsWith("supervisor.workforce.")));
+  for (const key of ["workforce:read", "workforce:configure", "workforce:import", "workforce:forecast", "workforce:schedule", "workforce:publish", "workforce:self"]) assert.ok(operations.has(key), key);
+  assert.ok([...operations].every((key) => key.startsWith("workforce:")));
 });
 
 test("paths resolve to screens, including section parameters and fail-closed unknown paths", () => {

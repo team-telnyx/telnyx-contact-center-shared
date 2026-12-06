@@ -80,6 +80,10 @@ async function POST_handler(request) {
       ],
     );
 
+    if (imported.adaptive_assist) {
+      await client.query("UPDATE aa_workflows SET turn_analysis = $1::jsonb WHERE id = $2",
+        [JSON.stringify({ adaptive_assist: true }), workflow.id]);
+    }
     for (let stageIndex = 0; stageIndex < imported.stages.length; stageIndex += 1) {
       const stage = imported.stages[stageIndex];
       const { rows: [createdStage] } = await client.query(

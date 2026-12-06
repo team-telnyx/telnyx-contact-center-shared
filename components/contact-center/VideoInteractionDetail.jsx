@@ -176,11 +176,11 @@ export default function VideoInteractionDetail({ interaction, onChanged, headerT
 
   const customerName = detail?.customerName || interaction.from_name || tUi("Website visitor");
   const peer = room.peer;
-  const labelFor = (tile) => tile.role === "customer" ? customerName : tile.role === "supervisor" ? (tile.name || "Supervisor") : (tile.name || "Participant");
+  const labelFor = (tile) => tile.role === "ai" ? (detail?.ai?.displayName || tUi("AI assistant")) : tile.role === "customer" ? customerName : tile.role === "supervisor" ? (tile.name || "Supervisor") : (tile.name || "Participant");
   const tiles = room.tiles.map((tile) => tile.self
     ? { ...tile, label: tile.kind === "screen" ? tUi("Your screen") : tUi("You"), cameraOffLabel: tUi("Camera is off") }
     : { ...tile, poster: tile.role === "ai" ? detail?.ai?.avatar?.previewUrl : null, label: tile.kind === "screen" ? `${labelFor(tile)} · Screen` : labelFor(tile), cameraOffLabel: tile.role === "customer" ? "Customer camera is off" : "Camera is off" });
-  if (detail?.ai?.avatar?.enabled && !["stopped", "failed"].includes(detail.ai.state) && !tiles.some(tile => tile.role === "ai")) tiles.push({id:"pending-ai",role:"ai",kind:"camera",label:detail.ai.avatar.name||tUi("AI assistant"),poster:detail.ai.avatar.previewUrl});
+  if (detail?.ai?.avatar?.enabled && !["stopped", "failed"].includes(detail.ai.state) && !tiles.some(tile => tile.role === "ai")) tiles.push({id:"pending-ai",role:"ai",kind:"camera",label:detail.ai.displayName||tUi("AI assistant"),poster:detail.ai.avatar.previewUrl});
   const supervision = room.supervision;
   const stateLabel = offered ? "Offered" : wrapup ? "Wrap-up" : room.status === "connected" ? (peer ? "Connected" : "Waiting for the customer") : active ? "Joining…" : "Active";
   const recordingEnabled = Boolean(detail?.video?.recordingEnabled);

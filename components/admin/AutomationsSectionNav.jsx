@@ -11,11 +11,12 @@ const AUTOMATION_ITEMS = [
   { id: "forms", label: "Forms", icon: IconForms, href: "/admin/forms" },
 ];
 
-export function AutomationsSectionPage({ activeId, children, onNavigate }) {
+export function AutomationsSectionPage({ activeId, children, onNavigate, editorTools }) {
   const tUi = useUiText();
   const router = useRouter();
 
   function navigate(id) {
+    if (editorTools?.items.some(item => item.id === id)) return editorTools.onSelect(id);
     const item = AUTOMATION_ITEMS.find((candidate) => candidate.id === id);
     if (!item) return;
     if (onNavigate) {
@@ -27,10 +28,10 @@ export function AutomationsSectionPage({ activeId, children, onNavigate }) {
 
   return (
     <main
-      className="grid min-h-0 flex-1 gap-3 overflow-hidden p-3"
+      className={`grid min-h-0 flex-1 gap-3 overflow-hidden p-3 ${editorTools ? "max-lg:!grid-cols-1" : ""}`}
       style={{ gridTemplateColumns: `${SECTION_RAIL_WIDTH} minmax(0,1fr)` }}
     >
-      <SectionRail items={AUTOMATION_ITEMS} activeId={activeId} onSelect={navigate} ariaLabel={tUi("Automations sections")} screenGroup="admin.automations" />
+      <SectionRail className={editorTools ? "max-lg:hidden" : ""} fixedItems={editorTools?.items} items={AUTOMATION_ITEMS} activeId={editorTools?.activeId || activeId} onSelect={navigate} ariaLabel={tUi("Automations sections")} screenGroup="admin.automations" />
       <section className="min-h-0 min-w-0 overflow-y-auto pr-1">{children}</section>
     </main>
   );

@@ -3,13 +3,15 @@ import OutboundNumberSelect from "@/components/queues/OutboundNumberSelect";
 import { operationalStatusLabel } from "@/lib/i18n/interaction-labels.mjs";
 import { sourceText } from "@/lib/i18n/source-text.mjs";
 import { useUiText } from "@/components/i18n/use-ui-text";
+import { provisioningSupport } from "@/lib/hardphones/provisioning-support.mjs";
 import PolycomProvisioningCard from "@/components/admin/PolycomProvisioningCard";
-import ExtensionAssignment from "@/components/telephony/ExtensionAssignment";
+import ExtensionAssignment, { useExtensionAssignment } from "@/components/telephony/ExtensionAssignment";
 
 
 import PhoneVendorBadge from "@/components/telephony/PhoneVendorBadge";
 import StationArtwork from "@/components/telephony/StationArtwork";
-import { VENDOR_MODELS, modelCatalogEntry } from "@/lib/hardphones/model-catalog.mjs";
+import PhoneModelSelect from "@/components/telephony/PhoneModelSelect";
+import { modelCatalogEntry } from "@/lib/hardphones/model-catalog.mjs";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
@@ -402,6 +404,7 @@ export default function PhonesProvisioningPage() {
   }
 
   const draftValid = phoneDraftValid(phoneDraft);
+  const extension = useExtensionAssignment("phone", selectedPhone?.id, true, { createMode: !selectedPhone });
 
   const loadLogs = useCallback(async (overrides = {}) => {
     if (!RAW_LOG_VIEWER_AVAILABLE || !experimentalFeaturesEnabled) return;
@@ -427,15 +430,16 @@ export default function PhonesProvisioningPage() {
   }, [active, loadLogs]);
 
   async function savePhone() {
-    if (!draftValid) return;
+    if (!draftValid || saving || !extension.ready) return;
     setSaving(true);
     try {
       const payload = {
+        extensionAssignment: extension.payload,
         mac: phoneDraft.mac,
         vendor: phoneDraft.vendor,
         model: phoneDraft.model.trim(),
         phone_name: phoneDraft.phone_name.trim(),
-        label: phoneDraft.label.trim() === selectedPhone?.extension ? "" : phoneDraft.label.trim(),
+        label: phoneDraft.label.trim() === (extension.data ? extension.number : selectedPhone?.extension) ? "" : phoneDraft.label.trim(),
         assigned_phone_number_id: phoneDraft.assigned_phone_number_id || "",
         assigned_phone_number: phoneDraft.assigned_phone_number || "",
         local_bridge_id: phoneDraft.local_bridge_id.trim(),
@@ -452,10 +456,11 @@ export default function PhonesProvisioningPage() {
         throw new Error(data.error || "Save failed");
       }
       const data = await res.json();
+      extension.markSaved();
       notify({ title: selectedPhone ? "Phone updated" : "Phone added", description: data.displaySync?.ok === false ? tUi("Settings saved. The display label will update when the phone next provisions.") : formatMacDisplay(data.phone?.mac), variant: "success" });
       setPhones((prev) => (selectedPhone ? prev.map((p) => (p.id === selectedPhone.id ? { ...p, ...data.phone } : p)) : [data.phone, ...prev]));
       setPhoneDraft(d => d.label === phoneDraft.label
-        ? {...d,label:data.phone?.label || data.phone?.extension || selectedPhone?.extension || ""}
+        ? {...d,label:data.phone?.label || data.phone?.extension || ""}
         : d);
       if (!selectedPhone && data.phone?.id) setSelectedPhoneId(data.phone.id);
     } catch (err) {
@@ -474,7 +479,10 @@ export default function PhonesProvisioningPage() {
     if (!item) return;
     try {
       const res = await fetch(`${API}/phones/${item.id}`, { method: "DELETE" });
-      if (!res.ok) throw new Error("Delete failed");
+      const result = await res.json().catch(() => null);
+      if (!res.ok || result?.ok !== true || result?.credentialDeleted !== true) {
+        throw new Error(result?.error || "Could not confirm phone deletion. Refresh the list and try again.");
+      }
       notify({ title: "Phone deleted", variant: "success" });
       setPhones((prev) => prev.filter((p) => p.id !== item.id));
       if (selectedPhoneId === item.id) setSelectedPhoneId(null);
@@ -559,7 +567,7 @@ export default function PhonesProvisioningPage() {
             <Button variant="outline" size="sm" onClick={() => (active === "logs" ? loadLogs() : refresh(true))} disabled={loading || logsLoading}>
               <IconRefresh className={`mr-2 h-4 w-4 ${loading || logsLoading ? "animate-spin" : ""}`} />{tUi("Refresh")}</Button>
             {headerCreate ? (
-              <Button size="sm" className={neutralActionClass} onClick={() => { if (active === "phones") { selectPhone(null);setPhoneDraft(emptyPhoneDraft(hardphoneConfig.userTimezone)); } else setSelectedBridgeId(null); }} disabled={saving}>
+              <Button size="sm" className={neutralActionClass} onClick={() => { if (active === "phones") { selectPhone(null);extension.reset();setPhoneDraft(emptyPhoneDraft(hardphoneConfig.userTimezone)); } else setSelectedBridgeId(null); }} disabled={saving}>
                 <IconWand className="mr-2 h-4 w-4" />
                 {active === "phones" ? tUi("New phone") : tUi("New bridge")}
               </Button>
@@ -629,10 +637,8 @@ export default function PhonesProvisioningPage() {
                 hardphoneConfig={hardphoneConfig}
                 rebootPhones={requestRebootPhones}
                 rebooting={rebooting}
-                onExtensionSaved={({number,previousNumber}) => {
-                  setPhoneDraft(d => !d.label.trim() || d.label.trim() === previousNumber ? {...d,label:number} : d);
-                  refresh(false, { silent: true });
-                }}
+                extension={extension}
+                saving={saving}
               />
             ) : active === "bridges" ? (
               <BridgeEditor bridges={bridges} bridge={selectedBridge} phones={phones} refresh={refresh} onSelect={setSelectedBridgeId} />
@@ -646,7 +652,7 @@ export default function PhonesProvisioningPage() {
             <div className="shrink-0 space-y-2 border-t bg-card p-4" data-testid="provisioning-editor-footer">
               {!phonesLoadSucceeded ? <Skeleton className="h-9 w-full" /> : (
                 <>
-                  <Button className="w-full" onClick={savePhone} disabled={!draftValid || saving || (!selectedPhone && (!hardphoneConfig.phoneAdminPasswordConfigured || !hardphoneConfig.outboundVoiceProfileConfigured))} data-testid="hp-save-phone">
+                  <Button className="w-full" onClick={savePhone} disabled={!draftValid || saving || !extension.ready || (!selectedPhone && (!hardphoneConfig.phoneAdminPasswordConfigured || !hardphoneConfig.outboundVoiceProfileConfigured))} data-testid="hp-save-phone">
                     {saving ? <IconLoader2 className="mr-2 h-4 w-4 animate-spin" /> : <IconDeviceFloppy className="mr-2 h-4 w-4" />}
                     {selectedPhone ? tUi("Save phone") : tUi("Add phone")}
                   </Button>
@@ -844,13 +850,12 @@ function PhonesListView({ phones, selectedPhoneId, selectedRebootIds, setSelecte
   </>;
 }
 
-function PhoneEditor({ draft, setDraft, editing, phone, bridges = [], hardphoneConfig = {}, rebootPhones, rebooting = false, onExtensionSaved }) {
+function PhoneEditor({ draft, setDraft, editing, phone, bridges = [], hardphoneConfig = {}, rebootPhones, rebooting = false, extension, saving = false }) {
   const tUi = useUiText();
   const update = (patch) => setDraft((d) => ({ ...d, ...patch }));
   const phoneAdminPasswordConfigured = hardphoneConfig.phoneAdminPasswordConfigured === true;
   const outboundVoiceProfileConfigured = hardphoneConfig.outboundVoiceProfileConfigured === true;
   const updateSettings = (patch) => setDraft((d) => ({ ...d, settings: normalizePhoneSettings({ ...(d.settings || {}), ...patch }, hardphoneConfig.userTimezone) }));
-  const models = VENDOR_MODELS[draft.vendor] || [];
   const catalogEntry = modelCatalogEntry(draft.vendor, draft.model);
 
   return (
@@ -875,21 +880,19 @@ function PhoneEditor({ draft, setDraft, editing, phone, bridges = [], hardphoneC
             </Select>
           </div>
           <div>
-            <Label>{tUi("Model")}</Label>
-            <Select value={draft.model || ""} onValueChange={(v) => update({ model: v })}>
-              <SelectTrigger className="mt-1 w-full"><SelectValue placeholder={tUi("Select model")} /></SelectTrigger>
-              <SelectContent>
-                {models.map((m) => <SelectItem key={m} value={m}>{m}</SelectItem>)}
-              </SelectContent>
-            </Select>
+            <Label htmlFor="phone-model">{tUi("Model")}</Label>
+            <PhoneModelSelect id="phone-model" vendor={draft.vendor} value={draft.model}
+              onValueChange={(model) => update({ model })} label={tUi("Model")} placeholder={tUi("Select model")} />
           </div>
           {catalogEntry ? <PhoneModelPreview vendor={draft.vendor} model={draft.model} catalogEntry={catalogEntry} /> : null}
           <PhoneModelSettingsCard vendor={draft.vendor} model={draft.model} settings={normalizePhoneSettings(draft.settings)} updateSettings={updateSettings} draft={draft} update={update} bridges={bridges} />
           <div>
             <Label>{tUi("Line Label")}</Label>
-            <Input className="mt-1" id="phone-line-label" maxLength={draft.vendor === "yealink" ? 99 : 256} value={draft.label} onChange={(e) => update({ label: e.target.value })} placeholder={phone?.extension || tUi("Line 1 / Agent name")} />
+            <Input className="mt-1" id="phone-line-label" maxLength={draft.vendor === "yealink" ? 99 : 256} value={draft.label} onChange={(e) => update({ label: e.target.value })} placeholder={extension?.number || tUi("Line 1 / Agent name")} />
             <p className="mt-1.5 text-xs text-muted-foreground">{tUi("Defaults to the assigned extension. Enter a custom name to show it on the phone display instead; clear it to restore the extension.")}</p>
           </div>
+          <ExtensionAssignment assignment={extension} disabled={saving}
+            onNumberChange={number => update({ label: number })} />
           <div className="rounded-xl border bg-muted/20 p-3">
             <OutboundNumberSelect id="hp-phone-number-select" endpoint="/api/admin/phones-provisioning/number-options"
               label={tUi("Telnyx number")} value={draft.assigned_phone_number_id} number={draft.assigned_phone_number}
@@ -944,8 +947,7 @@ function PhoneEditor({ draft, setDraft, editing, phone, bridges = [], hardphoneC
         </SettingCard>
       ) : null}
 
-      {editing && phone ? <ExtensionAssignment type="phone" targetId={phone.id} onSaved={onExtensionSaved} /> : null}
-      {editing && (phone?.vendor === "polycom" || (phone?.vendor === "audiocodes" && ["420HD", "440HD"].includes(phone.model)) || (phone?.vendor === "yealink" && phone.model === "T22P")) ? <PolycomProvisioningCard key={phone.id} phone={phone} /> : null}
+      {editing && provisioningSupport(phone).bootstrap ? <PolycomProvisioningCard key={phone.id} phone={phone} /> : null}
       {editing && phone ? <PhoneCtiCard phone={phone} /> : null}
 
     </>
@@ -976,6 +978,12 @@ function PhoneModelSettingsCard({ vendor, model, settings, updateSettings, draft
             </SelectContent>
           </Select>
         </div>
+        {vendor === "yealink" ? <div className="sm:col-span-2">
+          <Label htmlFor="phone-cti-allow-ip">{tUi("Allowed CTI IP addresses (optional)")}</Label>
+          <Input id="phone-cti-allow-ip" className="mt-1 font-mono" value={settings.cti_allow_ip || ""}
+            onChange={event => updateSettings({ cti_allow_ip: event.target.value })} placeholder="192.0.2.10" />
+          <p className="mt-1 text-xs text-muted-foreground">{tUi("Leave empty to keep the phone's existing IP policy. The phone may ask you to approve remote control.")}</p>
+        </div> : null}
         {vendor === "audiocodes" && settings.cti_mode === "desktop_bridge" ? <>
           <div><Label>{tUi("IP address")} · Electron</Label><Input className="mt-1" value={settings.sip_controller_host || ""} onChange={e=>updateSettings({sip_controller_host:e.target.value})} placeholder="192.168.1.20" /></div>
           <div><Label>{tUi("Port")} · SIP TCP</Label><Input className="mt-1" type="number" min="1024" max="65535" value={settings.sip_controller_port || 5070} onChange={e=>updateSettings({sip_controller_port:e.target.value})} /></div>

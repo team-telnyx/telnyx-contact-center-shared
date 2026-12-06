@@ -7,6 +7,7 @@ import {
 const toolSchemas = {
   webhook: "WebhookTool",
   transfer: "TransferTool",
+  pay: "PayTool",
   retrieval: "RetrievalTool",
   handoff: "HandoffTool",
   refer: "SIPReferTool",
@@ -23,10 +24,12 @@ const additionalFields = {
     "diversion",
     "description",
     "warm_transfer_acceptance",
+    "bridge_beep",
     "warm_message_delay_ms",
     "voicemail_detection",
   ],
   send_message: ["message_template"],
+  pay: ["postal_code", "min_postal_code_length", "max_attempts", "timeout_millis", "inter_digit_timeout_millis", "prompts"],
 };
 export default function AssistantToolAdditionalSettings({
   type,

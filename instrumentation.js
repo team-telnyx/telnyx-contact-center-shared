@@ -99,6 +99,37 @@ export async function register() {
     }
 
     if (allowsWorkerRole(processRole)) {
+      try {
+        const { getPostgresPool } = await import("./lib/postgres.mjs");
+        const { startAdminOperationWorker } = await import("./lib/admin-chat/operations.mjs");
+        const pool = getPostgresPool();
+        if (pool && !globalThis.__adminMcpWorker)
+          globalThis.__adminMcpWorker = startAdminOperationWorker(pool, error => appLogger.warn("admin_mcp_worker_error", { code: error.code || "internal" }));
+        if (pool && !globalThis.__handoffReconciliationWorker) {
+          const { startHandoffReconciliationWorker } = await import("./lib/admin-chat/handoff-reconciliation.mjs");
+          globalThis.__handoffReconciliationWorker = startHandoffReconciliationWorker(pool,error=>appLogger.warn("handoff_reconciliation_error",{code:error.code || "internal"}));
+        }
+      } catch (error) { appLogger.warn("admin_mcp_worker_start_failed", { code: error.code || "internal" }); }
+      try {
+        const { getPostgresPool } = await import("./lib/postgres.mjs");
+        const { startInteractionCostWorker } = await import("./lib/interaction-costs/worker.mjs");
+        const pool = getPostgresPool();
+        if (pool && !globalThis.__interactionCostWorker)
+          globalThis.__interactionCostWorker = startInteractionCostWorker(pool, error =>
+            appLogger.warn("interaction_cost_worker_error", { code: error.code || "internal" }));
+      } catch (error) { appLogger.warn("interaction_cost_worker_start_failed", { code: error.code || "internal" }); }
+      try {
+        const { getPostgresPool } = await import("./lib/postgres.mjs");
+        const { startReportingWorker } = await import("./lib/ai-reporting/worker.mjs");
+        const pool = getPostgresPool();
+        if (pool && !globalThis.__aiReportingWorker) globalThis.__aiReportingWorker = startReportingWorker(pool, {
+          onError: error => appLogger.warn("reporting_worker_error", { code: error.code || "internal" }),
+        });
+      } catch (error) { appLogger.warn("reporting_worker_start_failed", { code: error.code || "internal" }); }
+      try {
+        const { startWfmWorker } = await import("./lib/wfm/worker.mjs");
+        startWfmWorker();
+      } catch (error) { appLogger.warn("wfm_worker_start_failed", { error: error.message }); }
       if (process.env.CALL_GENERATOR_EXTERNAL_WORKER !== "true") {
         try {
           const { getPostgresPool } = await import("./lib/postgres.mjs");

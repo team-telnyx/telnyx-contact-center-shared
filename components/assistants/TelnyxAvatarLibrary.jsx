@@ -12,7 +12,7 @@ import { drawAvatarPreview, isAvatarImageFile } from "@/lib/ai/avatar-preview.mj
 
 // Shared catalog for assistant settings and both widget media channels. The
 // avatar ID is durable; catalog reads refresh the provider's signed previews.
-export default function TelnyxAvatarLibrary({ selectedId, onSelect, carousel = false }) {
+export default function TelnyxAvatarLibrary({ selectedId, onSelect, onSelectedEntry, carousel = false }) {
   const tUi = useUiText();
   const [catalog, setCatalog] = useState({ status: "loading", entries: [] });
   const [revision, reload] = useState(0);
@@ -28,6 +28,9 @@ export default function TelnyxAvatarLibrary({ selectedId, onSelect, carousel = f
   const [rename, setRename] = useState("");
   const refreshed = useRef(new Set());
   const strip = useRef(null);
+  useEffect(() => {
+    if (catalog.status === "ready") onSelectedEntry?.(catalog.entries.find(entry => entry.id === selectedId) || null);
+  }, [catalog, selectedId, onSelectedEntry]);
   useEffect(() => {
     const controller = new AbortController();
     fetch("/api/ai/avatars", { cache: "no-store", signal: controller.signal }).then(async response => {
@@ -96,7 +99,7 @@ export default function TelnyxAvatarLibrary({ selectedId, onSelect, carousel = f
       <Input type="file" aria-label={tUi("Avatar image")} accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={e => { const f = e.target.files?.[0]; setError(""); setPreviewReady(false); if (f && !isAvatarImageFile(f)) { setError(tUi("Choose a JPEG, PNG or WebP image up to 10 MiB")); setFile(null); e.target.value = ""; return; } setFile(f || null); }} />
       {file && <>{!previewReady && <Skeleton className="h-40 w-40 rounded" />}<canvas ref={previewCanvas} role="img" aria-label={tUi("Avatar preview")} hidden={!previewReady} className="max-h-40 rounded" /></>}
       <p className="text-xs text-muted-foreground">{tUi("JPEG, PNG or WebP, up to 10 MiB. Each side: 256–8192 pixels; at most 40 megapixels. Use one centered, front-facing person.")}</p>
-      <p className="text-xs text-muted-foreground">{tUi("Telnyx allows 20 custom avatars per organization. Uploaded avatars cannot currently be deleted; replacing an image uses a new slot.")}</p>
+      <p className="text-xs text-muted-foreground">{tUi("Custom avatar capacity depends on your organization quota. Uploaded avatars cannot currently be deleted; replacing an image uses a new slot.")}</p>
       <Button type="button" disabled={busy || !file || !previewReady || !name.trim()} onClick={() => { const form = new FormData(); form.set("name", name); form.set("image_file", file); save("POST", form); }}>{tUi(busy ? "Uploading…" : "Create avatar")}</Button>
     </div>}
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}

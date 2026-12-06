@@ -28,6 +28,9 @@ import RulesDecisionBuilder from "./RulesDecisionBuilder";
 import AvatarPicker, { AVATAR_EXPAND_OPTIONS, AVATAR_PROVIDER_OPTIONS, expandOptionToConfig, expandOptionValue } from "./AvatarSection";
 import VideoConferenceSettings from "./VideoConferenceSettings";
 import VideoWaitingPlaylist from "./VideoWaitingPlaylist";
+import VoiceConnectionSettings, { TelnyxAvatarNotice } from "./VoiceConnectionSettings";
+import { widgetVoiceConnectionType } from "@/lib/widgets/voice-connection.mjs";
+import { WEBRTC_REGION_VALUES, normalizeWebrtcRegion } from "@/lib/telephony/webrtc-regions.mjs";
 
 const FONT_OPTIONS = ["Inter", "Roboto", "Open Sans", "Lato", "Montserrat", "Source Sans 3", "system-ui"];
 const ATTACHMENT_TYPES = [
@@ -1003,9 +1006,10 @@ export default function WidgetStudioControls({
 
         {section === "voice" && (
           <div className="space-y-6">
-            <Section title={tUi("Web Calls")} description={tUi("Enable unauthenticated web calls in the selected assistant's Widget settings.")}>
-              <SelectField label={tUi("Voice media region")} value={config.channels.voice.region} onChange={value => set(["channels", "voice", "region"], value)} options={["auto","eu","us-east","us-central","us-west","ca-central","apac","south-asia"]} />
-            </Section>
+            <VoiceConnectionSettings voice={config.channels.voice} onChange={value => set(["channels", "voice"], value)} />
+            {widgetVoiceConnectionType(config.channels.voice) === "webrtc" && <Section title={tUi("Web Calls")} description={tUi("Enable unauthenticated web calls in the selected assistant's Widget settings.")}>
+              <SelectField label={tUi("Voice media region")} value={normalizeWebrtcRegion(config.channels.voice.region)} onChange={value => set(["channels", "voice", "region"], value)} options={WEBRTC_REGION_VALUES} />
+            </Section>}
             <Section title={tUi("Connection status badge")}>
               <ToggleField label={tUi("Show call status")} hint={tUi("Session state on the left, what the agent is doing on the right.")} checked={config.components.voice.statusBadge.enabled} onChange={(value) => set(["components", "voice", "statusBadge", "enabled"], value)} />
               <IconPicker label={tUi("Session icon")} hint={tUi("Shown on the left badge before a call is connected.")} value={config.components.voice.statusBadge.icon} onChange={(value) => set(["components", "voice", "statusBadge", "icon"], value)} />
@@ -1138,16 +1142,17 @@ export default function WidgetStudioControls({
           const setLook = (key, value) => set(["components", "voice", "avatar"], { ...look, [key]: value });
           return (
             <div className="space-y-6">
-              <Section title={tUi("Web call avatar")} description={tUi("A real-time avatar driven by the assistant audio replaces the waveform in the voice panel. Any provider credit, capacity or connection error falls back to the waveform.")}>
+              <Section title={tUi("Web call avatar")} description={tUi("A real-time avatar replaces the waveform in the voice panel. A Telnyx avatar selects the avatar conversation mode; HeyGen and Anam use the standard WebRTC call.")}>
                 {!config.channels.voice.enabled && (
                   <p className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs leading-relaxed text-amber-800">{tUi("Enable the Voice channel in Channels & routing to show the avatar to visitors.")}</p>
                 )}
-                <ToggleField label={tUi("Show avatar in web calls")} hint={tUi("Streams the assistant audio through the avatar; the visitor hears the avatar instead of the plain WebRTC audio.")} checked={avatar.enabled} onChange={(value) => setAvatar({ enabled: value })} checkedTrackColor="#00d6a0" />
+                <ToggleField label={tUi("Show avatar in web calls")} hint={tUi("For Telnyx, this also changes the connection type in Voice. Turning it off restores standard WebRTC and keeps the selected avatar for later.")} checked={avatar.enabled} onChange={(value) => setAvatar({ enabled: value })} checkedTrackColor="#00d6a0" />
                 <SelectField label={tUi("Avatar provider")} value={avatar.provider} onChange={(value) => setAvatar({ provider: value, avatarId: null, name: "", previewUrl: "", portraitPreviewUrl: "", landscapePreviewUrl: "", avatarModel: "" })} options={Object.entries(AVATAR_PROVIDER_OPTIONS).map(([value, option]) => ({ value, label: option.label }))} />
                 <AvatarPicker avatar={avatar} onChange={(next) => set(["channels", "voice", "avatar"], next)} />
                 {avatar.provider === "telnyx" && <>
-                  <SelectField label={tUi("Avatar background")} value={avatar.backgroundId || "studio"} onChange={(value) => setAvatar({ backgroundId: value })} options={[{ value: "studio", label: tUi("Studio") }, { value: "office", label: tUi("Office") }, { value: "reception", label: tUi("Reception") }]} />
-                  <p className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs leading-relaxed">{tUi("Telnyx avatars are in beta and require a Telnyx voice. Publishing saves this avatar on the selected assistant. Widgets sharing that assistant must use the same avatar and background. Telephone transfers, DTMF and Keep assistant on call are unavailable in avatar conversations.")}</p>
+                  <SelectField label={tUi("Avatar background")} value={avatar.backgroundId || "studio"} onChange={(value) => setAvatar({ backgroundId: value })} options={[{ value: "studio", label: tUi("Studio") }, { value: "office", label: tUi("Office") }, { value: "reception", label: tUi("Reception") }, { value: "illustrated_workspace", label: tUi("Illustrated workspace") }]} />
+                  {avatar.enabled && <p className="text-xs leading-relaxed text-muted-foreground">{tUi("Publishing saves this avatar on the selected assistant. Widgets using a Telnyx avatar on that assistant must use the same avatar and background.")}</p>}
+                  <TelnyxAvatarNotice voice={config.channels.voice} />
                 </>}
                 <SelectField label={tUi("Avatar format")} hint={tUi("Aspect ratio of the avatar embedded in the panel and used to size the modal.")} value={avatar.displayFormat} onChange={(value) => setAvatar({ displayFormat: value, previewUrl: (value === "landscape" ? avatar.landscapePreviewUrl : avatar.portraitPreviewUrl) || avatar.previewUrl })} options={[{ value: "portrait", label: tUi("Portrait (9:16)") }, { value: "landscape", label: tUi("Landscape (16:9)") }]} />
                 <SelectField label={tUi("Expanded view")} hint={tUi("What the expand button on the embedded avatar opens over the visitor's page.")} value={expandOptionValue(avatar)} onChange={(value) => setAvatar(expandOptionToConfig(value))} options={AVATAR_EXPAND_OPTIONS} />

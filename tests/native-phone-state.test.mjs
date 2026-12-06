@@ -1,7 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+
+test('remote hold never masquerades as the local user pressing Hold',()=>{
+  for(const call of [{Ref:'a',CallState:'remote_hold'},{Ref:'a',CallState:'held',LocalHeld:false}]){
+    const state=nativePhoneState({call:[call]});
+    assert.equal(state.isLocallyHeld,false);assert.equal(state.isConnected,true);
+    assert.equal(nativeActionAllowed(state,'resume'),false);assert.equal(nativeActionAllowed(state,'hold'),true);
+    for(const action of ['mute','unmute','send_dtmf'])assert.equal(nativeActionAllowed(state,action),false);
+  }
+});
 import { existsSync } from 'node:fs';
-import { nativePhoneState, nativeActionAllowed } from '../lib/telephony/native-phone-state.mjs';
+import { nativePhoneState, nativeActionAllowed, nativePhoneChangeKey } from '../lib/telephony/native-phone-state.mjs';
 import { PHONE_MODEL_CATALOG, modelCatalogEntry } from '../lib/hardphones/model-catalog.mjs';
 const observe=(state,extra={})=>nativePhoneState({call:[{CallHandle:'42',CallState:state,...extra}]});
 test('incoming, outgoing, connected and held device observations expose appropriate controls',()=>{
@@ -22,7 +31,7 @@ test('ended observations are excluded; mute absence remains unknown',()=>{
 test('all shared catalog images have corresponding compact thumbnails and previews',()=>{
  let count=0;
  for(const [vendor,models] of Object.entries(PHONE_MODEL_CATALOG))for(const [model,entry] of Object.entries(models)){
-  if(!entry.image)continue;
+  assert.ok(entry.image,`${vendor} ${model}`);
   const shared=modelCatalogEntry(vendor,model);
   for(const file of [shared.image,shared.thumbnail,shared.preview])assert.ok(existsSync(new URL('../public'+file,import.meta.url)),file);
   count++;
@@ -31,6 +40,13 @@ test('all shared catalog images have corresponding compact thumbnails and previe
  assert.equal(modelCatalogEntry('Polycom','VVX300').thumbnail,modelCatalogEntry('poly','VVX 300').thumbnail);
  assert.equal(modelCatalogEntry('Yealink','SIP-T22P').model,'T22P');
  assert.equal(modelCatalogEntry('AudioCodes','440 HD').model,'440HD');
- assert.equal(modelCatalogEntry('polycom','Rove 40').image,null);
+ assert.equal(modelCatalogEntry('polycom','Rove 40').image,'/images/hardphones/studio-v2/source/poly-rove-40.png');
  assert.equal(modelCatalogEntry('polycom','not-a-real-model'),null);
+});
+
+test('remote resume restores media controls and invalidates the toolbar observation',()=>{
+ const remote={ok:true,call:[{Ref:'a',CallState:'held',LocalHeld:false,Muted:false}]};
+ const resumed={...remote,call:[{...remote.call[0],CallState:'connected'}]};
+ assert.notEqual(nativePhoneChangeKey(remote),nativePhoneChangeKey(resumed));
+ for(const action of ['mute','unmute','send_dtmf'])assert.equal(nativeActionAllowed(nativePhoneState(resumed),action),true);
 });

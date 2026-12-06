@@ -8,6 +8,8 @@ const output=fs.mkdtempSync(path.join(os.tmpdir(),'cc-voice-selector-'));
         '@/components/auth-provider':'export const useAuth=()=>({loaded:true,can:()=>true});',
         '@/components/ToastNotify':'export const notify=()=>{};',
         '@telnyx/webrtc':`export const TELNYX_ERROR_CODES={}; export class TelnyxRTC {
+          static prepareConnection(){return Promise.resolve(true);}
+          static keepConnectionWarm(){return()=>{};}
           events=new Map(); connected=false;
           on(name,fn){this.events.set(name,[...(this.events.get(name)||[]),fn]);}
           off(){} disconnect(){this.connected=false;}
@@ -49,6 +51,12 @@ const output=fs.mkdtempSync(path.join(os.tmpdir(),'cc-voice-selector-'));
     await page.waitForFunction(()=>fixture.heartbeats.some(h=>h.voiceReady===true));
     assert.equal((await page.$$('[role="combobox"]')).length,1,'only the connection region uses a dropdown');
     assert.ok(await page.$('[role="combobox"][aria-label="Connection region"]'));
+    await page.click('[role="combobox"][aria-label="Connection region"]');
+    await page.waitForSelector('[role="option"]');
+    const regions=await page.$$eval('[role="option"]',options=>options.map(option=>option.textContent));
+    for(const region of ['ASIA','IN','ME','AU','SY','SOUTH-ASIA']) assert.ok(regions.includes(region),`region selector includes ${region}`);
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(()=>!document.querySelector('[role="listbox"]')&&getComputedStyle(document.body).pointerEvents!=='none');
     assert.equal((await page.$$('[data-endpoint-id]')).length,2,'old registrations do not duplicate platform tiles');
     assert.equal(await page.$('[data-endpoint-id="old-web"], [data-endpoint-id="old-phone"]'),null);
     assert.equal(await page.$('[data-endpoint-id][aria-pressed="true"]'),null,'retry never auto-selects a device');

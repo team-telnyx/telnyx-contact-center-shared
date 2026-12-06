@@ -410,7 +410,9 @@ export function SchemaValue({
                   const s = resolveAssistantSchema(b);
                   return (
                     <SelectItem key={i} value={String(i)}>
-                      {tUi(choiceLabel(s))}
+                      {tUi(path === "pay.postal_code" ? (s.type === "boolean" ? "Ask or skip" : "Fixed postal code")
+                        : path.startsWith("pay.prompts.") ? (s.type === "array" ? "Prompts by condition" : "Default prompt")
+                        : choiceLabel(s))}
                     </SelectItem>
                   );
                 })}
@@ -731,17 +733,21 @@ export default function AssistantSchemaFields({
   requiredFields = [],
   originalValues,
 }) {
+  const tUi = useUiText();
   const [initial] = useState(() => values);
   const [touched, setTouched] = useState({});
   const baseline = originalValues || values._original || initial;
   return (
     <div className="space-y-5">
       {fields.map((name) => {
+        const fieldValue = name === "extra_headers" && values[name]?.[""] === ""
+          ? Object.fromEntries(Object.entries(values[name]).filter(([key]) => key !== ""))
+          : values[name];
         const errors = touched[name]
           ? validateAssistantValue(
               schemas[name],
               assistantValidationValue(
-                values[name],
+                fieldValue,
                 baseline[name],
                 schemas[name],
               ),
@@ -766,7 +772,7 @@ export default function AssistantSchemaFields({
             />
             {errors.length ? (
               <p className="mt-2 text-xs text-destructive" role="alert">
-                {errors.join(" ")}
+                {errors.map(error => tUi(error)).join(" ")}
               </p>
             ) : null}
           </div>

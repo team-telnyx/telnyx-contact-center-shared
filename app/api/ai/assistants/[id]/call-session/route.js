@@ -3,6 +3,7 @@ import { withPermission } from "@/lib/authz/guard";
 import { widgetAiRequest } from "@/lib/widgets/ai-provider";
 import { assistantCallSettings, assistantCallSocketUrl, issueAssistantCallSession } from "@/lib/ai/assistant-call-session.mjs";
 import { assertTelnyxAvatarAssistant } from "@/lib/ai/telnyx-avatar.mjs";
+import { refreshAvatarPreview } from "@/lib/ai/telnyx-avatars.mjs";
 
 const headers = { "Cache-Control": "no-store" };
 async function settings(context) {
@@ -11,7 +12,10 @@ async function settings(context) {
   return response.data || response;
 }
 export const GET = withPermission("ai_assistants:test", async (_request, context) => {
-  try { return NextResponse.json(assistantCallSettings(await settings(context)), { headers }); }
+  try {
+    const config = assistantCallSettings(await settings(context));
+    return NextResponse.json({ ...config, avatarPreview: await refreshAvatarPreview(config.avatar) }, { headers });
+  }
   catch { return NextResponse.json({ error: "Could not load this assistant. Try again." }, { status: 502, headers }); }
 });
 
@@ -27,7 +31,7 @@ export const POST = withPermission("ai_assistants:test", async (request, context
     const body = await request.json().catch(() => ({}));
     if (JSON.stringify(body.avatar ?? null) !== JSON.stringify(config.avatar)) return NextResponse.json({ error: "This assistant's avatar changed. Close and reopen Call to load the saved settings." }, { status: 409, headers });
     const token = issueAssistantCallSession({ userId: String(authz.user.id), sessionId: authz.user.authSessionId || null, sessionKind: request.headers.has("authorization") ? "bearer" : "web", assistantId: assistant.id, avatar: config.avatar, origin });
-    return NextResponse.json({ url: assistantCallSocketUrl(request.url, process.env, { pageOrigin: origin }), token, authentication: "assistant.call.authenticate", avatarEnabled: Boolean(config.avatar) }, { headers });
+    return NextResponse.json({ url: assistantCallSocketUrl(request.url, process.env, { pageOrigin: origin }), token, authentication: "assistant.call.authenticate", avatarEnabled: Boolean(config.avatar), transport: config.avatar ? "webrtc" : "pcm", capabilities: config.capabilities }, { headers });
   } catch (error) {
     return NextResponse.json({ error: error.status === 400 ? error.message : "Could not authorize the call. Check the Contact Center Telnyx connection and try again." }, { status: error.status === 400 ? 400 : 502, headers });
   }

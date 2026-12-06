@@ -68,11 +68,19 @@ Select an image-capable **Widget AI assistant**, enable **Allow images in AI cha
 
 Start a new chat after publication. Existing chats retain their original revision, and **Persist session** can restore that old chat on refresh. End the conversation and choose **Start new conversation**, or test in a fresh private browsing session. If the widget reports **Images for the AI assistant are disabled**, check the published chat image switch and session revision before changing video deployment settings.
 
+### Voice connection type
+
+In **Voice → Connection type**, select **Standard WebRTC · SIP transfer** for a telephone call or **Telnyx avatar conversation** for a native avatar session. Standard WebRTC requires **Enable unauthenticated web calls** in the selected assistant's Widget settings. Configure the assistant's **Transfer** tool with the Contact Center SIP URI; selecting the mode does not provision a transfer destination. The media-region selector is shown only for standard WebRTC.
+
+The selector and **Avatars → Show avatar in web calls** update the same saved configuration. Switching off a Telnyx avatar restores WebRTC and retains the avatar selection for later. Existing widgets retain their behavior, including HeyGen and Anam overlays on WebRTC. Use separate widget configurations to offer both native avatar and telephone experiences. Enabling the Voice channel does not enable a disabled widget: check **General → Enabled**, then save and publish.
+
+Both connection types use the same message input at the bottom of the widget, including when **Live transcript** is off. Enable **Text input during call** to show it. The **Allow images in AI chat** switch also exposes image input during voice calls; configure the voice assistant's Vision capability for visual questions. Attach one PNG, JPEG or WebP image up to 5 MiB, preview or remove it before sending, and send it with a question or on its own. Sent image previews remain available, and later text messages do not resend them.
+
 ### Voice-call avatars
 
-Enable the avatar under **Voice** and choose a provider. **Telnyx** is the preferred default for new widget configurations. Existing explicit HeyGen and Anam selections remain unchanged. Selecting Telnyx offers six avatars and three backgrounds; the catalog displays official Telnyx portrait previews, which remain visible in the voice panel until the first video frame appears.
+Enable the avatar under **Avatars** and choose a provider. **Telnyx** is the preferred default for new widget configurations. Existing explicit HeyGen and Anam selections remain unchanged. Selecting Telnyx offers six avatars and three backgrounds; the catalog displays official Telnyx portrait previews, which remain visible in the voice panel until the first video frame appears.
 
-Telnyx avatars require a Telnyx TTS voice and the assistant's main version. Publishing saves the avatar and background on that assistant. Widgets sharing an assistant must agree on both settings; publication rejects conflicting choices. Use a separate assistant for a different avatar. Publication does not change the assistant's voice. Changes made directly to its avatar settings require republishing the widget.
+Telnyx avatars require a Telnyx TTS voice and the assistant's main version. Publishing saves the avatar and background on that assistant. Widgets using a Telnyx avatar on the same assistant must agree on both settings; publication rejects conflicting choices. Use a separate assistant for a different avatar. Publication does not change the assistant's voice. Changes made directly to its avatar settings require republishing the widget.
 
 Native Telnyx avatar calls use the authenticated AI Assistant WebSocket API through the Contact Center relay and receive synchronized audio and video over WebRTC. They do not require unauthenticated web calls. The existing microphone, speaker, text input, transcript, expansion and end-call controls remain available. Telephone transfers, DTMF, **Keep assistant on call**, and the Web Calls media-region selector do not apply to these conversations. A nonfatal avatar failure after the call starts continues with audio only; a setup failure ends the attempt and allows a fresh call.
 

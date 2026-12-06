@@ -12,6 +12,7 @@
     "wrapup",
     "dashboard",
     "data-sources",
-    "outbound-campaigns"
+    "outbound-campaigns",
+    "workforce"
   ]
 }

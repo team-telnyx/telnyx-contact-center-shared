@@ -37,6 +37,7 @@ import WebhookTestSheet from "@/components/assistants/tools/WebhookTestSheet";
 import WebhookToolEditor from "@/components/assistants/tools/WebhookToolEditor";
 import HangupToolEditor from "@/components/assistants/tools/HangupToolEditor";
 import TransferToolEditor from "@/components/assistants/tools/TransferToolEditor";
+import { transferSettingsForSave } from "@/lib/ai/transfer-sip.mjs";
 import HandoffToolEditor from "@/components/assistants/tools/HandoffToolEditor";
 import SendMessageToolEditor from "@/components/assistants/tools/SendMessageToolEditor";
 import InviteToolEditor from "@/components/assistants/tools/InviteToolEditor";
@@ -222,7 +223,7 @@ function buildPayload(formData) {
       payload.hangup = formData.hangup || {};
       break;
     case "transfer":
-      payload.transfer = formData.transfer || {};
+      payload.transfer = transferSettingsForSave(formData.transfer);
       if (formData.warm_transfer_instructions) {
         payload.warm_transfer_instructions = formData.warm_transfer_instructions;
       }

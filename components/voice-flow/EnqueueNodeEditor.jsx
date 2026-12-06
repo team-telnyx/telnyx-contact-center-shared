@@ -1,4 +1,5 @@
 "use client";
+import { availableDecisionPredecessors } from "@/lib/ai/decision-graph.mjs";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
@@ -124,6 +125,7 @@ export default function EnqueueNodeEditor({
   currentNodeId = null,
 }) {
   const tUi = useUiText();
+  const decisionNodes = useMemo(() => availableDecisionPredecessors(currentNodeId, nodes, edges), [currentNodeId, nodes, edges]);
   // Check if Set Queue Options node exists before this node
   const hasSetQueueOptionsBefore = useMemo(() => {
     if (!currentNodeId) {
@@ -313,6 +315,8 @@ export default function EnqueueNodeEditor({
       delete newConfig.call_priority;
     }
 
+    if (config.routing_decision_variable) return;
+
     // Build client_state by merging routing parameters (only if not using queue options)
     if (!useQueueOptions) {
       let clientStateObj = {};
@@ -419,8 +423,16 @@ export default function EnqueueNodeEditor({
     setSkills(updated);
   };
 
+  if (config.routing_decision_variable) return <div className="space-y-4">
+    <Label>{tUi("AI Decision result variable")}</Label>
+    <Select value={config.routing_decision_variable} onValueChange={value=>onChange({...config,routing_decision_variable:value})}><SelectTrigger><SelectValue placeholder={tUi("Select a decision result")}/></SelectTrigger><SelectContent>{decisionNodes.map(n=><SelectItem key={n.id} value={n.data.config?.resultVariable||'ai_decision'}>{n.data.label||'AI Decision'} · {n.data.config?.resultVariable||'ai_decision'}</SelectItem>)}</SelectContent></Select>
+    {!decisionNodes.some(n=>(n.data.config?.resultVariable||'ai_decision')===config.routing_decision_variable)&&<p className="text-sm text-destructive">{tUi("Connect the selected AI Decision on every entry path before Enqueue.")}</p>}
+    <p className="text-sm text-muted-foreground">{tUi("The queue, priority and required skills come from this AI Decision result. Both the Decision and Fallback branches use the same validated result shape.")}</p>
+    <Button variant="outline" onClick={()=>onChange({...config,routing_decision_variable:''})}>{tUi("Use manual routing")}</Button>
+  </div>;
   return (
     <div className="space-y-4">
+      {decisionNodes.length>0&&<div className="space-y-2"><Label>{tUi("Use AI Decision")}</Label><Select value="" onValueChange={value=>onChange({...config,routing_decision_variable:value})}><SelectTrigger><SelectValue placeholder={tUi("Select a decision result")}/></SelectTrigger><SelectContent>{decisionNodes.map(n=><SelectItem key={n.id} value={n.data.config?.resultVariable||'ai_decision'}>{n.data.label||'AI Decision'} · {n.data.config?.resultVariable||'ai_decision'}</SelectItem>)}</SelectContent></Select></div>}
       {/* Use Queue Options Toggle */}
       {hasSetQueueOptionsBefore && (
         <div className="p-4 border rounded-lg bg-muted/50">

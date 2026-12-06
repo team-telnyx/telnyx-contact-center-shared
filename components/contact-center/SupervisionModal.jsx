@@ -37,6 +37,8 @@ import useActiveCallStore, {
   useIsRinging,
   useCallUI,
 } from "@/lib/stores/active-call-store";
+import { usePhoneChoice } from "@/components/telephony/use-phone-choice";
+import { voiceSupervisionUnavailable, VOICE_SUPERVISION_PHONE_REQUIRED } from "@/lib/telephony/voice-supervision.mjs";
 import { useAuth } from "@/components/auth-provider";
 
 const SUPERVISOR_ROLES = {
@@ -173,6 +175,8 @@ export function SupervisionModal({ open, onOpenChange, call }) {
   const tUi = useUiText();
   const { can } = useAuth();
   const { client } = useTelnyx();
+  const phoneChoice = usePhoneChoice();
+  const phoneUnavailable = voiceSupervisionUnavailable(phoneChoice);
   const [loading, setLoading] = useState(false);
 
   // Persist activeRole in localStorage keyed by call ID
@@ -678,6 +682,7 @@ export function SupervisionModal({ open, onOpenChange, call }) {
   };
 
   const handleStartSupervision = async (role) => {
+    if (phoneUnavailable) return;
     // Get the call control ID for supervision
     // Prefer agent's call leg ID when call is answered (for whispering/monitoring agent leg)
     // Fallback to original call leg ID for queued calls
@@ -730,7 +735,9 @@ export function SupervisionModal({ open, onOpenChange, call }) {
           statusText: res.statusText,
           errorText,
         });
-        throw new Error(`API request failed: ${res.status} ${res.statusText}`);
+        let detail;
+        try { detail = JSON.parse(errorText)?.error; } catch { /* Non-JSON provider error. */ }
+        throw new Error(detail || `API request failed: ${res.status} ${res.statusText}`);
       }
 
       const data = await res.json();
@@ -814,6 +821,7 @@ export function SupervisionModal({ open, onOpenChange, call }) {
   };
 
   const handleSwitchRole = async (newRole) => {
+    if (phoneUnavailable) return;
     // Use ref to get current value (avoid stale closure)
     const currentActiveRole = activeRoleRef.current;
     const currentSupervisorCallControlId = supervisorCallControlIdRef.current;
@@ -1351,6 +1359,7 @@ export function SupervisionModal({ open, onOpenChange, call }) {
         </DialogHeader>
 
         <div className="space-y-6 py-4">
+          {phoneUnavailable && <p role="status" className="rounded-lg border bg-muted p-3 text-sm text-muted-foreground">{tUi(VOICE_SUPERVISION_PHONE_REQUIRED)}</p>}
           {/* Mode Selection Cards */}
           <div className="grid gap-4 grid-cols-3">
             {Object.entries(SUPERVISOR_ROLES).filter(([role]) => can(SUPERVISION_PERMISSION[role] || "calls:supervise.listen")).map(([role, config]) => {
@@ -1358,7 +1367,7 @@ export function SupervisionModal({ open, onOpenChange, call }) {
               // Tile is truly active only if activeRole matches (supervision is actually started)
               const isActive = activeRole === role;
               // For unanswered calls, only monitor is available (whisper and barge are disabled)
-              const isDisabled = isCallInQueue && role !== "monitor";
+              const isDisabled = phoneUnavailable || (isCallInQueue && role !== "monitor");
               // Only show as active if supervision has actually started (has activeRole and supervisorCallControlId)
               // Don't show as active just because call is in queue - user needs to click to start
               const showAsActive = isActive && supervisorCallControlId;
@@ -1381,6 +1390,8 @@ export function SupervisionModal({ open, onOpenChange, call }) {
                 <Card
                   data-testid={`supervision-role-${role}`} data-active={showAsActive ? "true" : "false"}
                   key={role}
+                  aria-disabled={isDisabled || loading}
+                  title={phoneUnavailable ? tUi(VOICE_SUPERVISION_PHONE_REQUIRED) : undefined}
                   className={cn(
                     "relative border-2 bg-background text-foreground transition-all",
                     showAsActive

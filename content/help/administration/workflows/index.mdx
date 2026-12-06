@@ -4,7 +4,7 @@ description: Build staged Agent Assist workflows that guide conversations and co
 audiences: [admin, owner]
 keywords: [workflow, agent assist, stages, items]
 owner: contact-center
-lastReviewed: 2026-07-11
+lastReviewed: 2026-11-14
 ---
 
 Open **Admin → Automations → Workflows**. A workflow is an ordered set of stages and items analyzed against the conversation. It guides the agent, detects completion, and captures data slots.
@@ -12,3 +12,11 @@ Open **Admin → Automations → Workflows**. A workflow is an ordered set of st
 Search and filter the list by category and status. Use **New Workflow**, edit, duplicate, export, import, test, or delete. Duplicates and imports are inactive until reviewed. Exported content does not replace environment-specific assistant configuration.
 
 Build the structure first, configure precise item semantics, then use the test module before activation. Deleting a workflow also removes its stages and items; remove operational assignments and export a backup first.
+
+## Turn analysis
+
+Open **Edit Details → Turn analysis** to choose how Agent Assist labels finalized message bubbles. Enable intent recognition and/or sentiment analysis in the call-flow Agent Assist node.
+
+Enable **Use an intent dictionary** and enter labels with the plus button, or select a workflow item of type **Select** to use its current options. Both sources include **Chit-chat** for greetings and small talk. A greeting followed by a service request takes the request's intent. A turn without a matching intent displays **Unrecognized**. The **top intent** summary counts business intents. Slot filling continues to use each item's own type, options and completion rules.
+
+Enable **Use Decision Flash** to classify sentiment and dictionary intents. Sentiment runs from 0 (negative) through 50 (neutral) to 100 (positive). With the dictionary disabled, free-form intent and topic tags still come from the workflow LLM. Flash supports up to 63 custom intents alongside the two system outcomes.

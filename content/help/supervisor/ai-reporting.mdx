@@ -1,0 +1,164 @@
+---
+title: AI reporting
+description: Build and export historical agent, interaction, routing, queue traffic and SLA reports through conversation or configuration.
+audiences: [supervisor, admin, owner]
+---
+
+Open **Supervisor → AI reporting**. Use the left rail to switch between creation, templates, saved/shared reports, history, background jobs and schedules. Visualizations occupy the main center card. The Create report panel contains only Conversation, Configuration and Gallery. Versions, Sharing and Schedule are available under Saved reports → Manage, subject to your permissions. The narrow center header shows the report title and inclusive date range on one line. Both the report and panel scroll internally while their headers remain visible. On narrower screens, the panel appears below the report.
+
+The catalog includes 23 datasets and 64 searchable report templates. Access depends on the permissions of the signed-in user. Choose a dataset such as **Agent status time**, **Queue traffic**, **Queue SLA**, **Unique interactions**, **Agent handling segments** or **Routing offers** in Configuration, ask AI, or start with a template. Agent time groups by agent, local day, or both. Queue datasets group by queue, channel, local day, queue/day or channel/day.
+
+## Build a report
+
+At the top of **Conversation**, choose a **Statistics type**, then open **Instruction template**. Search the matching instructions and select one to fill the message composer. Edit the text before selecting **Generate report**. Choosing an instruction does not send a request or change the report definition. Selecting a different instruction replaces the current draft. The separate Templates rail creates a manually editable report definition directly.
+
+Configuration lists use checkboxes. Search agents, teams and queues by name or ID; load additional rows for long lists. Channels use a short checklist without search. **Select all** is a three-state checkbox: checked means every item, a dash means some items, and unchecked means none. It controls the complete authorized list, including items hidden by search. Individual selections persist while searching. Clearing every item blocks running, saving and AI generation until at least one is selected. Choose **Time zone** from the shared IANA list. Filters appear only for datasets with valid attribution: status time has agents/teams; queue traffic and SLA have queues/channels; unique interactions have channels/directions; handling and routing additionally have agents/teams/queues.
+
+Describe the period and the measures you need, for example: “Show last week's agent availability, Busy time, after-call work and breaks.” The previous calendar week runs Monday through Sunday in the selected timezone. Custom end dates are exclusive: to include November 8, choose November 9 as the end date.
+
+Follow up with “Group by day” or “Use a donut and table.” Unsupported statistics trigger a clarification instead of invented measurements. Configuration changes invalidate the old preview; choose **Run report** to calculate the new definition. The visualization gallery contains sample previews, separately labeled from real results.
+
+## Choose visualizations
+
+Use **Gallery** in the right panel. Search 24 visualization types and choose up to 12 for a report. Available choices include stacked/grouped/horizontal/100% bars, line/area/stacked area/step trends, donut/pie/rose, measure heatmap, treemap, sunburst, radar, scatter/bubble, group distribution, calendar heatmap, coverage/SLA gauge, 3D bars/scatter and the exact data table.
+
+Disabled choices explain what is needed: scatter requires two measures; bubble, radar and 3D scatter require three; calendar requires day grouping; the gauge uses agent coverage or queue SLA. Period comparisons support the bar, trend and pie families and the table. Changing configuration removes incompatible chart choices; a table remains if none are compatible.
+
+3D views rotate interactively where WebGL is available. Gallery previews, PDF and browsers without WebGL use the corresponding heatmap or bubble projection. Group distribution summarizes the **aggregated report groups**, not individual call durations. Radar shows at most six groups with separately labeled measure scales. Other group charts show the first 50 groups; complete data remains available in tables and data exports. Calendar and distribution calculations include all report groups. No geographic locations or transition links are invented from status totals.
+
+## Understand agent time
+
+- **Logged in** is observed Available, Busy, Wrapup, break-type and other online status time.
+- **Busy** includes offered/ringing work. It is not summed interaction handling time.
+- **After-call work** is Wrapup, even where an older status record classifies it as a break.
+- **Breaks** includes break-type statuses other than Wrapup and Offline.
+- **Unknown** includes missing evidence and conflicting overlaps. It is not zero or Offline.
+- **Coverage** measures observed status time against elapsed calendar time for the selected agents. It is not attendance, schedule adherence or payroll time.
+
+Team filters use current membership. A channel or queue-specific time allocation is not available in this first release. The current open status interval is clipped to the report's recorded execution time.
+
+## Understand queue traffic and SLA
+
+**Queue traffic** counts `queue_wait` segments that started within the selected period. A transfer or repeat visit counts again. Answered, abandoned, open and other closed visits form separate outcomes. An answered messaging queue visit means acceptance into handling, not proof of a human response. Average wait uses total elapsed waiting time divided by closed visits; open visits are excluded.
+
+**Queue SLA** counts recorded SLA measurements that started within the selected period. Voice and video use queue visits; messaging uses the first human response per interaction. Results use the policy recorded when each measurement began, including its deadline and exclusions. A response at the deadline meets SLA. An unserved measurement ending before its deadline is classified as unserved; one reaching its deadline is breached.
+
+SLA percentage is **met / (met + breached + unserved)**. Totals combine counts rather than averaging percentages across groups. Pending, excluded, disabled, not configured and unavailable measurements are outside the denominator. No evaluated measurements is displayed as **—**, not 0% or 100%.
+
+Both datasets show outcomes known at the recorded execution time, including outcomes after the selected cohort period. They do not reconstruct past snapshots as of the end date. Missing source records do not establish zero activity or complete historical coverage. The catalog lists queues and channels with permitted evidence. Team or self-only permissions can omit unassigned records, so a restricted view may represent only part of a queue. Queue visits and SLA measurements cannot be grouped or explicitly filtered by agent/team; use a supported agent dataset for those dimensions.
+
+## Understand the additional operational datasets
+
+**Unique interactions** counts each work item created within the period once, including transferred interactions. Completed, abandoned, failed, open and unclassified outcomes reflect evidence at execution time. Group by channel, direction or local day. Queue/agent filters are unavailable because a transferred interaction can have several participants; authorized participation still controls access.
+
+**Agent handling segments** uses segments ending within the period. Assigned time is end minus start, including pre-answer time. Connected time uses valid voice/video answer timestamps and includes holds. Recorded after-call time requires an after-call completion timestamp. Complete handling sums assigned and after-call time only when both are measured. Each duration has a separate valid-measurement count and weighted average. Select average metrics to chart them directly. Missing measurements remain unavailable; they never become zero. These durations can overlap and are not occupancy, payroll, pure talk time or unique-interaction AHT. Stacked and composition charts are disabled for handling measures.
+
+**Routing offers** counts offers created within the period. A retained acceptance event takes precedence over later cancellation. Accepted, rejected, unanswered, cancelled, open and unclassified outcomes are shown with retained-event coverage. Cancelled offers without retained acceptance events may have unknown earlier acceptance. Queue attribution uses the queue visit active at offer creation, not the current interaction queue.
+
+Handling and routing can group by agent, queue, channel, direction, local day and supported day combinations. Team filters use current membership. All three datasets use the same save, comparison, sharing, background-job, schedule and export paths. Handling comparisons suppress changes where the selected duration has incomplete measurement coverage.
+
+## Save and export
+
+Save a report to keep its definition, conversation and latest completed result. Saved reports start private. Reopen one from **Saved reports**. Running it again creates a fresh result; a relative period is resolved again at that time. Concurrent edits require reloading before saving.
+
+PDF, CSV and Excel exports use the stored result shown on screen. Each visualization and the complete report have export controls. Agent-time CSV and Excel contain exact seconds; the on-screen table uses hours:minutes:seconds. ACD exports contain exact counts, with SLA denominators/percentages or closed-visit wait totals and averages. A donut exports the selected status or outcome totals. Other data exports include all report groups, even when a chart previews only the first 50 groups. PDF supports up to 2,000 groups; use CSV or Excel for larger reports.
+
+Use the **Export** dropdown beside **Save report**, then choose **PDF**, **CSV** or **Excel**, to download every selected view in one file, in report order. The controls remain visible while scrolling. Generate a result first; changing its configuration requires a new run before export.
+
+- **PDF** includes the KPI summary, period comparison when configured, all selected charts and tables, and metadata. A complete data table is included even if the table view is not selected.
+- **Excel** contains a summary sheet, a sheet per view, and metadata. Chart sheets include a static chart image and editable source values below it. Images do not recalculate when cells are edited. Local dates remain date cells; counts, durations and percentages remain numeric cells.
+- **CSV** contains one rectangular table with `View ID` and `View` columns identifying the summary, comparison, each selected visualization and metadata. It contains data rather than chart images. Values are repeated when multiple selected views use the same source data; filter by `View ID` before aggregating them.
+
+Both PDF and Excel use labeled 2D projections for 3D views. The complete export supports the same background option as individual views. Existing per-view buttons continue to export only that view. Export permission and source scope are rechecked against current account and role definitions before rendering and before returning the file.
+
+Excel provides editable data cells and a metadata sheet. PDF contains static charts and tables. Native editable Excel charts are not included.
+
+## Compare periods
+
+In the right Configuration panel, choose **Compare with → Previous period**, or enter a custom baseline. You can also ask AI to “compare this report with the preceding week.” Both periods must contain the same number of complete local calendar days; the baseline must end at or before the main period starts. Today, this week and incomplete custom periods require choosing a completed range first. The exclusive-end convention applies to both periods.
+
+Daily groups align by their position within the period. Day 1 of the current week compares with day 1 of the baseline week. DST can change elapsed hours even when the calendar-day count matches; values are not normalized. Both periods are calculated in one database snapshot, using one execution timestamp. ACD outcomes reflect evidence at execution time, not reconstructed states at historical period ends.
+
+Bars display the periods side by side, baseline lines are dashed, and donuts show separate period distributions. Expand **Period comparison** for totals. The data table and exports contain both values, absolute changes and percentage changes. SLA and coverage differences are percentage points. A zero baseline has no relative percentage change. Missing groups and incomplete agent status evidence have no calculated change; observed values remain visible. A missing group is not silently replaced with zero.
+
+Comparison exports use a long table with one measure per group/row. Excel preserves both local dates as dates and numeric values as numbers. PDF comparisons are limited to 2,000 measure rows; use CSV or Excel for larger results. Every comparison export rechecks permissions for both periods.
+
+## Run history and report versions
+
+Choose **Run history** in the left rail to see your executions under your current permissions. Open a completed result without re-querying its source, or choose **Edit definition** to start a fresh draft, including after a failed run. History is paginated and includes failed and running requests; it is not a background-job control panel.
+
+After saving, open **Saved reports → Manage → Versions** to see saved revisions. **Preview** loads a revision's definition, conversation and retained result without changing the saved report. **Restore** creates a new saved version from the chosen revision; it does not overwrite earlier versions. Saving a preview also creates a new version. A concurrent save requires refreshing before retrying.
+
+Existing reports retain the latest state known at the time version history is introduced. Earlier versions that were never recorded cannot be reconstructed. Revisions, run history and both comparison periods remain private and scope-bound; access changes invalidate old content.
+
+## Share a definition
+
+Save your report, open **Saved reports → Manage → Sharing**, select users or teams, then choose **Save sharing**. Sharing requires `reports:share`. Remove recipients and save again to revoke access. Team membership is checked when the report is opened.
+
+Recipients find the definition under **Shared with me**. They receive the saved configuration, without your conversation, version history or stored results. **Run report** produces a new private result within the recipient's permissions. Explicit filters outside those permissions prevent opening the definition; an empty filter means all evidence permitted to that recipient. **Save own copy** creates their own editable report. Recipients cannot edit your report, grant further access to it or use your data scope. Revoking your reporting/share permissions also makes your shared definition unavailable.
+
+## Generate in the background
+
+Choose **Run in background** to queue a durable reporting job. You can navigate away or close the browser. **Background jobs** shows queued/running/completed/failed/cancelled states and the current phase. Open a completed result or cancel pending work. Cancellation stops the worker and prevents partial results from being published. A worker crash is retried up to three claims, without publishing duplicate results.
+
+For exports, enable **Generate exports in background** in Configuration. Exports of results above 2,000 groups are queued automatically. Completed files can be downloaded from Background jobs for seven days, with a fresh permission check. Results remain private. No email or external delivery is sent.
+
+Background execution supports up to 1,000,000 source records per period and 50,000 groups, with a 120-second SQL statement timeout. The 366-day and 1,000-agent limits still apply. Background PDF supports up to 10,000 data rows, including individual measure rows in comparisons; larger reports require CSV or Excel. Each generated file is limited to 50 MB. At most four jobs per user can be pending, and two jobs can run concurrently across workers. A reporting worker must be running for queued jobs to progress.
+
+## Schedule a report
+
+Save a report with a relative period, then open **Saved reports → Manage → Schedule**. Choose daily or weekly execution, local time, timezone, weekday where applicable and optional PDF/CSV/Excel output. **Create schedule** pins the currently saved version. Later report edits do not silently change that schedule; create a new schedule for the updated version and remove the old one. Custom date ranges and custom comparison baselines are not accepted for recurring reports.
+
+Scheduled results appear privately in Background jobs. Dates resolve at the scheduled occurrence, and the worker rechecks the owner's reporting, scheduling and export permissions. After downtime, only the latest missed occurrence is generated. At a DST gap, the clock time advances across the gap; a repeated time runs once at its standard-time occurrence. **Schedules** in the left rail lists all your schedules; pause, resume or delete them. Pause/delete cancels their queued or running work. A permission change pauses a due schedule or prevents its queued job from publishing; save a new schedule under the changed scope.
+
+Scheduling requires `reports:schedule`, and selected file formats also require `reports:export`. You can keep up to 100 schedules. Recurring generation uses the application's reporting worker, independent of your browser session.
+
+## Access and limits
+
+AI generation, saving, sharing, scheduling and exports require their respective reporting permissions. Source data remains restricted to permitted agents, queues and channels. Queue and SLA evidence is scoped before aggregation, including each separate queue visit after a transfer. A changed scope invalidates access to prior snapshots and conversations; create a new report under the new permissions. Synchronous requests are bounded to 366 days, 1,000 agents, 10,000 groups and 200,000 source records. Use background execution for its larger supported limits, or narrow the selection.
+
+
+## Workforce, quality and outbound
+
+The catalog now contains 22 datasets and 64 predefined report/instruction templates. New sources require their own read permissions in addition to reporting access. Workforce exports also require workforce export access. If a source grant is removed or narrowed, prior source-bound results and definitions become unavailable until recreated under the current scope.
+
+- **WFM published activity** uses retained published calendar revisions, clips elapsed intervals to local days and excludes sandbox units. Planned time is not payroll or attendance, and activities can overlap across schedules.
+- **WFM adherence** compares current activity-to-status mappings with observed status intervals. Missing or conflicting evidence is unknown; unmapped activities remain separate. A 60-second grace is applied once per clipped activity, before splitting it into days. Adherence excludes unknown and unmapped time from its denominator.
+- **WFM forecast and demand** pairs the latest approved forecast with the latest committed historical demand for each planning group and interval. Accuracy uses matched complete intervals. Missing observations are unavailable, and WAPE has no value when matched observed demand is zero.
+- **Quality evaluations** separates final, reviewed, disputed, AI-draft, processing and draft states. Scores use valid finalized evaluation percentages. **Quality criterion scores** uses the exact retained form version; N/A and missing answers do not become zero scores. Comments and evidence are excluded.
+- **Outbound voice attempts** counts ledger attempts once. Recorded dial outcomes and ledger states are current at execution; completed does not mean a human answer or successful sale. **Outbound campaign messages** keeps delivered, read, replied, in-flight, failed and unconfirmed states separate. Sent or accepted does not mean delivered.
+
+Other adapters cover conversation messages, workflow sessions, AI handoff processing, Copilot requests, form submissions, typed select/radio/checkbox choices, interaction-linked tasks, contact-field presence, and recording/transcript availability. Form choices use retained form versions; free-text answers and arbitrary JSON keys are excluded. Contact phone/email presence does not establish validity or consent. Artifact existence does not establish sentiment, topic or transcription quality. Sources without a safe retained interaction link are excluded from interaction-scoped adapters.
+
+## Explore and calculate
+
+Use **Explore a report group** to search for a group and select another breakdown. This creates a new run using current data and permissions. **Undo report edit** returns to the previous definition and snapshot; **Redo report edit** reapplies the change. Undo/redo affects the open draft, not saved revision history.
+
+In **Configuration → Calculated measures**, combine two native measures. Addition/subtraction require matching units; multiplication and division follow dimensional checks. A dimensionless ratio can be multiplied by 100 for a percentage. Calculations run on each group's combined measures and on combined report totals. Missing operands and division by zero stay unavailable. Up to five bounded formulas are supported; executable expressions and formulas referring to other calculated measures are rejected.
+
+**Chart ranking** selects a measure, ascending/descending order and a group limit. **Other** combines remaining groups and recalculates weighted ratios from their numerators and denominators. It requires fewer than 50 visible groups and no comparison. Aggregate charts and full data tables/exports retain every group.
+
+Select an **agent and day**, **form version and day**, or another combined daily grouping, then choose **Daily pivot table** in Gallery. Cells retain their measure units and missing cells remain unavailable. Pivot tables support up to 500 value columns without period comparison and export to PDF, CSV and Excel as static, typed data.
+
+## Reuse your own templates
+
+Open **Saved reports → Manage → Library**, enable **Use as a reusable template**, optionally enter up to 12 comma-separated tags, then save. The definition appears in Templates alongside predefined reports. Sharing it with users or teams makes it available in their template libraries under their own permissions. Starting from a template creates a new draft; it does not overwrite the original or copy its private snapshot.
+
+
+Exact median, 90th and 95th percentiles are available for measured agent segment, connected, after-call and complete handling durations. They use valid source measurements and linear interpolation, retain measurement counts, and are recalculated over all source measurements for the report total. A total is never an average of group percentiles. The Other chart group is unavailable for percentile measures because the immutable snapshot does not retain raw durations.
+
+Saved report owners with `reports:delete` can delete a definition from **Saved reports → Manage → Library** after confirming the removal. Deletion removes versions, shares and schedules and cancels scheduled jobs. Existing private run history remains available under its original scope and source permissions.
+
+## Use AI Copilot during a shift
+
+Open **Supervisor → AI Copilot** for live queue activity and historical analysis. In **Live queues**, ask which queue and channel have the longest wait. The staffing detail distinguishes enabled assignments, active queue membership, agents observed serving, published on-queue activity and current channel capacity. Published schedules require workforce access. Historical assignment and capacity can be unknown.
+
+For a historical chart, choose a topic above the composer. For example, open **Team performance**, select the offer comparison, pick two queues, a date range and a chart. The result groups offers by queue, agent and channel. One interaction can generate several offers. The other topics cover SLA breaches, failed interactions, handling time, workforce adherence, quality, campaign outcomes and workflows according to your permissions. Ask for the previous period or narrow a follow-up to a team. Open **View report data** for exact values or use the export controls to copy or download the chart or its CSV.
+
+**AI-to-human service** counts the first queue visit of incoming calls and chats with an explicit AI handoff link in Contact Center. It reports confirmed human service, abandoned visits and unconfirmed outcomes separately. Wait time starts at queue entry and is measured for confirmed human responses. Assistant conversations that never reached a visible queue fall outside this data source.
+
+Use **Incident review** to list individual failed or abandoned interactions, or rejected, unanswered and cancelled offers. The time filter selects interactions or offers created during the reporting period. Each matching offer identifies its queue at offer time and the agent who received the offer. An interaction shows its last stored queue. This drill-down requires both monitoring and interaction-history access alongside reporting.
+
+### Briefings in AI Copilot
+
+In **AI Copilot → Report exports**, choose a PowerPoint briefing or Word report and select your queues and date range. You can also ask for a file from the last report in the conversation. Report cards include PowerPoint and Word download buttons for users with export access. A briefing includes the reporting window and timezone, summary figures, available charts, a detail sample and coverage notes. The charts and figures come from the same report run. Workforce reports also require workforce export access.

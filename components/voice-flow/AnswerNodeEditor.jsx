@@ -1,4 +1,7 @@
 "use client";
+import { SpeechLanguageSelect } from "@/components/speech/SpeechLanguageSelect";
+import { TranscriptionCatalogFields, useTranscriptionCatalog } from "@/components/speech/TranscriptionModelSelect";
+import { SpeechSelectContent } from "@/components/speech/SpeechCatalogSelect";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
@@ -30,23 +33,22 @@ import {
 import { VariableInput } from "./VariableInput";
 import TranscriptionNodeEditor from "./TranscriptionNodeEditor";
 import {
-  AI_STREAMING_PROVIDERS,
   formatTelnyxSttModelLabel,
+  streamingProvidersFromCatalog,
 } from "@/config/ai-streaming-providers";
 
 const SIP_HEADER_NAMES = ["User-to-User", "Diversion"];
 const TELNYX_STT_PROVIDER_OPTION = { value: "telnyx-stt", label: "Telnyx Standalone STT" };
 const EXPERIMENTAL_PROVIDERS = [];
 
-const TELNYX_STT_MODEL_OPTIONS = Object.values(AI_STREAMING_PROVIDERS)
+const modelOptionsFor = providers => Object.values(providers)
   .filter((provider) => provider.type === "telnyx-stt")
   .map((provider) => {
     const modelLabel = formatTelnyxSttModelLabel(provider);
     return { value: provider.id, label: modelLabel, provider };
   });
 
-const DEFAULT_TELNYX_STT_MODEL =
-  TELNYX_STT_MODEL_OPTIONS[0]?.value || "telnyx-stt-google-phone-call";
+
 
 const STREAMING_PROVIDER_OPTIONS = [
   { value: "custom", label: "Custom" },
@@ -74,7 +76,7 @@ function getTelnyxSttLanguageOptions(provider) {
   }
   const fallbackLanguage = provider?.telnyxStt?.language;
   return fallbackLanguage
-    ? [{ value: fallbackLanguage, label: `🌐 ${fallbackLanguage}` }]
+    ? [{ value: fallbackLanguage, label: fallbackLanguage }]
     : [];
 }
 
@@ -130,6 +132,11 @@ export default function AnswerNodeEditor({
   hasCallerLanguageParameterBefore = false,
 }) {
   const tUi = useUiText();
+  const {models: liveModels, loading: loadingModels, error: catalogError} = useTranscriptionCatalog("streaming");
+  const savedProvider = config.telnyx_stt_model || config.ai_streaming_provider;
+  const streamProviders = streamingProvidersFromCatalog(liveModels, savedProvider);
+  const TELNYX_STT_MODEL_OPTIONS = modelOptionsFor(streamProviders);
+  const DEFAULT_TELNYX_STT_MODEL = TELNYX_STT_MODEL_OPTIONS.find(option => option.value === "telnyx-stt-deepgram-nova-3")?.value || TELNYX_STT_MODEL_OPTIONS[0]?.value;
   // Basic fields
   const [billingGroupId, setBillingGroupId] = useState(
     config.billing_group_id || ""
@@ -193,16 +200,17 @@ export default function AnswerNodeEditor({
 
   const initialStreamingProvider =
     config.ai_streaming_provider === "telnyx-stt" ||
-    AI_STREAMING_PROVIDERS[config.ai_streaming_provider]?.type === "telnyx-stt"
+    streamProviders[config.ai_streaming_provider]?.type === "telnyx-stt"
       ? "telnyx-stt"
       : config.ai_streaming_provider || "custom";
   const initialTelnyxSttModel =
     config.telnyx_stt_model ||
-    (AI_STREAMING_PROVIDERS[config.ai_streaming_provider]?.type === "telnyx-stt"
+    (streamProviders[config.ai_streaming_provider]?.type === "telnyx-stt"
       ? config.ai_streaming_provider
       : DEFAULT_TELNYX_STT_MODEL);
   const [streamingProvider, setStreamingProvider] = useState(initialStreamingProvider);
-  const [telnyxSttModel, setTelnyxSttModel] = useState(initialTelnyxSttModel);
+  const [chosenSttModel, setTelnyxSttModel] = useState(initialTelnyxSttModel);
+  const telnyxSttModel = chosenSttModel || DEFAULT_TELNYX_STT_MODEL;
   const [telnyxSttTracks, setTelnyxSttTracks] = useState(
     config.telnyx_stt_tracks || "both"
   );
@@ -219,14 +227,14 @@ export default function AnswerNodeEditor({
     config.telnyx_stt_use_caller_language === true
   );
   const [wsBaseUrl, setWsBaseUrl] = useState(null);
-  const selectedTelnyxSttProvider = AI_STREAMING_PROVIDERS[telnyxSttModel];
+  const selectedTelnyxSttProvider = streamProviders[telnyxSttModel];
   const telnyxSttLanguageOptions = getTelnyxSttLanguageOptions(selectedTelnyxSttProvider);
   const telnyxSttLanguage = getSupportedTelnyxSttLanguage(telnyxSttLanguageValue, selectedTelnyxSttProvider);
   const useCallerLanguage = hasCallerLanguageParameterBefore && telnyxSttUseCallerLanguage === true;
   const selectedStreamingProvider =
     streamingProvider === "telnyx-stt"
       ? selectedTelnyxSttProvider
-      : AI_STREAMING_PROVIDERS[streamingProvider];
+      : streamProviders[streamingProvider];
   const isTelnyxSttStreaming = streamingProvider === "telnyx-stt";
 
   // Transcription
@@ -363,7 +371,7 @@ export default function AnswerNodeEditor({
     if (config.ai_streaming_provider !== undefined) {
       setStreamingProvider(
         config.ai_streaming_provider === "telnyx-stt" ||
-        AI_STREAMING_PROVIDERS[config.ai_streaming_provider]?.type === "telnyx-stt"
+        streamProviders[config.ai_streaming_provider]?.type === "telnyx-stt"
           ? "telnyx-stt"
           : config.ai_streaming_provider || "custom"
       );
@@ -1132,7 +1140,7 @@ export default function AnswerNodeEditor({
                 const nextProvider =
                   value === "telnyx-stt"
                     ? selectedTelnyxSttProvider
-                    : AI_STREAMING_PROVIDERS[value];
+                    : streamProviders[value];
                 if (!providerPath) return;
 
                 const nextUrl = getWebSocketUrl(providerPath);
@@ -1147,7 +1155,7 @@ export default function AnswerNodeEditor({
               <SelectTrigger className="mt-1">
                 <SelectValue placeholder={tUi("Select provider")} />
               </SelectTrigger>
-              <SelectContent>
+              <SpeechSelectContent>
                 {STREAMING_PROVIDER_OPTIONS.filter(
                   (option) =>
                     !EXPERIMENTAL_PROVIDERS.includes(option.value) ||
@@ -1157,7 +1165,7 @@ export default function AnswerNodeEditor({
                     {tUi(option.label)}
                   </SelectItem>
                 ))}
-              </SelectContent>
+              </SpeechSelectContent>
             </Select>
           </div>
 
@@ -1172,33 +1180,28 @@ export default function AnswerNodeEditor({
               </div>
 
               <div>
-                <Label>{tUi("Model")}</Label>
-                <Select
-                  value={telnyxSttModel}
-                  onValueChange={(value) => {
+                <TranscriptionCatalogFields
+                id="answer-stt-model" value={telnyxSttModel}
+                loading={loadingModels} error={catalogError}
+                entries={TELNYX_STT_MODEL_OPTIONS.map(option => ({
+                  id: option.value, label: option.label, provider: option.provider.telnyxStt.transcription_engine,
+                }))}
+                onChange={(value) => {
                     setTelnyxSttModel(value);
                     if ((telnyxSttLanguageSource || "static") !== "variable") {
                       setTelnyxSttLanguageValue(
                         getSupportedTelnyxSttLanguage(
                           telnyxSttLanguageValue,
-                          AI_STREAMING_PROVIDERS[value]
+                          streamProviders[value]
                         )
                       );
                     }
                   }}
-                >
-                  <SelectTrigger className="mt-1">
-                    <SelectValue placeholder={tUi("Select model")} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {TELNYX_STT_MODEL_OPTIONS.map((option) => (
-                      <SelectItem key={option.value} value={option.value}>
-                        {option.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+              />
                 <p className="text-xs text-muted-foreground mt-1">{tUi("Telnyx STT model in provider/model format.")}</p>
+                {selectedTelnyxSttProvider?.telnyxStt?.languageNote && (
+                  <p className="text-xs text-muted-foreground mt-1">{tUi(selectedTelnyxSttProvider.telnyxStt.languageNote)}</p>
+                )}
               </div>
 
 
@@ -1229,10 +1232,10 @@ export default function AnswerNodeEditor({
                       <SelectTrigger className="w-[120px]">
                         <SelectValue />
                       </SelectTrigger>
-                      <SelectContent>
+                      <SpeechSelectContent>
                         <SelectItem value="static">{tUi("Static")}</SelectItem>
                         <SelectItem value="variable">{tUi("Variable")}</SelectItem>
-                      </SelectContent>
+                      </SpeechSelectContent>
                     </Select>
                   </div>
                   {(telnyxSttLanguageSource || "static") === "variable" ? (
@@ -1243,21 +1246,8 @@ export default function AnswerNodeEditor({
                       placeholder={tUi("{{caller_language}}")}
                     />
                   ) : (
-                    <Select
-                      value={telnyxSttLanguage}
-                      onValueChange={setTelnyxSttLanguageValue}
-                    >
-                      <SelectTrigger className="w-full">
-                        <SelectValue placeholder={tUi("Select language")} />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {telnyxSttLanguageOptions.map((opt) => (
-                          <SelectItem key={opt.value} value={opt.value}>
-                            {opt.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                    <SpeechLanguageSelect label={tUi("Language")} value={telnyxSttLanguage} options={telnyxSttLanguageOptions}
+                      onChange={setTelnyxSttLanguageValue} />
                   )}
                 </div>
               )}
@@ -1268,13 +1258,13 @@ export default function AnswerNodeEditor({
                   <SelectTrigger className="mt-1">
                     <SelectValue placeholder={tUi("Select channels")} />
                   </SelectTrigger>
-                  <SelectContent>
+                  <SpeechSelectContent>
                     {TELNYX_STT_TRACK_OPTIONS.map((option) => (
                       <SelectItem key={option.value} value={option.value}>
                         {tUi(option.label)}
                       </SelectItem>
                     ))}
-                  </SelectContent>
+                  </SpeechSelectContent>
                 </Select>
                 <p className="text-xs text-muted-foreground mt-1">{tUi("Both uses the inbound and outbound tracks of the customer media stream.")}</p>
               </div>

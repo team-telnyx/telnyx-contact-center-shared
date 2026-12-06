@@ -25,6 +25,9 @@ import {
 } from "@/components/ai-elements/code-block";
 import { Skeleton } from "@/components/ui/skeleton";
 import { IconRobot, IconUser } from "@tabler/icons-react";
+import { useVisualMedia } from "@/hooks/use-visual-media";
+import { mergeVisualConversation, normalizeConversationContent } from "@/lib/ai/conversation-content.mjs";
+import { VisualPhotoItems, VisualMediaState } from "./VisualPhotoGallery";
 import { cn } from "@/lib/utils";
 
 function formatTimestamp(value) {
@@ -60,12 +63,17 @@ export default function AiConversationMessagesTab({
   isPlaying,
   useDemoApiKey = false,
   hasAiCallControlId = false,
+  aiCallControlId,
   onMessagesLoaded,
   onSeek,
 }) {
   const tUi = useUiText();
   const [loading, setLoading] = useState(false);
-  const [messages, setMessages] = useState([]);
+  const [providerMessages, setMessages] = useState([]);
+  const [loadError, setLoadError] = useState(false);
+  const callControlId = hasAiCallControlId ? aiCallControlId || conversation?.metadata?.call_control_id : null;
+  const media = useVisualMedia(callControlId, enabled);
+  const messages = useMemo(() => mergeVisualConversation(providerMessages, media.data, conversation?.id, callControlId), [providerMessages, media.data, conversation?.id, callControlId]);
   const messageRefs = useRef({});
   const conversationRef = useRef(null);
 
@@ -96,6 +104,7 @@ export default function AiConversationMessagesTab({
 
     const timeline = messages
       .map((msg, index) => {
+        if (msg.visualPhoto) return null;
         const timestamp = msg?.sent_at || msg?.metadata?.sent_at;
         if (!timestamp) return null;
 
@@ -120,7 +129,7 @@ export default function AiConversationMessagesTab({
       : timeline[0].time;
     const durationMs = Number(recording.duration_millis || 0);
     const firstMessageTime = timeline[0].time;
-    const implausibleStart = !Number.isFinite(recordingStartTime) || recordingStartTime > firstMessageTime + 2000 || (durationMs > 0 && firstMessageTime - recordingStartTime > durationMs + 30000);
+    const implausibleStart = !Number.isFinite(recordingStartTime) || (!explicitRecordingStart && (recordingStartTime > firstMessageTime + 2000 || (durationMs > 0 && firstMessageTime - recordingStartTime > durationMs + 30000)));
     if (implausibleStart) recordingStartTime = firstMessageTime;
 
     const result = timeline.map((item, idx) => {
@@ -134,13 +143,14 @@ export default function AiConversationMessagesTab({
 
       return {
         ...item,
+        overlapsRecording: relativeEnd > 0 && (!durationMs || relativeStart < durationMs / 1000),
         relativeStart: Math.max(0, relativeStart),
         relativeEnd: Math.max(0, relativeEnd),
         duration: Math.max(0, relativeEnd - relativeStart),
       };
     });
 
-    return result;
+    return result.filter(item => item.overlapsRecording);
   }, [messages, recording, conversation?.created_at]);
 
   const currentMessageIndex = useMemo(() => {
@@ -164,6 +174,7 @@ export default function AiConversationMessagesTab({
     let cancelled = false;
     async function load() {
       setLoading(true);
+      setLoadError(false);
       try {
         const url = `/api/ai/conversations/${encodeURIComponent(
           conversation.id
@@ -174,7 +185,7 @@ export default function AiConversationMessagesTab({
           const msgs = Array.isArray(data.messages) ? data.messages : [];
           setMessages(msgs);
           if (onMessagesLoaded) {
-            onMessagesLoaded(msgs);
+            onMessagesLoaded(msgs.map(normalizeConversationContent));
           }
         } else if (!cancelled && hasAiCallControlId && !useDemoApiKey) {
           // Check if we should retry with demo API key
@@ -200,19 +211,19 @@ export default function AiConversationMessagesTab({
               const msgs = Array.isArray(demoData.messages) ? demoData.messages : [];
               setMessages(msgs);
               if (onMessagesLoaded) {
-                onMessagesLoaded(msgs);
+                onMessagesLoaded(msgs.map(normalizeConversationContent));
               }
-            }
-          }
-        }
-      } catch (_) {}
+            } else if (!cancelled) setLoadError(true);
+          } else setLoadError(true);
+        } else if (!cancelled) setLoadError(true);
+      } catch (_) { if (!cancelled) setLoadError(true); }
       if (!cancelled) setLoading(false);
     }
     load();
     return () => {
       cancelled = true;
     };
-  }, [conversation?.id, enabled, useDemoApiKey, hasAiCallControlId]);
+  }, [conversation?.id, enabled, useDemoApiKey, hasAiCallControlId, onMessagesLoaded]);
 
   useEffect(() => {
     if (currentMessageIndex === -1 || !isPlaying) return;
@@ -242,7 +253,9 @@ export default function AiConversationMessagesTab({
             ))}
           </div>
         )}
-        {!loading && messages.length === 0 && (
+        {loadError && <p role="alert" className="text-sm text-destructive">{tUi("Unable to load conversation")}</p>}
+        {callControlId && <VisualMediaState {...media}/>}
+        {!loading && !loadError && !media.loading && !media.error && messages.length === 0 && (
           <div className="text-sm text-muted-foreground">{tUi("No messages")}</div>
         )}
         {[...messages].reverse().map((m, reversedIdx) => {
@@ -297,7 +310,7 @@ export default function AiConversationMessagesTab({
               className="relative"
             >
               <Message from={isUser ? "user" : "assistant"}>
-                {!isTool && m?.tool_calls === null && m?.text !== "" && (
+                {!isTool && !m?.tool_calls?.length && (Boolean(m?.text) || m?.images?.length > 0) && (
                   <>
                     <MessageAvatar
                       className={
@@ -321,7 +334,7 @@ export default function AiConversationMessagesTab({
                         recording && onSeek && "cursor-pointer hover:opacity-90"
                       )}
                       onClick={() => {
-                        if (recording && onSeek) {
+                        if (recording && onSeek && !m.visualPhoto) {
                           const item = messageTimeline.find(
                             (t) => t.index === originalIdx
                           );
@@ -336,9 +349,9 @@ export default function AiConversationMessagesTab({
                         }
                       }}
                     >
-                      {m?.text && (
-                        <div className="whitespace-pre-wrap">{m.text}</div>
-                      )}
+                      {m?.text && <div className="whitespace-pre-wrap">{m.text}</div>}
+                      {m?.images?.length > 0 && <div className="mt-2 space-y-2"><p className="text-xs">{tUi("Image sent to the assistant")}</p><VisualPhotoItems images={m.images} callControlId={callControlId}/></div>}
+                      {m.rawContent && <details className="mt-2 text-xs" onClick={event => event.stopPropagation()}><summary className="cursor-pointer opacity-70">{tUi("Original message data")}</summary><pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-all">{m.rawContent}</pre></details>}
                     </MessageContent>
                   </>
                 )}

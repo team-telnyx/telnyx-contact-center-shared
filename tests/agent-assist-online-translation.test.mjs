@@ -24,7 +24,7 @@ test("online translation is implemented with Telnyx chat completions and workflo
   assert.match(router, /const translationModel = await resolveAgentAssistAnalysisModel\(assistConfig\)/);
   assert.match(router, /translateText\(\{[\s\S]*model:\s*translationModel/);
   assert.doesNotMatch(router, /detectLanguage|Google Translate/);
-  assert.match(router, /const callerLanguage = normalizeLanguageCode\(interaction\.metadata\?\.caller_language, \{ fallback: null \}\)/);
+  assert.match(router, /updateTranslationLanguages\(/);
 });
 
 test("final translation updates stay attached to the finalized transcript bubble", () => {
@@ -68,7 +68,7 @@ test("profile exposes user language selector and saves users.language", () => {
 
   assert.match(profile, /from\s+["']@\/lib\/languages["']/);
   assert.match(profile, /<Label htmlFor="language">Agent speech language<\/Label>/);
-  assert.match(profile, /<Select[\s\S]*value=\{form\.language/);
+  assert.match(profile, /<SpeechLanguageSelect[^>]*value=\{form\.language/);
   assert.match(profile, /fd\.set\("language",\s*form\.language/);
   assert.match(profile, /languageOptions\.map/);
   assert.match(userActions, /language:\s*user\.language \|\| "en-US"/);

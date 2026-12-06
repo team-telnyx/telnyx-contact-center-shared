@@ -115,6 +115,7 @@ test("every released channel has an agent procedure and configuration guide", ()
     sms: ["/help/agent/desktop#sms", "/help/administration/sms"],
     whatsapp: ["/help/agent/desktop#whatsapp-locations-contact-cards-and-reactions", "/help/administration/whatsapp"],
     video: ["/help/agent/video-calls", "/help/administration/chat-widgets#video-calls-with-ai-and-vision"],
+    task: ["/help/agent/desktop#process-tasks", "/help/administration/call-flows#process-tasks"],
   };
   assert.deepEqual(Object.keys(guides).sort(), Object.values(CHANNEL_REGISTRY).filter(channel => channel.released).map(channel => channel.id).sort());
   assertLinks(Object.values(guides).flat());

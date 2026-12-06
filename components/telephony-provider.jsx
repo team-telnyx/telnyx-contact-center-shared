@@ -1,6 +1,7 @@
 "use client";
 
-import { ensureVoiceEndpoint, voiceFetch, refreshVoiceEndpoints, voiceEndpointRegistration, requestVoiceToken, selectVoiceEndpoint, browserVoiceDeviceId, resetVoiceEndpoint, setVoiceLoginChoice, adoptStationRegistration } from "@/lib/telephony/endpoint-client";
+import { ensureVoiceEndpoint, voiceFetch, refreshVoiceEndpoints, voiceEndpointRegistration, requestVoiceToken, selectVoiceEndpoint, browserVoiceDeviceId, resetVoiceEndpoint, setVoiceLoginChoice, adoptStationRegistration, subscribeVoiceEndpoints, voiceLoginChoice } from "@/lib/telephony/endpoint-client";
+import { takeOverWebRtcPhone, takePreparedWebRtcClient } from "@/lib/telephony/webrtc-takeover-client";
 import {
   createContext,
   useCallback,
@@ -15,6 +16,7 @@ import { TelnyxRTC, TELNYX_ERROR_CODES } from "@telnyx/webrtc";
 import useActiveCallStore from "@/lib/stores/active-call-store";
 import { hasLiveVoiceCall } from "@/lib/telephony/phone-indicator.mjs";
 import { createCallRecovery } from "@/lib/telephony/call-recovery.mjs";
+import { WEBRTC_REGIONS, normalizeWebrtcRegion, webrtcRegionOptions } from "@/lib/telephony/webrtc-regions.mjs";
 import { notify } from "@/components/ToastNotify";
 import { useAuth } from "@/components/auth-provider";
 import { subscribeCoreSnapshot } from "@/lib/status-stream-client";
@@ -22,23 +24,6 @@ import { subscribeCoreSnapshot } from "@/lib/status-stream-client";
 // Grants that come with a WebRTC softphone: agent work, or call supervision
 // (RBAC Phase 5). Users without them get no token and no heartbeat.
 const VOICE_PERMISSIONS = ["agent:self", "calls:supervise.listen", "calls:supervise.whisper", "calls:supervise.barge"];
-
-const WEBRTC_REGIONS = [
-  { value: "auto", label: "AUTO" },
-  { value: "eu", label: "EU" },
-  { value: "us-central", label: "US-CENTRAL" },
-  { value: "us-east", label: "US-EAST" },
-  { value: "us-west", label: "US-WEST" },
-  { value: "ca-central", label: "CA-CENTRAL" },
-  { value: "apac", label: "APAC" },
-];
-
-const normalizeWebrtcRegion = (value) => {
-  const normalized = String(value || "auto").toLowerCase();
-  return WEBRTC_REGIONS.some((region) => region.value === normalized)
-    ? normalized
-    : "auto";
-};
 
 const DEFAULT_WEBRTC_REGION = normalizeWebrtcRegion(
   process.env.NEXT_PUBLIC_TELNYX_WEBRTC_REGION || "auto"
@@ -215,6 +200,7 @@ export function TelephonyProvider({ children }) {
       if (stationSwitchRef.current || voiceEndpointRegistration() !== registration) return;
       if(!response.ok) {
         if(["deskphone","sip"].includes(registration.kind) && [401,403,409].includes(response.status)) window.location.assign("/signin/phone");
+        await refreshVoiceEndpoints();
         throw new Error("Session heartbeat failed");
       }
       const snapshot=await refreshVoiceEndpoints();
@@ -255,6 +241,26 @@ export function TelephonyProvider({ children }) {
     clientRef.current = null;
     setClient(null); // Clear client from state
   }, []);
+
+  useEffect(() => {
+    let notified = false;
+    return subscribeVoiceEndpoints(() => {
+      const choice = voiceLoginChoice();
+      if (choice?.kind !== 'none' || choice.no_voice_reason !== 'webrtc_taken_over') { notified = false; return; }
+      if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current);
+      reconnectTimerRef.current = null;
+      cleanupClient();
+      clearTokenCache();
+      statusRef.current = 'disconnected';
+      setStatus('disconnected');
+      setError('');
+      if (!notified) {
+        notified = true;
+        setPhoneRevision(revision => revision + 1);
+        notify({ title: 'Phone taken over', description: 'Your WebRTC phone is now active on another workstation. This session continues without voice.', autoCloseMs: 10000 });
+      }
+    });
+  }, [cleanupClient]);
 
   const scheduleReconnect = useCallback((immediate = false) => {
     if (statusRef.current === "connected" || connectingRef.current || stationSwitchRef.current) return;
@@ -301,6 +307,7 @@ export function TelephonyProvider({ children }) {
         setStatus("connected");
         return;
       }
+      const preparedClient = takePreparedWebRtcClient(selectedRegistration.id);
       let token = null;
       const currentEnv = getCurrentEnvironment();
       const forceRefresh = shouldForceTokenRefresh();
@@ -309,7 +316,7 @@ export function TelephonyProvider({ children }) {
       // user-wide localStorage cache across devices or authentication sessions.
       clearTokenCache();
 
-      if (!token) {
+      if (!preparedClient && !token) {
         // Try to refresh access token if we get a 401/403
         let resp = await requestVoiceToken();
 
@@ -377,6 +384,11 @@ export function TelephonyProvider({ children }) {
 
       }
 
+      if (voiceEndpointRegistration()?.id !== selectedRegistration.id || voiceLoginChoice()?.kind === 'none') {
+        preparedClient?.client.disconnect?.();
+        setStatus('disconnected');
+        return;
+      }
       cleanupClient();
       const selectedRegion = normalizeWebrtcRegion(regionRef.current || DEFAULT_WEBRTC_REGION);
       const experimentalOptions = getWebrtcExperimentalOptions();
@@ -384,11 +396,11 @@ export function TelephonyProvider({ children }) {
         region: selectedRegion,
         prefetchIceCandidates: experimentalOptions.prefetchIceCandidates,
       });
-      const client = new TelnyxRTC({
+      const client = preparedClient?.client || new TelnyxRTC({
         login_token: token,
         keepConnectionAliveOnSocketClose: true,
         maxReconnectAttempts: 10,
-        ...(selectedRegion !== "auto" && { region: selectedRegion }),
+        ...webrtcRegionOptions(selectedRegion),
         ...(experimentalOptions.prefetchIceCandidates && {
           prefetchIceCandidates: true,
         }),
@@ -457,7 +469,13 @@ export function TelephonyProvider({ children }) {
           window.dispatchEvent(new CustomEvent("cc:voice-recovery", { detail }));
         },
       });
-      client.connect?.();
+      if (preparedClient) {
+        if (preparedClient.ready) {
+          statusRef.current = 'connected'; setStatus('connected'); setError('');
+          retryAttemptRef.current = 0;
+        }
+        setClient(client);
+      } else client.connect?.();
     } catch (err) {
       setStatus("disconnected");
       setError(err?.message || "Failed to connect");
@@ -559,6 +577,16 @@ export function TelephonyProvider({ children }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const shouldWarmConnection = voiceAllowed && !client && status !== "connected" && !error
+    && !["none", "deskphone", "sip"].includes(voiceLoginChoice()?.kind);
+  useEffect(() => {
+    if (!shouldWarmConnection) return;
+    // Warm DNS/TCP/TLS while preparing a permitted browser connection.
+    // A connected client owns its own ping/recovery, including between calls.
+    // Returning the SDK stop handle also cancels on region/phone changes or unmount.
+    return TelnyxRTC.keepConnectionWarm(webrtcRegionOptions(regionRef.current));
+  }, [shouldWarmConnection, region, phoneRevision]);
+
   // Connect once the permission answer admits voice (also covers roles changed at runtime).
   useEffect(() => {
     if (voiceAllowed) scheduleReconnect(true);
@@ -570,6 +598,7 @@ export function TelephonyProvider({ children }) {
       if (statusRef.current !== "connected") scheduleReconnect(true);
     };
     const onVisible = () => {
+      if (document.visibilityState === 'visible') refreshVoiceEndpoints().catch(() => {});
       if (
         document.visibilityState === "visible" &&
         statusRef.current !== "connected"
@@ -594,12 +623,16 @@ export function TelephonyProvider({ children }) {
     if (hasLiveVoiceCall(useActiveCallStore.getState(), clientRef.current)) throw new Error("Finish the current call before changing phones.");
     stationSwitchRef.current = true;
     try {
-      const response = await fetch("/api/telephony/stations", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ stationId: station?.id, kind: station?.kind || "none", deviceId: browserVoiceDeviceId() }),
-      });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || "Phone selection failed");
+      let result;
+      if (station?.can_take_over) result = await takeOverWebRtcPhone(station);
+      else {
+        const response = await fetch("/api/telephony/stations", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ stationId: station?.id, kind: station?.kind || "none", deviceId: browserVoiceDeviceId() }),
+        });
+        result = await response.json();
+        if (!response.ok) throw new Error(result.error || "Phone selection failed");
+      }
       // Only replace the local controller after the server has granted the claim.
       // Existing page state stays mounted, including unsaved administration forms.
       if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current);

@@ -56,7 +56,7 @@ test("answer transcription keeps nested Deepgram model and language", async () =
   assert.equal("language" in body, false);
 });
 
-test("answer transcription replaces Deepgram Flux with a Voice API model", async () => {
+test("answer transcription keeps the catalogued in-call Flux model and removes its unsupported multi hint", async () => {
   const { transformTranscriptionOptions } = await loadTranscriptionHelpers();
 
   const body = transformTranscriptionOptions({
@@ -73,7 +73,7 @@ test("answer transcription replaces Deepgram Flux with a Voice API model", async
     transcription_engine: "Deepgram",
     transcription_engine_config: {
       transcription_engine: "Deepgram",
-      transcription_model: "deepgram/nova-3",
+      transcription_model: "deepgram/flux",
     },
     transcription_tracks: "both",
   });

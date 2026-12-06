@@ -4,7 +4,7 @@ description: Use Overview, Dashboard, Agents, Queues, filters, and live supervis
 audiences: [supervisor, admin, owner]
 keywords: [monitoring, agents, queues, waiting calls, supervision]
 owner: contact-center
-lastReviewed: 2026-10-19
+lastReviewed: 2026-12-03
 ---
 
 Open **SUPERVISOR → Monitoring**. The selected rail section is preserved and can also be addressed with the `section` URL parameter.
@@ -29,6 +29,30 @@ Changing another agent's status is an operational intervention. Confirm the agen
 Queue metrics include monitored queues, waiting callers, longest wait, active calls, available/busy agents, answered volume, and service level. Required-skill indicators show original or relaxed proficiency requirements; a downward marker indicates relaxation has been applied.
 
 Use filters to isolate pressure before intervening. A high waiting count with available agents can indicate skill mismatch, inactive agent queue assignments, status/endpoint issues, or routing constraints rather than insufficient headcount.
+
+## Analyze a live interaction with AI Copilot
+
+Open **Agents** or **Queues** and expand a row, or go directly to **Interactions**. Choose the sparkle beside the preview button. The list stays available alongside the analysis. Select another sparkle to switch interactions and start a separate conversation.
+
+The banner shows the latest available **customer sentiment** on a scale from −100 to +100. Select it to review the customer statements and their timing. The change is measured against the previous scored statement. An unavailable score means there is insufficient evidence or analysis is unavailable. A score describes customer wording and cannot establish how well the agent handled the contact.
+
+**Review now** highlights strongly negative wording or an explicit request for a supervisor. Check the conversation before intervening. **Monitor** opens the existing preview or supervision controls. Opening Copilot never joins a call.
+
+Use **Questions** to explore the interaction or enter a question about it. Available views depend on the channel, evidence and your permissions.
+
+- **Overview** shows elapsed time, queue wait, the latest events and current queue traffic.
+- **Routing** shows the journey, recorded flow steps and offers.
+- **AI handoff** shows the transfer, available Telnyx Insights and measured response latency when linked.
+- **Conversation** shows recent messages or transcription, sentiment changes and outstanding actions.
+- **Service** shows SLA timing, channel events and data coverage.
+
+The panel refreshes while the interaction is active. A timestamp identifies the last snapshot. Only the latest 80 turns are displayed and the model receives up to 40 recent excerpts. An absent delivery receipt, flow event or transcript does not establish a failure.
+
+## Processes
+
+Open **Processes** below **Interactions** in the monitoring rail. The four cards count matching cases across all pages, including cases waiting for an agent, waiting for an external result, or requiring intervention. Use the process, state, business status, stage, queue, assignee and SLA selectors to narrow the table. The date range applies to the time a case started. **Custom range** accepts local start and end times. **Reset filters** restores the full authorized view.
+
+Select a case to inspect its stage history and deadlines. A supervisor with reassignment permission can move a queued task to an eligible destination queue and record the reason.
 
 ## Previewing live email
 

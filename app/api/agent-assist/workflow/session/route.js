@@ -86,6 +86,7 @@ async function getWorkflowSessionState(pool, sessionId) {
     `SELECT s.*, 
             w.name as workflow_name, 
             w.category as workflow_category,
+            CASE WHEN w.turn_analysis->>'intent_source'='slot' THEN w.turn_analysis->>'slot_item_id' END AS intent_item_id,
             w.llm_confidence_threshold as workflow_confidence_threshold,
 	            w.data_action_buttons,
 	            i.agent_username,

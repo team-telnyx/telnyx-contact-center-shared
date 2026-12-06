@@ -8,7 +8,7 @@ const json = value => NextResponse.json(value, { headers: { "Cache-Control": "no
 export const GET = withPermission("extensions:read", async request => {
   const db = getPostgresPool();
   const q = new URL(request.url).searchParams;
-  if (q.has("targetId")) return json(await extensionChoices(db,q.get("type"),q.get("targetId"),q.get("search")||""));
+  if (q.has("targetId") || q.get("choices") === "1") return json(await extensionChoices(db,q.get("type"),q.get("targetId"),q.get("search")||""));
   return json(await extensionDirectory(db,{type:q.get("type")||null,search:q.get("search")||""}));
 },options);
 export const POST = withPermission(["extensions:create","extensions:update","extensions:assign"], async (request,_ctx,authz) => {

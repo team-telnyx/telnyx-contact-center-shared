@@ -1,3 +1,7 @@
+import { updatePanelUser } from "@/lib/users/admin-write.mjs";
+import { after } from "next/server";
+import { deleteTelephonyCredential } from "@/lib/telnyx-credentials";
+import { deleteUser, releaseDeletedUserCredentials } from "@/lib/users/delete-user.mjs";
 import { publicUser } from "@/lib/users/public-user.mjs";
 import { saveAdminSettings } from "@/lib/acd/utilization.mjs";
 import { NextResponse } from "next/server";
@@ -5,9 +9,9 @@ import { getPostgresPool } from "@/lib/postgres.mjs";
 import { PgDb } from "@/lib/pgdb";
 import { adminRuntimeLogger, contactCenterRuntimeLogger, platformApiLogger, platformDbLogger, runtimePayload, voiceRuntimeLogger } from "@/lib/runtime-logging.mjs";
 import { effectiveAccess, publishAuthzChanged } from "@/lib/authz/effective.mjs";
-import { validateRoleAssignment, recordRoleAssignment } from "@/lib/authz/roles-store.mjs";
+import { validateRoleAssignment } from "@/lib/authz/roles-store.mjs";
 import { withPermission } from "@/lib/authz/guard";
-import { agentInScope, queueInScope, resolveScopeForKeys } from "@/lib/authz/scope.mjs";
+import { agentInScope, resolveScopeForKeys } from "@/lib/authz/scope.mjs";
 
 const sameRoleSet = (a = [], b = []) => a.length === b.length && a.every((key) => b.includes(key));
 
@@ -44,6 +48,10 @@ async function PUT_handler(request, { params }, authz) {
   if (!id) return NextResponse.json({ error: "Missing id" }, { status: 400 });
   if (!agentInScope(authz.scope, id)) return NextResponse.json({ error: "Not found" }, { status: 404 });
   const body = await request.json();
+  if (body.extensionAssignment !== undefined) {
+    if (!authz.can("extensions:assign")) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    if (typeof body.extensionAssignment !== "object" || !body.extensionAssignment || !("number" in body.extensionAssignment)) return NextResponse.json({ error: "Invalid extension assignment" }, { status: 400 });
+  }
 
   const set = {};
   const maybeSet = (key, val) => {
@@ -146,77 +154,7 @@ async function PUT_handler(request, { params }, authz) {
 
   try {
     await saveAdminSettings(getPostgresPool(), { scope: "agent", id, utilization: body.utilization, actor: String(user.id) }, async (pool) => {
-    if (set.roles && rolesBefore?.includes("owner") && !set.roles.includes("owner")) {
-      // Re-checked under the transaction lock: two concurrent demotions cannot leave the system without an owner.
-      const owners = await pool.query(`SELECT COUNT(*)::int AS c FROM users WHERE 'owner' = ANY(roles) AND id <> $1`, [id]);
-      if (Number(owners.rows?.[0]?.c || 0) === 0) throw Object.assign(new Error("The last owner cannot lose the Owner role."), { status: 409 });
-    }
-    const skillsChanged = body.skills !== undefined;
-    const queueIdsChanged = body.queueIds !== undefined;
-
-    await PgDb.updateUserById(id, set, pool);
-    if (rolesBefore && set.roles) {
-      rolesChanged = await recordRoleAssignment(pool, { actor: user, targetUserId: id, before: rolesBefore, after: set.roles });
-    }
-
-    // Handle queue assignments
-    if (queueIdsChanged && Array.isArray(body.queueIds)) {
-      if (pool) {
-        // Get current assignments
-        const currentAssignmentsRes = await pool.query(
-          `SELECT queue_id FROM cc_queue_user_assignments WHERE user_id = $1 AND enabled=true AND deactivated_at IS NULL`,
-          [id]
-        );
-        const currentQueueIds = new Set(
-          currentAssignmentsRes.rows.map((row) => row.queue_id)
-        );
-        const newQueueIds = new Set(body.queueIds);
-
-        // Find queues to add
-        const queuesToAdd = body.queueIds.filter(
-          (queueId) => !currentQueueIds.has(queueId)
-        );
-        // Find queues to remove
-        const queuesToRemove = Array.from(currentQueueIds).filter(
-          (queueId) => !newQueueIds.has(queueId)
-        );
-        const outsideScope = [...queuesToAdd, ...queuesToRemove].filter((queueId) => queueScope && !queueInScope(queueScope, String(queueId)));
-        if (outsideScope.length) throw Object.assign(new Error("Queue outside your data scope"), { status: 403, queueIds: outsideScope });
-
-        // Add new queue assignments
-        const { randomUUID } = await import("crypto");
-        for (const queueId of queuesToAdd) {
-          await pool.query(
-            `INSERT INTO cc_queue_user_assignments (id, queue_id, user_id, priority, enabled, activated_at, created_at, updated_at)
-             VALUES ($1, $2, $3, 1, true, NOW(), NOW(), NOW())
-             ON CONFLICT (queue_id, user_id) DO UPDATE SET
-               enabled = true,
-               activated_at = NOW(),
-               deactivated_at = NULL,
-               updated_at = NOW()`,
-            [randomUUID(), queueId, id]
-          );
-        }
-
-        // Remove/deactivate queue assignments
-        if (queuesToRemove.length > 0) {
-          await pool.query(
-            `UPDATE cc_queue_user_assignments 
-             SET enabled = false, deactivated_at = NOW(), updated_at = NOW()
-             WHERE user_id = $1 AND queue_id = ANY($2::text[])`,
-            [id, queuesToRemove]
-          );
-        }
-      }
-    }
-
-    // Skills and assignments are read directly by the Core router. Wake every
-    // worker after a routing-profile change so queued work is reconsidered
-    // without maintaining a second interaction projection.
-    if (skillsChanged || queueIdsChanged) {
-      if (pool) await pool.query("SELECT pg_notify('acd_work_ready', $1)", [String(id)]);
-    }
-
+    rolesChanged = await updatePanelUser(pool, {id,body,set,user,rolesBefore,queueScope}, PgDb.updateUserById);
     return { id };
     });
     if (rolesChanged || body.active !== undefined) {
@@ -232,7 +170,6 @@ async function PUT_handler(request, { params }, authz) {
 }
 
 async function DELETE_handler(request, { params }, authz) {
-  const user = authz.user;
   const pool = getPostgresPool();
   if (!pool)
     return NextResponse.json({ error: "Server not ready" }, { status: 500 });
@@ -241,21 +178,18 @@ async function DELETE_handler(request, { params }, authz) {
   if (!id) return NextResponse.json({ error: "Missing id" }, { status: 400 });
   if (!agentInScope(authz.scope, id)) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
-  const targetRes = await pool.query(`SELECT roles FROM users WHERE id=$1`, [
-    id,
-  ]);
-  const target = targetRes.rows?.[0] || null;
-  if (!target)
-    return NextResponse.json({ error: "Not found" }, { status: 404 });
-  const targetRoles = target.roles || ["agent"];
-  if (targetRoles.includes("owner")) {
-    return NextResponse.json(
-      { error: "Owner accounts cannot be deleted" },
-      { status: 400 }
-    );
+  try {
+    const queued = await deleteUser(pool, id);
+    if (queued.length) after(() => releaseDeletedUserCredentials(
+      pool, credentialId => deleteTelephonyCredential(process.env.TELNYX_API_KEY, credentialId), queued,
+    ));
+    await publishAuthzChanged({ userIds: [id], reason: "user.delete" });
+    return NextResponse.json({ ok: true });
+  } catch (error) {
+    if (error.status) return NextResponse.json({ error: error.message }, { status: error.status });
+    adminRuntimeLogger.error("admin_user_delete_failed", runtimePayload({ error, resourceId: id }));
+    return NextResponse.json({ error: "Could not delete user" }, { status: 500 });
   }
-  await pool.query(`DELETE FROM users WHERE id=$1`, [id]);
-  return NextResponse.json({ ok: true });
 }
 
 // Phase 2 migration: every export goes through the permission guard (the internal documentation).

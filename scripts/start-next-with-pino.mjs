@@ -134,8 +134,17 @@ async function startWorkerOnlyRuntime() {
   const { startAcdWorker } = await import("../lib/acd/worker.mjs");
   const { startReconciler } = await import("../lib/acd/reconciler.mjs");
   const { startGeneratorWorker } = await import("../lib/call-generator/runtime.mjs");
+  const { startWfmWorker } = await import("../lib/wfm/worker.mjs");
+  const { ensureWfmRouteCapture, ensureWfmSchema } = await import("../lib/wfm/schema.mjs");
   const { readPostgresSslConfig } = await import("../lib/postgres-ssl.mjs");
   const pool = getPostgresPool();
+  await ensureWfmSchema(pool);
+  await ensureWfmRouteCapture(pool);
+  const workforce = startWfmWorker();
+  const { ensureAiReportingSchema } = await import("../lib/ai-reporting/schema.mjs");
+  const { startReportingWorker } = await import("../lib/ai-reporting/worker.mjs");
+  await ensureAiReportingSchema(pool);
+  const reporting = startReportingWorker(pool, { onError: error => logger.warn("reporting_worker_error", { code: error.code || "internal" }) });
   const provider = createTelnyxProvider();
   const node = process.env.NODE_ID || process.env.HOSTNAME || `worker-${process.pid}`;
   const worker = startAcdWorker(pool, {
@@ -173,6 +182,8 @@ async function startWorkerOnlyRuntime() {
       });
   logger.info("worker_only_core_runtime_started", { processRole, node });
   await waitUntilShutdown();
+  workforce?.stop?.();
+  await reporting.stop();
   generator?.stop?.();
   await worker.stop();
   await reconciler.stop();

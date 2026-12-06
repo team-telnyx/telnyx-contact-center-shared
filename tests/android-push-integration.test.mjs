@@ -112,7 +112,8 @@ test('voice endpoint HTTP handlers register, list, select and withdraw Android',
     '@/lib/auth-server': { getAuthenticatedUser: async () => user },
     '@/lib/postgres.mjs': { getPostgresPool: () => pool },
     '@/lib/acd/voice-endpoints.mjs': voiceEndpoints,
-    '@/lib/telnyx-credentials': { createTelephonyCredential: () => provision(randomUUID()) },
+    '@/lib/telnyx-credentials': { createTelephonyCredential: () => provision(randomUUID()), deleteTelephonyCredential: async () => true },
+    '@/lib/telephony/stations.mjs': { readLoginChoice: async () => null },
     env: { TELNYX_API_KEY: 'test-only', TELNYX_SIP_CONNECTION_ID: 'test-only' },
   });
   const request = (method, body, token) => new Request('https://cc.test/api/contact-center/agent/voice-endpoints', {
@@ -129,6 +130,7 @@ test('voice endpoint HTTP handlers register, list, select and withdraw Android',
   assert.equal((await pool.query("SELECT pending_selection FROM cc_voice_login_choices WHERE auth_session_id=$1",[user.authSessionId])).rows[0].pending_selection,false);
   await heartbeatAgentSession(pool, { agentId: user.id, sessionId: id, voiceEndpoint: endpoint, voiceReady: false, pushReady: true });
   const listed = await route.GET(request('GET', null, token));
+  assert.equal(listed.body.choice, null, 'mobile enrollment has no browser station choice');
   assert.equal(listed.body.endpoints[0].kind, 'android');
   assert.equal(listed.body.endpoints[0].availability, 'standby');
   assert.equal(listed.body.endpointId, id);

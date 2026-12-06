@@ -3,14 +3,47 @@ import { startNativeController } from './native-controller.mjs';
 import WebSocket from 'ws';
 import { startSipController } from '../../lib/hardphones/sip-controller/server.mjs';
 import { validateConfig, registryPhones, validateCommand } from './policy.mjs';
+import { randomUUID } from 'node:crypto';
+import { nativePhoneState, nativePhoneChangeKey } from '../../lib/telephony/native-phone-state.mjs';
 
 // This process receives only a bridge-scoped token, never the CC database or
 // Telnyx API credentials. The remote renderer has no IPC access to it.
 let controller, nativeController, socket, reconnect, heartbeat, reporting, config, phones=[], registry=[], stopping=false, starting=false;
 const results=new Map();
+const holdObservations=new Map();
+const stateSignatures=new Map();
+let statusScheduled=false;
 const post=value=>process.parentPort.postMessage(value);
 const send=value=>{if(socket?.readyState===WebSocket.OPEN)socket.send(JSON.stringify(value));};
+function deviceEvent(event) {
+  post({type:'event',event});
+  // SIP events can be raised inside an observation before it is fully applied.
+  // Flush once at the end of the turn, without waiting for the reporting timer.
+  if(statusScheduled)return;
+  statusScheduled=true;
+  queueMicrotask(()=>{statusScheduled=false;if(!stopping)status();});
+}
 function status() {
+  for(const id of stateSignatures.keys())if(!phones.some(p=>p.id===id))stateSignatures.delete(id);
+  for (const phone of phones) {
+    const observation = phone.vendor === 'audiocodes' ? controller?.sessions.get(phone.id)?.snapshot() : nativeController?.snapshot(phone.id);
+    const state = nativePhoneState(observation);
+    const signatureState=nativePhoneChangeKey(observation);
+    if(socket?.readyState===WebSocket.OPEN&&stateSignatures.get(phone.id)!==signatureState){
+      send({type:'phone_state_changed',phone_id:phone.id});stateSignatures.set(phone.id,signatureState);
+    }
+    if (!observation?.ok || !state.controllable || !state.isConnected) { holdObservations.delete(phone.id); continue; }
+    const signature = `${state.callRef}:${state.isLocallyHeld}`;
+    let pending = holdObservations.get(phone.id);
+    if (!pending || pending.signature !== signature) {
+      pending = { signature, message: { type:'phone_hold_observation', event_id:randomUUID(), phone_id:phone.id,
+        observation:{ok:true,callStateKnown:true,call:[{Ref:state.callRef,CallState:state.status,LocalHeld:state.isLocallyHeld}]} }, sentAt:0 };
+      holdObservations.set(phone.id,pending);
+    }
+    if (!pending.acknowledged && Date.now()-pending.sentAt>3000 && socket?.readyState===WebSocket.OPEN) {
+      send(pending.message); pending.sentAt=Date.now();
+    }
+  }
   post({type:'status',relay:socket?.readyState===WebSocket.OPEN?'connected':'offline',
     listener:controller?`${config.sipHost}:${config.sipPort}`:null,
     phones:phones.map(p=>({id:p.id,vendor:p.vendor,model:p.model,extension:p.extension,ip:p.ip_address,
@@ -35,6 +68,10 @@ function connect() {
   const url=new URL(config.relayUrl);url.searchParams.set('bridge_id',config.bridgeId);
   socket=new WebSocket(url,{headers:{Authorization:`Bearer ${config.bridgeToken}`},maxPayload:262144,handshakeTimeout:10000});
   socket.on('open',()=>{
+    stateSignatures.clear();
+    // Reconcile after a relay restart or a lost acknowledgement. Core applies
+    // repeated observations idempotently against the participant's own leg.
+    for (const pending of holdObservations.values()) { pending.acknowledged=false; pending.sentAt=0; }
     send({type:'hello',site:'Contact Center Desktop',capabilities:{sip_cti:true,native_cti:true,models:['420HD','440HD','VVX 300','T22P'],media:'direct',prototype:true}});
     send({type:'phone_registry_request'});status();
   });
@@ -45,6 +82,9 @@ function connect() {
         registry=message.phones||[];
         phones=registryPhones(registry,config.allowedPhoneIds,config.nativePhones);
         await controller.refresh();await nativeController?.refresh();status();
+      } else if(message.type==='phone_hold_ack') {
+        const pending=holdObservations.get(message.phone_id);
+        if(pending?.message.event_id===message.event_id)pending.acknowledged=true;
       } else if(message.type==='command')await command(message);
       else if(message.type==='error')post({type:'error',error:'bridge_authentication_failed'});
     }catch(error){post({type:'error',error:error.message});}
@@ -75,8 +115,8 @@ process.parentPort.on('message',async({data})=>{
   try {
     config=validateConfig(data.config);
     controller=await startSipController({getPhones:async()=>phones.filter(p=>p.vendor==='audiocodes'),host:config.sipHost,port:config.sipPort,unixControl:false,originate:dialAudioCodes,
-      onEvent:event=>post({type:'event',event})});
-    if(config.nativePhones?.length)nativeController=await startNativeController({getPhones:async()=>phones.filter(p=>p.vendor!=='audiocodes'),host:config.sipHost,port:config.eventPort,onEvent:event=>post({type:'event',event})});
+      onEvent:deviceEvent});
+    if(config.nativePhones?.length)nativeController=await startNativeController({getPhones:async()=>phones.filter(p=>p.vendor!=='audiocodes'),host:config.sipHost,port:config.eventPort,onEvent:deviceEvent});
     connect();
     heartbeat=setInterval(()=>{send({type:'heartbeat'});send({type:'phone_registry_request'});},15000);
     reporting=setInterval(status,1000);

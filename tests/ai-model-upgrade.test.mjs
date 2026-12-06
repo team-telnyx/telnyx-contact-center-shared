@@ -6,10 +6,13 @@ import { prepareAiOperation } from '../lib/ai-operations/runtime.mjs';
 
 test('upgraded installations can resolve every operation without a new environment variable', async () => {
   const settings = legacyAiSettings({}, {});
-  assert.deepEqual(Object.keys(settings.ai_operations).sort(), [...AI_OPERATION_IDS].sort());
+  // Operations introduced after 1.10 inherit the editable platform model.
+  const inherited = new Set(['report-planning','journey-summary','administration-chat','flow-builder']);
+  assert.deepEqual(Object.keys(settings.ai_operations).sort(), AI_OPERATION_IDS.filter(id=>!inherited.has(id)).sort());
   for (const id of AI_OPERATION_IDS) {
     const body = await prepareAiOperation(id, { messages: [] }, { settings, env: {} });
     assert.ok(body.model, id);
+    if(inherited.has(id))assert.equal(body.model,settings.ai_default_model);
   }
   assert.equal(settings.ai_operations['form-builder'].model, 'meta-llama/Meta-Llama-3.1-8B-Instruct');
   assert.equal(settings.ai_operations['email-template'].model, 'Qwen/Qwen3-235B-A22B');

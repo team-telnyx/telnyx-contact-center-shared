@@ -63,6 +63,7 @@ test("voice-test-session reports a deleted assistant as 404 (Telnyx status in pr
   const route = await loadRoute("app/api/admin/workflows/[id]/voice-test-session/route.js", {
     "@/lib/authz/guard": { withPermission: (_permission, handler) => (request, context) => handler(request, context, { user: { id: 7, authSessionId: null } }) },
     "@/lib/postgres.mjs": { getPostgresPool: () => ({ query: async () => ({ rows: [{ id: "wf-1", name: "Workflow", ai_assistant_id: "assistant-gone" }] }) }) },
+    "@/lib/ai/workflow-assistant-account.mjs": { workflowAssistantApiKey: async () => "controlled-test-key" },
     "@/lib/widgets/ai-provider": { widgetAiRequest: async () => { throw Object.assign(new Error("Telnyx AI request failed"), { status: 502, providerStatus: 404 }); } },
     "@/lib/ai/assistant-call-session.mjs": { assistantCallSocketUrl: () => "ws://local/assistant-call", issueAssistantCallSession: () => "token", WORKFLOW_TEST_SCOPE: "workflow-test" },
     env: {},

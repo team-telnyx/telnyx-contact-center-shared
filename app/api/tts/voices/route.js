@@ -1,3 +1,6 @@
+import { sampleLanguages } from "@/lib/agent-assist/translation-voice-preview.mjs";
+import { openAiRealtimeCatalog } from "@/lib/speech/openai-realtime-catalog.mjs";
+import { normalizeCatalogVoice, groupCatalogVoices, voiceAvailableForUsage } from "@/lib/speech/voice-catalog.mjs";
 import { NextResponse } from "next/server";
 import { buildTelnyxV2Url } from "@/lib/telnyx";
 import { adminRuntimeLogger, contactCenterRuntimeLogger, platformApiLogger, platformDbLogger, runtimePayload, voiceRuntimeLogger } from "@/lib/runtime-logging.mjs";
@@ -20,90 +23,43 @@ async function GET_handler(request) {
     const elevenLabsRef =
       url.searchParams.get("elevenlabs_api_key_ref") ||
       process.env.ELEVENLABS_API_KEY_REF ||
-      process.env.ELEVENLABS_API_KEY ||
       null;
 
     const sp = new URLSearchParams();
     if (provider) sp.set("provider", provider);
     if (elevenLabsRef) sp.set("elevenlabs_api_key_ref", elevenLabsRef);
 
-    const res = await fetch(
-      buildTelnyxV2Url(`/text-to-speech/voices?${sp.toString()}`),
-      {
-        method: "GET",
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-          "Content-Type": "application/json",
-        },
-        cache: "no-store",
-      }
-    );
-
-    if (!res.ok) {
-      const text = await res.text();
-      return NextResponse.json(
-        { ok: false, error: `Telnyx API error: ${res.status} ${text}` },
-        { status: 502, headers: { "Cache-Control": "no-store" } }
-      );
+    const loadVoices = () => fetch(buildTelnyxV2Url(`/text-to-speech/voices?${sp}`), {
+      headers: {Authorization: `Bearer ${apiKey}`}, cache: "no-store",
+      signal: AbortSignal.any([request.signal, AbortSignal.timeout(20000)]),
+    });
+    let res = await loadVoices();
+    // Keep other providers available if the configured default ElevenLabs key expires.
+    if (!res.ok && !provider && elevenLabsRef && [400, 401, 403, 422].includes(res.status)) {
+      sp.delete("elevenlabs_api_key_ref");
+      res = await loadVoices();
     }
+    if (!res.ok) return NextResponse.json({ok:false, error:"Could not load voices."}, {status:502});
 
     const data = await res.json();
     const voices = Array.isArray(data?.voices) ? data.voices : [];
 
-    // Normalize to { providers: [{ id, name, models: [{ id, name, voices: [...] }] }] }
-    const byProviderModel = new Map();
-    for (const v of voices) {
-      const providerName = String(v?.provider || "").trim();
-      // Try to extract model and voiceName from id or name.
-      // Expect formats like Provider.Model.VoiceId.
-      // Model can contain dots, e.g. Minimax.speech-2.6-turbo.VoiceName.
-      const idStr = String(v?.id || v?.name || "");
-      const parts = idStr.split(".");
-      const inferredProvider = (parts[0] || providerName || "").trim();
-      const model = parts.length >= 3 ? parts.slice(1, -1).join(".") : "";
-      const groupKey = `${inferredProvider}::${model}`;
-      if (!byProviderModel.has(groupKey)) {
-        byProviderModel.set(groupKey, {
-          provider: inferredProvider,
-          model,
-          voices: [],
-        });
-      }
-      byProviderModel.get(groupKey).voices.push({
-        id: v.id,
-        name: v.name,
-        label: v.label || v.name,
-        language: v.language,
-        gender: v.gender,
-        age: v.age,
-      });
-    }
-
-    const providersMap = new Map();
-    for (const { provider: prov, model, voices: list } of byProviderModel.values()) {
-      if (!providersMap.has(prov)) {
-        providersMap.set(prov, {
-          id: prov,
-          name: prov,
-          models: [],
-        });
-      }
-      // Use "default" for empty model IDs.
-      const modelId = model || "default";
-      const modelName = model || "Default";
-      providersMap.get(prov).models.push({ id: modelId, name: modelName, voices: list });
-    }
-    
-    const providers = Array.from(providersMap.values()).map((p) => ({
-      ...p,
-      models: p.models.sort((a, b) => a.name.localeCompare(b.name)),
+    const usage = url.searchParams.get("usage");
+    const realtime = usage === "openai-realtime" ? await openAiRealtimeCatalog() : null;
+    const available = voices.filter(voice => voiceAvailableForUsage(voice, usage, realtime?.voices));
+    const providers = groupCatalogVoices(available.map(voice => {
+      const normalized = normalizeCatalogVoice(voice);
+      // Telnyx lists the native locale only. A direct Realtime session can speak
+      // each localized sample with the same voice.
+      if (realtime) normalized.languages = [...new Set([...normalized.languages, ...sampleLanguages])];
+      return normalized;
     }));
 
     // Include ElevenLabs API key ref if configured
     const elevenLabsApiKeyRef = process.env.ELEVENLABS_API_KEY_REF || null;
 
     return NextResponse.json(
-      { ok: true, providers, total: voices.length, elevenLabsApiKeyRef },
+      { ok: true, providers, total: available.length, elevenLabsApiKeyRef, ...(realtime && {transcriptionModels:realtime.transcriptionModels}) },
       { headers: { "Cache-Control": "no-store" } }
     );
   } catch (err) {

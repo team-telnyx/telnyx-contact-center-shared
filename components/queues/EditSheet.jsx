@@ -1,12 +1,15 @@
 "use client";
+import { TtsCatalogFields, useTtsCatalog } from "@/components/speech/TtsCatalogFields";
+
 import OutboundNumberSelect from "./OutboundNumberSelect";
-import ExtensionAssignment from "@/components/telephony/ExtensionAssignment";
+import ExtensionAssignment, { useExtensionAssignment } from "@/components/telephony/ExtensionAssignment";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
-import SlaSettings from "@/components/contact-center/SlaSettings";
+import { useAuth } from "@/components/auth-provider";
+import SlaSettings, { useSlaSettings } from "@/components/contact-center/SlaSettings";
 import ChannelUtilization, { useChannelUtilization } from "@/components/admin/ChannelUtilization";
 
-import React, { useMemo } from "react";
+import React from "react";
 import {
   Sheet,
   SheetContent,
@@ -24,7 +27,6 @@ import { IconEdit, IconHelpCircle } from "@tabler/icons-react";
 import { notify } from "@/components/ToastNotify";
 import { useHelp } from "@/components/help/HelpProvider";
 import { Card, CardContent } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import {
@@ -34,53 +36,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
-import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from "@/components/ui/command";
-import {
-  IconFileMusic,
-  IconPlayerPlay,
-  IconPlayerStop,
-  IconStar,
-  IconStarFilled,
-  IconWorld,
-  IconCheck,
-} from "@tabler/icons-react";
+import { IconFileMusic, IconPlayerPlay, IconPlayerStop, IconStar, IconStarFilled } from "@tabler/icons-react";
 
 // Helper functions for language filtering
-function normalizeLocaleCode(code) {
-  try {
-    const s = String(code || "").replace(/_/g, "-");
-    const m = s.match(/^([a-zA-Z]{2,3})-([a-zA-Z]{2}|\d{3})$/);
-    if (!m) return null;
-    const lang = m[1].toLowerCase();
-    const region = m[2].toUpperCase();
-    return `${lang}-${region}`;
-  } catch (_) {
-    return null;
-  }
-}
 
-function regionToFlag(region) {
-  try {
-    const r = String(region || "").toUpperCase();
-    if (!/^[A-Z]{2}$/.test(r)) return "";
-    const codePoints = [...r].map((c) => 0x1f1e6 + (c.charCodeAt(0) - 65));
-    return String.fromCodePoint(...codePoints);
-  } catch (_) {
-    return "";
-  }
-}
 
 const ROUTING_STRATEGIES = [
   { value: "FIFO", label: "FIFO" },
@@ -100,33 +59,8 @@ const POSITION_INTERVALS = [
   { value: 120, label: "120 seconds" },
 ];
 
-// Parse voice string (Provider.Model.VoiceId format)
-function parseVoiceString(value) {
-  const safe = String(value || "").trim();
-  if (!safe) return { provider: "", model: "", voiceName: "" };
-  const parts = safe.split(".");
-  const provider = parts[0] || "";
-  if (parts.length >= 3) {
-    return {
-      provider,
-      model: parts[1] || "",
-      voiceName: safe,
-    };
-  }
-  if (parts.length === 2) {
-    return {
-      provider,
-      model: "",
-      voiceName: safe,
-    };
-  }
-  return { provider, model: "", voiceName: safe };
-}
 
 // Build voice string
-function buildVoiceString(provider, model, voiceName) {
-  return voiceName || "";
-}
 
 // Star rating component for call priority (1-5 stars)
 function StarRating({ value, onChange, maxStars = 5 }) {
@@ -256,18 +190,9 @@ export default function EditSheet({
     }
   }, [mediaFiles]);
 
-  const [ttsProviders, setTtsProviders] = React.useState([]);
-  const [ttsLoading, setTtsLoading] = React.useState(false);
-  const [ttsProvider, setTtsProvider] = React.useState("AWS");
-  const [ttsModel, setTtsModel] = React.useState("");
-  const [ttsVoiceName, setTtsVoiceName] = React.useState("");
-  const [ttsLanguageFilter, setTtsLanguageFilter] = React.useState("");
-  const [ttsLanguageSearch, setTtsLanguageSearch] = React.useState("");
-  const [ttsLanguagePopoverOpen, setTtsLanguagePopoverOpen] = React.useState(false);
+  const ttsCatalog = useTtsCatalog("standalone", open);
   const [isPlayingMedia, setIsPlayingMedia] = React.useState(false);
   const audioRef = React.useRef(null);
-  const [isTestingTts, setIsTestingTts] = React.useState(false);
-  const ttsTestAudioRef = React.useRef(null);
 
   // New routing engine fields
   const [queuePriority, setQueuePriority] = React.useState(1); // Queue priority 1-5 stars
@@ -278,91 +203,8 @@ export default function EditSheet({
     React.useState(60);
   const [skillRelaxationStrategy, setSkillRelaxationStrategy] =
     React.useState("progressive");
-  const [slaAnswerThresholdSeconds, setSlaAnswerThresholdSeconds] =
-    React.useState(20);
-  const [slaTargetPercentage, setSlaTargetPercentage] = React.useState(80);
   const [userAssignmentsWithCapacity, setUserAssignmentsWithCapacity] =
     React.useState({}); // { userId: { priority } }
-
-  // Get all voices for selected TTS provider and model (before language filtering)
-  const allTtsVoices = useMemo(() => {
-    const provider = ttsProviders.find((p) => p.id === ttsProvider || p.provider === ttsProvider);
-    if (!provider?.models) return [];
-    
-    // If no model selected, get all voices from all models
-    if (!ttsModel || ttsModel === "__default__") {
-      const allVoices = [];
-      for (const m of provider.models) {
-        const modelVoices = typeof m === "object" && m.voices ? m.voices : [];
-        allVoices.push(...modelVoices);
-      }
-      return allVoices.filter((v) => v?.id);
-    }
-    
-    // Find specific model and return its voices
-    const modelObj = provider.models.find(
-      (m) => (typeof m === "object" ? m.id || m.name : m) === ttsModel
-    );
-    if (modelObj && typeof modelObj === "object" && modelObj.voices) {
-      return modelObj.voices.filter((v) => v?.id);
-    }
-    return [];
-  }, [ttsProviders, ttsProvider, ttsModel]);
-
-  // Extract available languages from voices
-  const ttsLanguageOptions = useMemo(() => {
-    const map = new Map();
-    let langNames = null;
-    let regionNames = null;
-    try {
-      langNames = new Intl.DisplayNames(undefined, { type: "language" });
-      regionNames = new Intl.DisplayNames(undefined, { type: "region" });
-    } catch (_) {}
-
-    for (const v of allTtsVoices) {
-      const norm = normalizeLocaleCode(v?.language);
-      if (!norm || map.has(norm)) continue;
-      const [lang, region] = norm.split("-");
-      let label = norm.toUpperCase();
-      try {
-        const ln = langNames?.of(lang) || lang.toUpperCase();
-        const rn = regionNames?.of(region) || region.toUpperCase();
-        label = `${ln} (${rn})`;
-      } catch (_) {}
-      const flag = regionToFlag(region);
-      map.set(norm, { value: norm, label, flag });
-    }
-    return Array.from(map.values()).sort((a, b) =>
-      a.label.localeCompare(b.label)
-    );
-  }, [allTtsVoices]);
-
-  const filteredTtsLanguageOptions = useMemo(() => {
-    if (!ttsLanguageSearch.trim()) return ttsLanguageOptions;
-    const search = ttsLanguageSearch.toLowerCase();
-    return ttsLanguageOptions.filter(
-      (option) =>
-        option.label.toLowerCase().includes(search) ||
-        option.value.toLowerCase().includes(search)
-    );
-  }, [ttsLanguageOptions, ttsLanguageSearch]);
-
-  // Filter voices by language
-  const filteredTtsVoices = useMemo(() => {
-    let filtered = allTtsVoices;
-    if (ttsLanguageFilter) {
-      filtered = filtered.filter(
-        (v) => normalizeLocaleCode(v?.language) === ttsLanguageFilter
-      );
-    }
-    return filtered;
-  }, [allTtsVoices, ttsLanguageFilter]);
-
-  // Get selected language display info
-  const selectedTtsLanguageInfo = useMemo(() => {
-    if (!ttsLanguageFilter) return null;
-    return ttsLanguageOptions.find((opt) => opt.value === ttsLanguageFilter);
-  }, [ttsLanguageFilter, ttsLanguageOptions]);
 
   // Load queue data when queueId changes
   React.useEffect(() => {
@@ -392,17 +234,11 @@ export default function EditSheet({
           setQueueAudioPositionInterval(60);
           setQueueAudioTtsVoice("AWS.Polly.Joanna");
           setQueueAudioTtsVoiceApiKeyRef("");
-          setTtsProvider("AWS");
-          setTtsModel("");
-          setTtsVoiceName("");
-          setTtsLanguageFilter("");
           setQueuePriority(1);
           setDefaultCallPriority(3);
           setSkillRelaxationEnabled(false);
           setSkillRelaxationAfterSeconds(60);
           setSkillRelaxationStrategy("progressive");
-          setSlaAnswerThresholdSeconds(20);
-          setSlaTargetPercentage(80);
           setUserAssignmentsWithCapacity({});
         }
         return;
@@ -484,8 +320,6 @@ export default function EditSheet({
           setSkillRelaxationStrategy(
             d.skill_relaxation_strategy || "progressive",
           );
-          setSlaAnswerThresholdSeconds(d.sla_answer_threshold_seconds || 20);
-          setSlaTargetPercentage(d.sla_target_percentage || 80);
           setSelectedWrapupCodes(
             (d.wrapupCodes || [])
               .map((code) => code.wrapup_code_id)
@@ -503,13 +337,6 @@ export default function EditSheet({
             d.queue_audio_tts_voice_api_key_ref || "",
           );
 
-          // Parse TTS voice string
-          if (d.queue_audio_tts_voice) {
-            const parts = d.queue_audio_tts_voice.split(".");
-            setTtsProvider(parts[0] || "AWS");
-            setTtsModel(parts.length >= 3 ? parts[1] : "");
-            setTtsVoiceName(d.queue_audio_tts_voice);
-          }
         } else {
           notify({
             title: "Failed to load queue",
@@ -629,23 +456,6 @@ export default function EditSheet({
           console.error("[Queue EditSheet] Error loading media files:", err);
         }
 
-        // Load TTS providers and voices
-        setTtsLoading(true);
-        try {
-          const ttsRes = await fetch("/api/tts/voices", { cache: "no-store" });
-          if (ttsRes.ok) {
-            const ttsData = await ttsRes.json();
-            if (ttsData?.ok) {
-              setTtsProviders(ttsData.providers || []);
-            }
-          }
-        } catch (err) {
-          console.error("Failed to load TTS voices:", err);
-        } finally {
-          setTtsLoading(false);
-        }
-
-        // ElevenLabs API key is loaded from ELEVENLABS_API_KEY_REF env var server-side
       } catch (err) {
         console.error("Failed to load data:", err);
       }
@@ -654,15 +464,7 @@ export default function EditSheet({
     if (open) {
       loadData();
     }
-  }, [open, queueId, ttsProvider]);
-
-  // Update TTS voice string when provider/model/voice changes
-  React.useEffect(() => {
-    if (ttsVoiceName) {
-      const voiceStr = buildVoiceString(ttsProvider, ttsModel, ttsVoiceName);
-      setQueueAudioTtsVoice(voiceStr);
-    }
-  }, [ttsProvider, ttsModel, ttsVoiceName]);
+  }, [open, queueId]);
 
   // Cleanup audio on unmount or when media changes
   React.useEffect(() => {
@@ -683,17 +485,6 @@ export default function EditSheet({
     }
     setIsPlayingMedia(false);
   }, [queueAudioMediaName]);
-
-  // Cleanup TTS test audio on unmount
-  React.useEffect(() => {
-    return () => {
-      if (ttsTestAudioRef.current) {
-        ttsTestAudioRef.current.pause();
-        ttsTestAudioRef.current = null;
-      }
-      setIsTestingTts(false);
-    };
-  }, []);
 
   function toggleWrapupCode(codeId) {
     setSelectedWrapupCodes((prev) => {
@@ -719,10 +510,16 @@ export default function EditSheet({
     }
   }
 
+  const { can } = useAuth();
+  const canReadSla = can("system_settings:read");
+  const canEditSla = canReadSla && can("system_settings:update");
+  const sla = useSlaSettings(queueId, Boolean(queueId && open && canReadSla));
   const utilization = useChannelUtilization("queue", queueId, open);
 
+  const extension = useExtensionAssignment("queue", queueId, open, { createMode: !queueId });
+
   async function onSave() {
-    if (!utilization.ready) return;
+    if (saving || !utilization.ready || !extension.ready) return;
     if (!name.trim()) {
       notify({
         title: "Queue name is required",
@@ -734,7 +531,9 @@ export default function EditSheet({
     setSaving(true);
     try {
       const payload = {
+        extensionAssignment: extension.payload,
         utilization: utilization.payload,
+        sla: canEditSla ? sla.payload : undefined,
         outboundNumberId: outboundNumberId || null,
         name: name.trim(),
         displayName: displayName.trim() || null,
@@ -768,8 +567,7 @@ export default function EditSheet({
         skillRelaxationEnabled,
         skillRelaxationAfterSeconds,
         skillRelaxationStrategy,
-        slaAnswerThresholdSeconds,
-        slaTargetPercentage,
+        ...(!queueId && { slaAnswerThresholdSeconds: 20, slaTargetPercentage: 80 }),
         queueAudioMediaName: queueAudioMediaName || null,
         queueAudioEnablePosition: queueAudioEnablePosition,
         queueAudioPositionIntervalSecs: Number(queueAudioPositionInterval),
@@ -804,6 +602,7 @@ export default function EditSheet({
         onSaveComplete && onSaveComplete();
       } else {
         const d = await r.json().catch(() => ({}));
+        if (d.field === "sla") sla.setError(d.error);
         notify({
           title: "Failed to update queue",
           description: d?.error || "",
@@ -863,7 +662,7 @@ export default function EditSheet({
                 <>
                   <Card className="mx-5 my-4"><CardContent className="space-y-4 p-6">
                   {/* Queue Settings */}
-                  <ExtensionAssignment type="queue" targetId={queueId} />
+                  <ExtensionAssignment assignment={extension} disabled={saving} />
                   <OutboundNumberSelect value={outboundNumberId} number={outboundNumber} onChange={setOutboundNumberId} />
                   <div>
                     <h3 className="text-sm font-semibold text-muted-foreground mb-3">{tUi("Queue Settings")}</h3>
@@ -1121,7 +920,7 @@ export default function EditSheet({
                     </>
                   )}
 
-                  {queueId ? <SlaSettings queueId={queueId} /> : <p className="text-xs text-muted-foreground">{tUi("Save the queue to configure channel SLA policies.")}</p>}
+                  {queueId ? (canReadSla && <SlaSettings queueId={queueId} controller={sla} disabled={saving || !canEditSla} />) : <p className="text-xs text-muted-foreground">{tUi("Save the queue to configure channel SLA policies.")}</p>}
 
                   </CardContent></Card>
                   <Card className="mx-5 my-4"><CardContent className="space-y-4 p-6">
@@ -1369,403 +1168,9 @@ export default function EditSheet({
                               <div className="space-y-3 pt-2 border-t">
                                 <Label className="text-sm font-medium">{tUi("TTS Voice")}</Label>
 
-                                {/* Provider */}
-                                <div className="grid gap-2">
-                                  <Label className="text-sm">{tUi("Provider")}{" "}
-                                    <span className="text-red-500">*</span>
-                                  </Label>
-                                  <Select
-                                    value={ttsProvider}
-                                    onValueChange={(value) => {
-                                      setTtsProvider(value);
-                                      setTtsModel("");
-                                      setTtsVoiceName("");
-                                      setTtsLanguageFilter("");
-                                    }}
-                                    disabled={ttsLoading}
-                                  >
-                                    <SelectTrigger className="w-full">
-                                      <SelectValue
-                                        placeholder={
-                                          ttsLoading
-                                            ? tUi("Loading providers...")
-                                            : tUi("Select provider")
-                                        }
-                                      />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                      {ttsProviders
-                                        .map((p) => {
-                                          const providerKey =
-                                            p?.id ||
-                                            p?.provider ||
-                                            p?.name ||
-                                            "";
-                                          const providerLabel =
-                                            p?.name ||
-                                            p?.provider ||
-                                            p?.id ||
-                                            "";
-                                          if (
-                                            !providerKey ||
-                                            providerKey.trim() === ""
-                                          )
-                                            return null;
-                                          return (
-                                            <SelectItem
-                                              key={providerKey}
-                                              value={providerKey}
-                                            >
-                                              {providerLabel}
-                                            </SelectItem>
-                                          );
-                                        })
-                                        .filter(Boolean)}
-                                    </SelectContent>
-                                  </Select>
-                                </div>
-
-                                {/* Model */}
-                                {(() => {
-                                  const selectedProvider = ttsProviders.find(
-                                    (p) =>
-                                      p.id === ttsProvider ||
-                                      p.provider === ttsProvider,
-                                  );
-                                  const models =
-                                    selectedProvider?.models
-                                      ?.map((m) => {
-                                        if (typeof m === "string")
-                                          return { id: m, name: m };
-                                        return {
-                                          id: m.id || m.name,
-                                          name: m.name || m.id,
-                                        };
-                                      })
-                                      .filter((m) => m.id) || [];
-
-                                  if (models.length > 0) {
-                                    return (
-                                      <div className="grid gap-2">
-                                        <Label className="text-sm">{tUi("Model")}{" "}
-                                          <span className="text-red-500">
-                                            *
-                                          </span>
-                                        </Label>
-                                        <Select
-                                          value={
-                                            ttsModel === ""
-                                              ? "__default__"
-                                              : ttsModel
-                                          }
-                                          onValueChange={(value) => {
-                                            const actualModel =
-                                              value === "__default__"
-                                                ? ""
-                                                : value;
-                                            setTtsModel(actualModel);
-                                            setTtsVoiceName("");
-                                            setTtsLanguageFilter("");
-                                          }}
-                                          disabled={ttsLoading}
-                                        >
-                                          <SelectTrigger className="w-full">
-                                            <SelectValue placeholder={tUi("Select model")} />
-                                          </SelectTrigger>
-                                          <SelectContent>
-                                            {selectedProvider?.models?.some(
-                                              (m) => !m?.id && !m,
-                                            ) && (
-                                              <SelectItem value="__default__">{tUi("Default")}</SelectItem>
-                                            )}
-                                            {models.map((m) => (
-                                              <SelectItem
-                                                key={m.id}
-                                                value={m.id}
-                                              >
-                                                {m.name}
-                                              </SelectItem>
-                                            ))}
-                                          </SelectContent>
-                                        </Select>
-                                      </div>
-                                    );
-                                  }
-                                  return null;
-                                })()}
-
-                                {/* Language Filter */}
-                                {ttsLanguageOptions.length > 0 && (
-                                  <div className="grid gap-2">
-                                    <Label className="text-sm">{tUi("Language Filter")}</Label>
-                                    <Popover
-                                      open={ttsLanguagePopoverOpen}
-                                      onOpenChange={setTtsLanguagePopoverOpen}
-                                    >
-                                      <PopoverTrigger asChild>
-                                        <Button
-                                          variant="outline"
-                                          role="combobox"
-                                          className="w-full justify-between"
-                                          disabled={ttsLoading}
-                                        >
-                                          <div className="flex items-center gap-2">
-                                            {selectedTtsLanguageInfo ? (
-                                              <>
-                                                <span>{selectedTtsLanguageInfo.flag}</span>
-                                                <span>{selectedTtsLanguageInfo.label}</span>
-                                              </>
-                                            ) : (
-                                              <>
-                                                <IconWorld className="h-4 w-4" />
-                                                <span>{tUi("All languages")}</span>
-                                              </>
-                                            )}
-                                          </div>
-                                        </Button>
-                                      </PopoverTrigger>
-                                      <PopoverContent className="w-[300px] p-0" align="start">
-                                        <Command>
-                                          <CommandInput
-                                            placeholder={tUi("Search languages...")}
-                                            value={ttsLanguageSearch}
-                                            onValueChange={setTtsLanguageSearch}
-                                            className="h-9"
-                                          />
-                                          <CommandList>
-                                            <CommandEmpty>{tUi("No language found.")}</CommandEmpty>
-                                            <CommandGroup>
-                                              <CommandItem
-                                                value="__any__"
-                                                onSelect={() => {
-                                                  setTtsLanguageFilter("");
-                                                  setTtsVoiceName("");
-                                                  setTtsLanguagePopoverOpen(false);
-                                                }}
-                                              >
-                                                <IconCheck
-                                                  className={`mr-2 h-4 w-4 shrink-0 text-telnyx-green ${
-                                                    !ttsLanguageFilter ? "opacity-100" : "opacity-0"
-                                                  }`}
-                                                />
-                                                <IconWorld className="size-4 mr-2" />
-                                                <span>{tUi("Any")}</span>
-                                              </CommandItem>
-                                              {filteredTtsLanguageOptions.map((opt) => (
-                                                <CommandItem
-                                                  key={opt.value}
-                                                  value={`${opt.label}-${opt.value}`}
-                                                  onSelect={() => {
-                                                    setTtsLanguageFilter(opt.value);
-                                                    setTtsVoiceName("");
-                                                    setTtsLanguagePopoverOpen(false);
-                                                  }}
-                                                >
-                                                  <IconCheck
-                                                    className={`mr-2 h-4 w-4 shrink-0 text-telnyx-green ${
-                                                      ttsLanguageFilter === opt.value
-                                                        ? "opacity-100"
-                                                        : "opacity-0"
-                                                    }`}
-                                                  />
-                                                  <span className="mr-2">{opt.flag}</span>
-                                                  <span>{opt.label}</span>
-                                                </CommandItem>
-                                              ))}
-                                            </CommandGroup>
-                                          </CommandList>
-                                        </Command>
-                                      </PopoverContent>
-                                    </Popover>
-                                    <p className="text-xs text-muted-foreground">{tUi("Filter voices by language (available languages: {value0})", {value0: ttsLanguageOptions.length})}</p>
-                                  </div>
-                                )}
-
-                                {/* Voice */}
-                                {filteredTtsVoices.length > 0 && (
-                                  <div className="grid gap-2">
-                                    <Label className="text-sm">{tUi("Voice")}{" "}
-                                      <span className="text-red-500">*</span>
-                                    </Label>
-                                    <div className="flex items-center gap-2">
-                                      <div className="flex-1">
-                                        <Combobox
-                                          value={ttsVoiceName}
-                                          onChange={(value) => {
-                                            setTtsVoiceName(value);
-                                            const voiceStr = buildVoiceString(
-                                              ttsProvider,
-                                              ttsModel,
-                                              value
-                                            );
-                                            setQueueAudioTtsVoice(voiceStr);
-                                          }}
-                                          options={filteredTtsVoices
-                                            .filter((v) => v?.id)
-                                            .map((v) => ({
-                                              value: v.id,
-                                              label: v.language 
-                                                ? `${v.name || v.id} (${v.language})`
-                                                : v.name || v.id,
-                                            }))}
-                                          placeholder={tUi("Select voice")}
-                                          searchable={true}
-                                        />
-                                      </div>
-                                      {ttsVoiceName && queueAudioTtsVoice && (
-                                              <Button
-                                                type="button"
-                                                variant="outline"
-                                                size="icon"
-                                                className="h-9 w-9 shrink-0"
-                                                onClick={async () => {
-                                                  if (
-                                                    isTestingTts &&
-                                                    ttsTestAudioRef.current
-                                                  ) {
-                                                    // Stop playback
-                                                    ttsTestAudioRef.current.pause();
-                                                    ttsTestAudioRef.current.currentTime = 0;
-                                                    ttsTestAudioRef.current =
-                                                      null;
-                                                    setIsTestingTts(false);
-                                                    return;
-                                                  }
-
-                                                  // Generate random position between 1 and 20
-                                                  const randomPosition =
-                                                    Math.floor(
-                                                      Math.random() * 20,
-                                                    ) + 1;
-                                                  const testMessage = `your current position in a queue is ${randomPosition}`;
-
-                                                  try {
-                                                    setIsTestingTts(true);
-
-                                                    const response =
-                                                      await fetch(
-                                                        "/api/tts/speech",
-                                                        {
-                                                          method: "POST",
-                                                          headers: {
-                                                            "Content-Type":
-                                                              "application/json",
-                                                            "Cache-Control":
-                                                              "no-cache, no-store, must-revalidate",
-                                                          },
-                                                          cache: "no-store",
-                                                          body: JSON.stringify({
-                                                            text: testMessage,
-                                                            voice:
-                                                              queueAudioTtsVoice,
-                                                            voice_api_key_ref:
-                                                              queueAudioTtsVoiceApiKeyRef ||
-                                                              "",
-                                                          }),
-                                                        },
-                                                      );
-
-                                                    if (!response.ok) {
-                                                      const errorData =
-                                                        await response
-                                                          .json()
-                                                          .catch(() => ({}));
-                                                      let errorMessage =
-                                                        "Failed to generate speech";
-                                                      if (errorData?.error) {
-                                                        errorMessage =
-                                                          errorData.error;
-                                                      } else if (
-                                                        errorData?.errors &&
-                                                        Array.isArray(
-                                                          errorData.errors,
-                                                        ) &&
-                                                        errorData.errors
-                                                          .length > 0
-                                                      ) {
-                                                        const firstError =
-                                                          errorData.errors[0];
-                                                        errorMessage =
-                                                          firstError.detail ||
-                                                          firstError.title ||
-                                                          errorMessage;
-                                                      }
-                                                      throw new Error(
-                                                        errorMessage,
-                                                      );
-                                                    }
-
-                                                    const audioBlob =
-                                                      await response.blob();
-                                                    const audioUrl =
-                                                      URL.createObjectURL(
-                                                        audioBlob,
-                                                      );
-                                                    const audioElement =
-                                                      new Audio(audioUrl);
-
-                                                    audioElement.onended =
-                                                      () => {
-                                                        setIsTestingTts(false);
-                                                        ttsTestAudioRef.current =
-                                                          null;
-                                                        URL.revokeObjectURL(
-                                                          audioUrl,
-                                                        );
-                                                      };
-
-                                                    audioElement.onerror =
-                                                      () => {
-                                                        setIsTestingTts(false);
-                                                        ttsTestAudioRef.current =
-                                                          null;
-                                                        URL.revokeObjectURL(
-                                                          audioUrl,
-                                                        );
-                                                        notify({
-                                                          title: "Error",
-                                                          description:
-                                                            "Error playing audio",
-                                                          variant: "error",
-                                                        });
-                                                      };
-
-                                                    ttsTestAudioRef.current =
-                                                      audioElement;
-                                                    await audioElement.play();
-                                                  } catch (error) {
-                                                    console.error(
-                                                      "Error testing TTS:",
-                                                      error,
-                                                    );
-                                                    notify({
-                                                      title: "Error",
-                                                      description:
-                                                        error.message ||
-                                                        "Failed to generate speech",
-                                                      variant: "error",
-                                                    });
-                                                    setIsTestingTts(false);
-                                                    ttsTestAudioRef.current =
-                                                      null;
-                                                  }
-                                                }}
-                                              >
-                                                {isTestingTts ? (
-                                                  <IconPlayerStop className="size-4" />
-                                                ) : (
-                                                  <IconPlayerPlay className="size-4" />
-                                                )}
-                                        </Button>
-                                      )}
-                                    </div>
-                                    {ttsLanguageFilter && (
-                                      <p className="text-xs text-muted-foreground">{tUi("Voices for {value0}: {value1}", {value0: selectedTtsLanguageInfo?.label || ttsLanguageFilter, value1: filteredTtsVoices.length})}
-                                      </p>
-                                    )}
-                                  </div>
-                                )}
-
+                                <TtsCatalogFields idPrefix="queue-tts" catalog={ttsCatalog} value={queueAudioTtsVoice}
+                                  onChange={(voice, language, ref) => { setQueueAudioTtsVoice(voice.id); setQueueAudioTtsVoiceApiKeyRef(ref); }}
+                                  voiceApiKeyRef={queueAudioTtsVoiceApiKeyRef} onVoiceApiKeyRefChange={setQueueAudioTtsVoiceApiKeyRef} />
                               </div>
                             </>
                           )}
@@ -1907,7 +1312,7 @@ export default function EditSheet({
             onClick={() => onOpenChange(false)}
             disabled={saving}
           >{tUi("Cancel")}</Button>
-          <Button onClick={onSave} disabled={saving || loading || !utilization.ready}>
+          <Button onClick={onSave} disabled={saving || loading || !utilization.ready || !extension.ready}>
             {saving ? tUi("Saving...") : tUi("Save Changes")}
           </Button>
         </SheetFooter>

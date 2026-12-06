@@ -43,29 +43,7 @@ import useActiveCallStore from "@/lib/stores/active-call-store";
 import { subscribeStatusStream } from "@/lib/status-stream-client";
 // No Link: SPA-style selection via hash
 
-// Helper function to get user initials
-function getUserInitials(user) {
-  if (!user) return "UN";
-  if (user.firstName && user.lastName) {
-    return `${user.firstName[0] || ""}${user.lastName[0] || ""}`.toUpperCase();
-  }
-  if (user.name) {
-    const parts = user.name.trim().split(/\s+/);
-    if (parts.length >= 2) {
-      return `${parts[0][0] || ""}${
-        parts[parts.length - 1][0] || ""
-      }`.toUpperCase();
-    }
-    if (parts.length === 1 && parts[0].length > 0) {
-      return parts[0][0].toUpperCase();
-    }
-  }
-  if (user.email) {
-    return user.email[0].toUpperCase();
-  }
-  return "UN";
-}
-
+import { getUserInitials, profileImage } from "@/lib/users/profile-image.mjs";
 export function NavUser({ user, hideExtras }) {
   const tUi = useUiText();
   const { isMobile } = useSidebar();
@@ -79,28 +57,7 @@ export function NavUser({ user, hideExtras }) {
 
   const userInitials = getUserInitials(user);
 
-  // Get the profile picture source, handling data URLs and regular URLs
-  const getProfilePictureSrc = () => {
-    if (!user) return "/avatar.jpeg";
-    const src =
-      user.profilePictureUri || user.image || user.profile_picture_uri;
-    if (!src) return "/avatar.jpeg";
-    // If it's a data URL, return it as-is
-    if (typeof src === "string" && src.startsWith("data:")) {
-      return src;
-    }
-    // If it's a relative path, ensure it starts with /
-    if (
-      typeof src === "string" &&
-      !src.startsWith("http") &&
-      !src.startsWith("/")
-    ) {
-      return `/${src}`;
-    }
-    return src || "/avatar.jpeg";
-  };
-
-  const profilePictureSrc = getProfilePictureSrc();
+  const profilePictureSrc = profileImage(user) || "/avatar.jpeg";
 
   async function updateThemeOnServer(nextTheme) {
     try {

@@ -9,6 +9,7 @@ import { createWidgetBootstrapToken } from "../lib/widgets/session-tokens.js";
 import { startWidgetSession, getWidgetSession } from "../lib/widgets/sessions.js";
 import { updateWidgetVoiceState } from "../lib/widgets/ai-sessions.js";
 import { publishWithTelnyxAvatar, telnyxAvatarSettings } from "../lib/ai/telnyx-avatar.mjs";
+import { widgetVoiceConnectionType, withWidgetVoiceConnectionType } from "../lib/widgets/voice-connection.mjs";
 import {
   AvatarSessionError,
   assertAvatarSessionAllowed,
@@ -81,6 +82,30 @@ test("the widget config carries the avatar block with defaults and validates the
   assert.deepEqual(parsed.components.voice.avatar, { maxHeight: 260, radius: 16, padding: 12, backgroundColor: "#f4f7f6", fit: "cover", focusY: 25, showExpandButton: true, position: "middle", showSubtitles: false, subtitleFontSize: 12, subtitlePosition: "bottom" });
   const bad = structuredClone(parsed); bad.channels.voice.avatar.modalWidthPercent = 60;
   assert.throws(() => parseWidgetConfig(bad), /25, 50 or 75/);
+});
+
+test("connection selection survives database publication and changes preflight requirements", async () => {
+  const assistantId = `assistant-${randomUUID()}`;
+  const assistant = { id: assistantId, telephony_settings: { supports_unauthenticated_web_calls: false }, voice_settings: { voice: "Telnyx.Ultra.test" } };
+  nativeAssistants.set(assistantId, assistant);
+  let { widget } = await voiceWidget(assistantId, { enabled: true, provider: "telnyx", avatarId: "elena" }, { publish: false });
+  for (const type of ["telnyx-avatar", "webrtc", "telnyx-avatar"]) {
+    const config = structuredClone(widget.draft.config);
+    config.channels.voice = withWidgetVoiceConnectionType(config.channels.voice, type);
+    config.channels.voice.region = "eu";
+    widget = await updateWidgetDraft(pool, { id: widget.id, config, expectedDraftId: widget.draft.id, expectedEditVersion: widget.draft.editVersion, actor: "admin" });
+    if (type === "webrtc") {
+      await assert.rejects(preflightWidget(pool, widget.id), /Enable unauthenticated web calls/);
+      assistant.telephony_settings.supports_unauthenticated_web_calls = true;
+    }
+    widget = await publishWidget(pool, { id: widget.id, expectedDraftId: widget.draft.id, expectedEditVersion: widget.draft.editVersion, actor: "admin" }, { provisionHandoff: async () => null });
+    assert.equal(widgetVoiceConnectionType(widget.published.config.channels.voice), type);
+    assert.equal(widgetVoiceConnectionType(publicWidgetConfig(widget.published.config).channels.voice), type);
+    assert.equal(widget.draft.config.channels.voice.avatar.avatarId, "elena");
+    assert.equal(widget.draft.config.channels.voice.region, "eu");
+    assistant.telephony_settings.supports_unauthenticated_web_calls = false;
+  }
+  nativeAssistants.delete(assistantId);
 });
 
 test("publishing verifies an enabled avatar against the provider catalog", async () => {

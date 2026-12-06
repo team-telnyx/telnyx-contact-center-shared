@@ -1,4 +1,5 @@
 "use client";
+import { SpeechLanguageSelect } from "@/components/speech/SpeechLanguageSelect";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
@@ -155,21 +156,8 @@ export default function ClientStateUpdateNodeEditor({ config = {}, onChange, ava
           ) : (
             <div className="grid gap-2">
               <Label>{tUi("Caller language")}</Label>
-              <Select
-                value={config.caller_language || "en-US"}
-                onValueChange={(value) => update("caller_language", value)}
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {LANGUAGE_OPTIONS.map((language) => (
-                    <SelectItem key={language.code} value={language.code}>
-                      {language.flag} {tUi(language.name)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <SpeechLanguageSelect label={tUi("Caller language")} value={config.caller_language || "en-US"} options={LANGUAGE_OPTIONS.map(l => ({value:l.code, label:tUi(l.name), flag:l.flag}))}
+                onChange={value => update("caller_language", value)} />
             </div>
           )}
         </div>

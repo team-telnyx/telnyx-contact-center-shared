@@ -15,6 +15,7 @@ import { readFile } from "node:fs/promises";
 // test, and only showed up as "Your session has expired" on a phone.
 
 const MOBILE_ROUTES = [
+  "app/api/contact-center/wfm/[[...path]]/route.js",
   "app/api/admin/utilization/[scope]/[id]/route.js",
   "app/api/video/recordings/[id]/stream/route.js",
   "app/api/voice/recordings/[id]/stream/route.js",

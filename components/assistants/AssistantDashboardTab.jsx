@@ -6,6 +6,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import AssistantVoiceSummary from "./AssistantVoiceSummary";
+import { useTtsCatalog } from "@/components/speech/TtsCatalogFields";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   IconActivity,
@@ -202,7 +204,7 @@ function buildInteractionTimeline(conversations, rangeKey, locale) {
   return points;
 }
 
-function ConfigPill({ icon: Icon, label, value, accent = "text-telnyx-green" }) {
+function ConfigPill({ icon: Icon, label, value, children, accent = "text-telnyx-green" }) {
   const tUi = useUiText();
   return (
     <div className="rounded-xl border bg-card p-3 shadow-sm transition-colors hover:bg-muted/30">
@@ -210,8 +212,8 @@ function ConfigPill({ icon: Icon, label, value, accent = "text-telnyx-green" }) 
         <Icon className={`size-4 shrink-0 ${accent}`} />
         <span>{label}</span>
       </div>
-      <div className="mt-2 min-h-5 break-all text-sm font-semibold leading-snug" title={displayValue(value, tUi("Not configured"))}>
-        {displayValue(value, tUi("Not configured"))}
+      <div className="mt-2 min-h-5 break-all text-sm font-semibold leading-snug" title={children ? undefined : displayValue(value, tUi("Not configured"))}>
+        {children ?? displayValue(value, tUi("Not configured"))}
       </div>
     </div>
   );
@@ -243,6 +245,8 @@ export default function AssistantDashboardTab({
   onAnalyticsStateChange,
 }) {
   const tUi = useUiText();
+  const voice = values?.voice ?? values?.voice_settings?.voice;
+  const voiceCatalog = useTtsCatalog("", Boolean(voice));
   const [interactionRange, setInteractionRange] = useState("7d");
   const latencySamplesRequestRef = useRef(0);
   const attemptedAnalyticsLoadRef = useRef(null);
@@ -470,7 +474,7 @@ export default function AssistantDashboardTab({
             <div className="grid h-full gap-3 md:grid-cols-2 xl:grid-cols-3">
               <ConfigPill icon={IconRobot} label={tUi("LLM model")} value={values?.model} />
               <ConfigPill icon={IconWaveSine} label={tUi("STT provider/model")} value={values?.transcription?.model} accent="text-sky-500" />
-              <ConfigPill icon={IconSparkles} label={tUi("TTS voice")} value={values?.voice} accent="text-fuchsia-500" />
+              <ConfigPill icon={IconSparkles} label={tUi("TTS voice")} accent="text-fuchsia-500"><AssistantVoiceSummary voice={voice} voiceApiKeyRef={values?.voice_api_key_ref ?? values?.voice_settings?.api_key_ref} catalog={voiceCatalog} /></ConfigPill>
               <ConfigPill icon={IconBrain} label={tUi("Fallback model")} value={values?.fallback_config?.model || values?.fallback_config?.external_llm?.model || tUi("Disabled")} accent="text-amber-500" />
               <ConfigPill icon={IconChecklist} label={tUi("Enabled features")} value={enabledFeatures.length ? enabledFeatures.join(", ") : tUi("None")} accent="text-emerald-500" />
               <ConfigPill icon={IconDatabase} label={tUi("Variables")} value={dynamicVariablesCount} accent="text-amber-500" />

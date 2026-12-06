@@ -3,7 +3,9 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { usePhoneChoice } from "./use-phone-choice";
 import { voiceFetch, voiceEndpointRegistration, voiceLoginChoice } from "@/lib/telephony/endpoint-client";
-import { nativeActionAllowed, nativePhoneState } from "@/lib/telephony/native-phone-state.mjs";
+import { nativePhoneState } from "@/lib/telephony/native-phone-state.mjs";
+import { createNativePhoneSync } from "@/lib/telephony/native-phone-sync.mjs";
+import { subscribeStatusStream } from "@/lib/status-stream-client";
 import useActiveCallStore from "@/lib/stores/active-call-store";
 import { notify } from "@/components/ToastNotify";
 
@@ -23,7 +25,7 @@ export default function NativePhoneSession({ children }) {
 
   useEffect(() => {
     if (!stationId) return;
-    const token = { stationId, pending:false, busy:false, alive:true, observation:null, controller:new AbortController() };
+    const token = { stationId, alive:true, controller:new AbortController() };
     session.current = token;
     const publish = patch => { if (token.alive) setSnapshot(previous => ({...(previous.stationId === stationId ? previous : initial),...patch,stationId})); };
     async function request(action, params = {}) {
@@ -34,19 +36,6 @@ export default function NativePhoneSession({ children }) {
       if (!token.alive || voiceLoginChoice()?.station_id !== stationId) throw Error("The selected phone has changed.");
       return body;
     }
-    token.refresh = (afterAction = false) => {
-      if (token.pending) return token.pending;
-      if (!token.alive || (token.busy && !afterAction) || !choice.native_control || !voiceEndpointRegistration()) return;
-      token.pending = (async () => { try {
-        const result = await request("status");
-        if (!token.alive) return;
-        token.observation = result;
-        publish({observation:result,loading:false,error:""});
-        syncCall(result);
-      } catch(error) { if (token.alive) publish({error:error.message,loading:false}); }
-      finally { token.pending = null; } })();
-      return token.pending;
-    };
     function syncCall(observation) {
       const info = nativePhoneState(observation,{callStateKnown:stateKnown});
       const store = useActiveCallStore.getState();
@@ -70,30 +59,17 @@ export default function NativePhoneSession({ children }) {
         window.dispatchEvent(new CustomEvent("contact-center:refresh-interactions"));
       }
     }
-    token.act = async action => {
-      if (token.busy || !token.alive) return false;
-      token.busy = true;
-      publish({busy:true,error:""});
-      try {
-        // Finish an in-flight observation before issuing a device mutation.
-        await token.pending;
-        if (!nativeActionAllowed(nativePhoneState(token.observation,{callStateKnown:stateKnown}),action.name)) throw Error("This phone action is unavailable for the current call.");
-        const info = nativePhoneState(token.observation);
-        await request(action.name,{...action.params,callRef:info.callRef});
-        return true;
-      } catch(error) {
-        publish({error:error.message});
-        throw error;
-      } finally {
-        await token.refresh(true);
-        token.busy = false;
-        publish({busy:false});
-      }
-    };
+    const sync = createNativePhoneSync({request,publish,onObservation:syncCall,stateKnown,
+      canRefresh:()=>choice.native_control && Boolean(voiceEndpointRegistration())});
+    token.refresh=()=>sync.refresh();token.act=sync.act;
+    const unsubscribe = subscribeStatusStream("native_phone_changed", data => {
+      if(data?.stationId===stationId)sync.changed();
+    });
+    const unsubscribeConnected = subscribeStatusStream("connected",()=>sync.changed());
     const first = setTimeout(() => {publish({...initial,loading:Boolean(choice.native_control)});void token.refresh();},0);
     const timer = setInterval(token.refresh,2500);
     return () => {
-      token.alive = false; token.controller.abort(); clearTimeout(first);clearInterval(timer);
+      token.alive = false; sync.stop();unsubscribe();unsubscribeConnected();token.controller.abort(); clearTimeout(first);clearInterval(timer);
       if (session.current === token) session.current = null;
       const store = useActiveCallStore.getState();
       if (store.call?.transport === "station" && store.call.stationId === stationId) store.clearActiveCall();

@@ -14,6 +14,19 @@ async function makeLogDir() {
   return mkdtemp(path.join(os.tmpdir(), "cc-log-reader-"));
 }
 
+test("event correlation filters matches before the limit and ignores message text", async () => {
+  const { queryLogEntries } = await freshModule();
+  const dir = await makeLogDir();
+  const events = [
+    {time:"2026-06-05T12:00:00Z",callSessionId:"test-session"},
+    {time:"2026-06-05T12:00:01Z",msg:"test-session"},
+  ];
+  await writeFile(path.join(dir, "app-2026-06-05.jsonl"), events.map(e => JSON.stringify(e)).join("\n"));
+  const result = await queryLogEntries({logDir:dir,limit:1,acceptEntry:e=>e.callSessionId==="test-session"});
+  assert.deepEqual(result.entries,[events[0]]);
+  assert.equal(result.truncated,false);
+});
+
 test("listLogFiles returns newest JSONL files only and ignores unsafe names", async () => {
   const { listLogFiles } = await freshModule();
   const dir = await makeLogDir();

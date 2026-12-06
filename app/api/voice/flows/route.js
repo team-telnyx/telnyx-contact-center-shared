@@ -1,3 +1,4 @@
+import { queuesForSave } from "@/lib/flows/queues.mjs";
 import { scheduleStore } from "@/lib/schedules/store.mjs";
 import { saveFlowWithPreparedAssistants } from "@/lib/ai/flow-assistant-events.mjs";
 import { flowAssistantErrorPayload } from "@/lib/ai/assistant-event-conflicts.mjs";
@@ -10,7 +11,9 @@ import {
   createVoiceApplication,
   deleteVoiceApplication,
 } from "@/lib/telnyx-voice-apps";
-import { PgDb } from "@/lib/pgdb";
+import { listTelnyxPhoneNumbers } from "@/lib/hardphones/credentials.mjs";
+import {scopeFor} from "@/lib/authz/effective.mjs";
+import {requireDefinition} from "@/lib/processes/http";
 import { validateFlow } from "@/lib/voice-flow-validator";
 import { resolveWebhookBaseUrl } from "@/lib/webhook-base-url.mjs";
 import { rebaseFlowOwnedNodeConfig } from "@/lib/voice-flow-node-rebase.mjs";
@@ -34,12 +37,7 @@ async function GET_handler(request, _context, authz) {
       );
     }
 
-    // Check if user is admin
-    const id = session?.user?.id || null;
     const email = session.user.email;
-    let user = null;
-    if (id) user = await PgDb.findUserById(id);
-    if (!user && email) user = await PgDb.findUserByUsername(email);
 
     // Admin users can see all flows (pass null username)
     // Non-admin users only see their own flows
@@ -55,81 +53,45 @@ async function GET_handler(request, _context, authz) {
     const name = searchParams.get("name") || "";
 
     const filters = {};
+    filters.kind = searchParams.get("kind");
+    const scopes=scopeFor(authz.access,"process_definitions:read");
+    const selections=(scopes?.grants||[scopes]).map(s=>s?.objects?.process_definitions);
+    if(!authz.can("process_definitions:read")) filters.processIds=[];
+    else if(selections.every(s=>s?.mode==="list")) filters.processIds=selections.flatMap(s=>s.ids);
+    if(!authz.can("call_flows:read")) filters.kind="process";
     if (name) filters.name = name;
 
     const pagination = { page, pageSize };
 
     const result = await VoiceFlowDb.listFlows(username, filters, pagination);
 
-    // For each flow, query Telnyx to get phone numbers assigned to the voice application
-    // Use filter[connection_id] where connection_id is the telnyx_voice_app_id
-    const itemsWithPhoneNumbers = await Promise.all(
-      result.items.map(async (flow) => {
-        if (!flow.telnyx_voice_app_id) {
-          return {
-            ...flow,
-            phone_numbers_count: 0,
-            phone_numbers: [],
-          };
+    const numbersByApp = new Map();
+    let numbersAvailable = true;
+    if (result.items.some(flow => flow.telnyx_voice_app_id)) {
+      try {
+        if (!process.env.TELNYX_API_KEY) throw new Error("TELNYX_API_KEY is not configured");
+        const inventory = await listTelnyxPhoneNumbers({ status: null, sort: "-purchased_at" });
+        for (const { connection_id, phone_number } of inventory) {
+          if (!connection_id) continue;
+          const appId = String(connection_id);
+          if (!numbersByApp.has(appId)) numbersByApp.set(appId, []);
+          numbersByApp.get(appId).push(phone_number);
         }
-
-        try {
-          // Query Telnyx API for phone numbers assigned to this voice application
-          // Use connection_id filter as that's how Telnyx filters by call control application
-          const basePath =
-            process.env.TELNYX_BASE_PATH || "https://api.telnyx.com";
-
-          let allPhoneNumbers = [];
-          let page = 1;
-          const pageSize = 250;
-          let hasMore = true;
-
-          while (hasMore) {
-            const params = new URLSearchParams();
-            params.set("page[number]", String(page));
-            params.set("page[size]", String(pageSize));
-            params.set("filter[connection_id]", flow.telnyx_voice_app_id);
-            params.set("sort", "-purchased_at");
-
-            const telnyxUrl = `${basePath}/v2/phone_numbers?${params.toString()}`;
-            const res = await fetch(telnyxUrl, {
-              headers: {
-                Authorization: `Bearer ${process.env.TELNYX_API_KEY}`,
-                "Content-Type": "application/json",
-              },
-            });
-
-            if (!res.ok) {
-              const errorText = await res.text();
-              voiceRuntimeLogger.error("runtime_error", { ...runtimePayload({ error: typeof error !== "undefined" ? error : typeof err !== "undefined" ? err : undefined, status: typeof status !== "undefined" ? status : undefined }) });
-              break;
-            }
-
-            const data = await res.json();
-            const phoneNumbers = data.data || [];
-            allPhoneNumbers.push(...phoneNumbers);
-
-            // Check if there are more pages
-            const totalPages = data.meta?.total_pages || 1;
-            hasMore = page < totalPages;
-            page++;
-          }
-
-          return {
-            ...flow,
-            phone_numbers_count: allPhoneNumbers.length,
-            phone_numbers: allPhoneNumbers.map((pn) => pn.phone_number),
-          };
-        } catch (error) {
-          voiceRuntimeLogger.error("runtime_error", { ...runtimePayload({ error: typeof error !== "undefined" ? error : typeof err !== "undefined" ? err : undefined, status: typeof status !== "undefined" ? status : undefined }) });
-          return {
-            ...flow,
-            phone_numbers_count: 0,
-            phone_numbers: [],
-          };
-        }
-      })
-    );
+      } catch (error) {
+        numbersAvailable = false;
+        voiceRuntimeLogger.warn("flow_phone_number_inventory_failed", runtimePayload({
+          route: "/api/voice/flows", operation: "list_phone_numbers", error, status: error.status,
+        }));
+      }
+    }
+    const itemsWithPhoneNumbers = result.items.map(flow => {
+      const numbers = numbersByApp.get(flow.telnyx_voice_app_id) || [];
+      return {
+        ...flow,
+        phone_numbers: numbers,
+        phone_numbers_count: numbersAvailable || !flow.telnyx_voice_app_id ? numbers.length : null,
+      };
+    });
 
     return NextResponse.json({
       ok: true,
@@ -139,10 +101,10 @@ async function GET_handler(request, _context, authz) {
       pageSize,
     });
   } catch (error) {
-    voiceRuntimeLogger.error("runtime_error", { ...runtimePayload({ error: typeof error !== "undefined" ? error : typeof err !== "undefined" ? err : undefined, status: typeof status !== "undefined" ? status : undefined }) });
+    voiceRuntimeLogger.error("voice_flow_list_failed", runtimePayload({ route: "/api/voice/flows", error }));
     return NextResponse.json(
       { ok: false, error: error.message || "Failed to list flows" },
-      { status: 500 }
+      { status: error.status || 500 }
     );
   }
 }
@@ -173,8 +135,12 @@ async function POST_handler(request, _context, authz) {
       metadata: body.metadata || {},
     };
 
+    const kind=flowData.metadata.flowKind;
+    if(kind && !["app","call","process"].includes(kind)) return NextResponse.json({ok:false,error:"Flow kind unavailable"},{status:400});
+    if(kind==="process") requireDefinition(authz,"process_definitions:update",null);
+    else if(!authz.can("call_flows:create")) return NextResponse.json({ok:false,error:"Forbidden"},{status:403});
     if (flowData.nodes.length > 0) {
-      const validation = validateFlow({ nodes: flowData.nodes, edges: flowData.edges });
+      const validation = validateFlow({ flowKind:kind,nodes: flowData.nodes, edges: flowData.edges }, await queuesForSave(flowData.nodes, authz));
       if (!validation.valid) {
         return NextResponse.json(
           { ok: false, error: validation.errors.join("\n"), validation },
@@ -188,6 +154,10 @@ async function POST_handler(request, _context, authz) {
       catch (error) { return NextResponse.json({ ok: false, error: error.code ? error.message : "Schedule validation unavailable." }, { status: error.status || 503 }); }
     }
 
+    if(kind==="process" || kind==="app") {
+      const flow=await VoiceFlowDb.createFlow(username,flowData);
+      return NextResponse.json({ok:true,flow});
+    }
     const flow = await saveFlowWithPreparedAssistants(flowData.nodes, widgetAiRequest, {
       confirmations: body.assistantEventDestinationConfirmations,
       canUpdateAssistant: authz.can("ai_assistants:update"),
@@ -242,5 +212,5 @@ async function POST_handler(request, _context, authz) {
 }
 
 // Phase 2 migration: every export goes through the permission guard (the internal documentation).
-export const GET = withPermission("call_flows:read", GET_handler, { route: "/api/voice/flows" });
-export const POST = withPermission("call_flows:create", POST_handler, { route: "/api/voice/flows" });
+export const GET = withPermission(["call_flows:read","process_definitions:read"], GET_handler, { route: "/api/voice/flows" });
+export const POST = withPermission(["call_flows:create","process_definitions:update"], POST_handler, { route: "/api/voice/flows" });

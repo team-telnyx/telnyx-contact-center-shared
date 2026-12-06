@@ -1,14 +1,15 @@
 "use client";
+import { TtsCatalogFields, useTtsCatalog } from "@/components/speech/TtsCatalogFields";
+
+import { CompactTtsVoiceSelector } from "@/components/tts/CompactTtsVoiceSelector";
 import { sourceText } from "@/lib/i18n/source-text.mjs";
 import { operationalStatusLabel } from "@/lib/i18n/interaction-labels.mjs";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
-import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import {
-  IconActivity, IconAdjustmentsHorizontal, IconBrandWhatsapp, IconCalendar, IconChartBar, IconCheck, IconChevronDown, IconClockHour4, IconCopy, IconDatabase, IconDots, IconEye, IconFilter, IconForms, IconHeadphones, IconInfoCircle, IconListDetails, IconLoader2, IconMail, IconPhoneCall, IconPhoneOff, IconSearch, IconPlayerPause, IconPlayerPlay, IconPlayerStop, IconPlus, IconRefresh, IconReportAnalytics, IconRotateClockwise, IconSettings, IconShieldCheck, IconSparkles, IconStar, IconStarFilled, IconTrash, IconUpload, IconUsers, IconWand, IconWorld, IconX,
-} from "@tabler/icons-react";
+import { IconActivity, IconAdjustmentsHorizontal, IconBrandWhatsapp, IconCalendar, IconChartBar, IconCheck, IconChevronDown, IconClockHour4, IconCopy, IconDatabase, IconDots, IconEye, IconFilter, IconForms, IconHeadphones, IconInfoCircle, IconListDetails, IconLoader2, IconMail, IconPhoneCall, IconPhoneOff, IconSearch, IconPlayerPause, IconPlayerPlay, IconPlayerStop, IconPlus, IconRefresh, IconReportAnalytics, IconRotateClockwise, IconSettings, IconShieldCheck, IconSparkles, IconStar, IconStarFilled, IconTrash, IconUpload, IconUsers, IconWand, IconX } from "@tabler/icons-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -32,6 +33,9 @@ import {
   supervisorPurplePageShellClass,
 } from "@/components/contact-center/SupervisorPageLayout";
 import InteractionDetailsSheet from "@/components/contact-center/InteractionDetailsSheet";
+import { EyeOff } from "lucide-react";
+import { usePhoneChoice } from "@/components/telephony/use-phone-choice";
+import { voiceSupervisionUnavailable, VOICE_SUPERVISION_PHONE_REQUIRED } from "@/lib/telephony/voice-supervision.mjs";
 import { SupervisionModal } from "@/components/contact-center/SupervisionModal";
 import { CSV_FILTER_OPERATORS, applyCsvImportRules, normalizeCsvImportRules } from "@/lib/outbound-dialer/csv-import-rules";
 import { canValidateContactList, campaignContactListTargets, contactListValidationMessage } from "@/lib/outbound-dialer/contact-list-validation";
@@ -734,8 +738,9 @@ function LiveCallIdBlock({ label, value }) {
 
 function LiveCallCard({ call, now, onOpenDetails, onOpenSupervision }) {
   const tUi = useUiText();
+  const phoneUnavailable = voiceSupervisionUnavailable(usePhoneChoice());
   const elapsed = call.status === "hangup" || call.status === "failed" ? call.duration_seconds : Math.max(call.duration_seconds || 0, Math.floor((now - Date.parse(call.started_at || new Date())) / 1000));
-  return <div className="group overflow-hidden rounded-2xl border bg-background/90 p-4 shadow-sm transition hover:border-foreground/25 hover:shadow-md"><div className="flex flex-wrap items-center justify-between gap-3"><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-500/15 to-sky-500/15 text-emerald-600 dark:text-emerald-300"><IconPhoneCall className="h-5 w-5" /></span><div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><span className="truncate font-semibold">{call.campaign_name}</span><Badge variant="outline" className={liveCallBadgeClass(call)}>{tUi(liveCallBadgeLabel(call))}</Badge><Badge variant="outline" className="font-mono text-xs">{formatDuration(elapsed)}</Badge></div><div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground"><span className="font-mono">{call.from_number}</span><span>→</span><span className="font-mono text-foreground">{call.to_number}</span>{call.call_session_id ? <span className="flex min-w-0 items-center gap-1">{tUi("· session ")}<span className="break-all font-mono text-foreground">{call.call_session_id}</span><CopyValueButton value={call.call_session_id} label={tUi("Session ID")} /></span> : null}</div></div></div></div><div className="flex items-center gap-2"><Button type="button" variant="outline" size="icon" className="h-9 w-9 rounded-full bg-background/80" title={tUi("Session details")} onClick={onOpenDetails}><IconInfoCircle className="h-4 w-4" /></Button><Button type="button" variant="outline" size="icon" className="h-9 w-9 rounded-full bg-background/80 text-violet-600 hover:bg-violet-500/10 dark:text-violet-300" title={tUi("Supervisory monitor")} disabled={!call.can_supervise} onClick={onOpenSupervision}><IconHeadphones className="h-4 w-4" /></Button></div></div><div className="mt-3 grid gap-2 text-xs md:grid-cols-3"><LiveCallIdBlock label={tUi("Call control")} value={call.call_control_id} /><LiveCallIdBlock label={tUi("Contact record")} value={call.contact_record_id} /><div className="rounded-xl bg-muted/35 p-3"><div className="text-muted-foreground">{tUi("Updated")}</div><div className="mt-1">{call.updated_at ? new Date(call.updated_at).toLocaleTimeString(tUi.locale) : "—"}</div></div></div></div>;
+  return <div className="group overflow-hidden rounded-2xl border bg-background/90 p-4 shadow-sm transition hover:border-foreground/25 hover:shadow-md"><div className="flex flex-wrap items-center justify-between gap-3"><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-500/15 to-sky-500/15 text-emerald-600 dark:text-emerald-300"><IconPhoneCall className="h-5 w-5" /></span><div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><span className="truncate font-semibold">{call.campaign_name}</span><Badge variant="outline" className={liveCallBadgeClass(call)}>{tUi(liveCallBadgeLabel(call))}</Badge><Badge variant="outline" className="font-mono text-xs">{formatDuration(elapsed)}</Badge></div><div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground"><span className="font-mono">{call.from_number}</span><span>→</span><span className="font-mono text-foreground">{call.to_number}</span>{call.call_session_id ? <span className="flex min-w-0 items-center gap-1">{tUi("· session ")}<span className="break-all font-mono text-foreground">{call.call_session_id}</span><CopyValueButton value={call.call_session_id} label={tUi("Session ID")} /></span> : null}</div></div></div></div><div className="flex items-center gap-2"><Button type="button" variant="outline" size="icon" className="h-9 w-9 rounded-full bg-background/80" title={tUi("Session details")} onClick={onOpenDetails}><IconInfoCircle className="h-4 w-4" /></Button><Button type="button" variant="outline" size="icon" className="h-9 w-9 rounded-full bg-background/80 text-violet-600 hover:bg-violet-500/10 dark:text-violet-300" title={tUi(phoneUnavailable ? VOICE_SUPERVISION_PHONE_REQUIRED : "Supervisory monitor")} aria-label={tUi(phoneUnavailable ? VOICE_SUPERVISION_PHONE_REQUIRED : "Supervisory monitor")} disabled={!call.can_supervise || phoneUnavailable} onClick={onOpenSupervision}>{phoneUnavailable ? <EyeOff className="h-4 w-4" /> : <IconHeadphones className="h-4 w-4" />}</Button></div></div><div className="mt-3 grid gap-2 text-xs md:grid-cols-3"><LiveCallIdBlock label={tUi("Call control")} value={call.call_control_id} /><LiveCallIdBlock label={tUi("Contact record")} value={call.contact_record_id} /><div className="rounded-xl bg-muted/35 p-3"><div className="text-muted-foreground">{tUi("Updated")}</div><div className="mt-1">{call.updated_at ? new Date(call.updated_at).toLocaleTimeString(tUi.locale) : "—"}</div></div></div></div>;
 }
 
 function LiveCallsSettings({ payload, campaignFilter, setCampaignFilter, statusFilter, setStatusFilter, showDisconnectedCalls, setShowDisconnectedCalls }) {
@@ -1349,129 +1354,8 @@ export function CampaignSettingsForm({ campaign, outboundSettings, messagingSend
   </div>;
 }
 
-function parseTtsVoiceString(value) {
-  const safe = String(value || "").trim();
-  const parts = safe.split(".");
-  return { provider: parts[0] || "", model: parts.length >= 3 ? parts[1] || "" : "", voiceName: safe };
-}
 
-function normalizeLocaleCode(code) {
-  const match = String(code || "").replace(/_/g, "-").match(/^([a-zA-Z]{2,3})-([a-zA-Z]{2}|\d{3})$/);
-  return match ? `${match[1].toLowerCase()}-${match[2].toUpperCase()}` : null;
-}
 
-function regionToFlag(region) {
-  try {
-    const normalized = String(region || "").toUpperCase();
-    if (!/^[A-Z]{2}$/.test(normalized)) return "";
-    return String.fromCodePoint(...[...normalized].map((char) => 0x1f1e6 + (char.charCodeAt(0) - 65)));
-  } catch (_) {
-    return "";
-  }
-}
-
-function CompactTtsVoiceSelector({ value, language = "", previewText = "", onChange = () => {} }) {
-  const tUi = useUiText();
-  const [providers, setProviders] = useState([]);
-  const [voicesLoading, setVoicesLoading] = useState(true);
-  const [previewing, setPreviewing] = useState(false);
-  const audioRef = useRef(null);
-  const audioUrlRef = useRef("");
-  const current = String(value || "").trim();
-  const parsed = parseTtsVoiceString(current);
-  const provider = providers.find((item) => item.id === parsed.provider || item.name === parsed.provider) || null;
-  const models = (provider?.models || []).filter((item) => item && typeof item === "object");
-  const model = models.find((item) => current.startsWith(`${provider?.id}.${item.id}.`)) || models.find((item) => item.id === parsed.model) || models[0] || null;
-  const voices = Array.isArray(model?.voices) ? model.voices : [];
-  const selectedVoice = voices.find((item) => item.id === current) || null;
-
-  const stopPreview = useCallback(() => {
-    if (audioRef.current) {
-      audioRef.current.pause();
-      audioRef.current = null;
-    }
-    if (audioUrlRef.current) {
-      URL.revokeObjectURL(audioUrlRef.current);
-      audioUrlRef.current = "";
-    }
-    setPreviewing(false);
-  }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-    fetch("/api/tts/voices", { cache: "no-store" })
-      .then((response) => response.ok ? response.json() : { providers: [] })
-      .then((data) => { if (!cancelled) setProviders(Array.isArray(data?.providers) ? data.providers : []); })
-      .catch(() => {})
-      .finally(() => { if (!cancelled) setVoicesLoading(false); });
-    return () => { cancelled = true; };
-  }, []);
-
-  useEffect(() => stopPreview, [stopPreview]);
-
-  const selectVoice = (voice) => {
-    if (!voice?.id) return;
-    onChange({ voice: voice.id, language: normalizeLocaleCode(voice.language) || language });
-  };
-
-  const preview = async () => {
-    if (previewing) {
-      stopPreview();
-      return;
-    }
-    const text = String(previewText || "").trim();
-    if (!text) {
-      notify({ title: "Nothing to preview", description: "Enter the announcement message first.", variant: "error" });
-      return;
-    }
-    if (!current) {
-      notify({ title: "Voice required", description: "Select a TTS voice first.", variant: "error" });
-      return;
-    }
-    try {
-      setPreviewing(true);
-      const response = await fetch("/api/tts/speech", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "Cache-Control": "no-cache, no-store, must-revalidate" },
-        cache: "no-store",
-        body: JSON.stringify({ text, voice: current }),
-      });
-      if (!response.ok) {
-        const payload = await response.json().catch(() => ({}));
-        throw new Error(payload?.error || payload?.errors?.[0]?.detail || "Failed to generate speech");
-      }
-      const url = URL.createObjectURL(await response.blob());
-      audioUrlRef.current = url;
-      const audio = new Audio(url);
-      audioRef.current = audio;
-      audio.onended = stopPreview;
-      audio.onerror = stopPreview;
-      await audio.play();
-    } catch (error) {
-      stopPreview();
-      notify({ title: "Preview failed", description: error.message || "Failed to generate speech", variant: "error" });
-    }
-  };
-
-  return <div className="space-y-2">
-    <div className="grid gap-2 @[480px]:grid-cols-2">
-      <ConfigSelect bare value={voicesLoading ? "" : (provider?.id || "")} options={providers.map((item) => ({ value: item.id, label: item.name || item.id }))} onChange={(providerId) => {
-        const nextProvider = providers.find((item) => item.id === providerId);
-        selectVoice(nextProvider?.models?.[0]?.voices?.[0]);
-      }} />
-      <ConfigSelect bare value={voicesLoading ? "" : (model?.id || "")} options={models.map((item) => ({ value: item.id, label: item.name || item.id }))} onChange={(modelId) => selectVoice(models.find((item) => item.id === modelId)?.voices?.[0])} />
-    </div>
-    <div className="flex items-center gap-2">
-      <div className="min-w-0 flex-1">
-        <ConfigSelect bare value={voicesLoading ? "" : current} options={voices.length ? voices.map((voice) => ({ value: voice.id, label: voice.language ? `${voice.name || voice.id} (${voice.language})` : (voice.name || voice.id) })) : (current ? [{ value: current, label: current }] : [])} onChange={(voiceId) => selectVoice(voices.find((voice) => voice.id === voiceId) || { id: voiceId, language })} />
-      </div>
-      <Button type="button" variant="outline" size="icon" className="shrink-0" onClick={preview} disabled={voicesLoading || !current || !String(previewText || "").trim()} title={previewing ? tUi("Stop preview") : tUi("Preview announcement")}>
-        {previewing ? <IconPlayerStop className="h-4 w-4" /> : <IconPlayerPlay className="h-4 w-4" />}
-      </Button>
-    </div>
-    <p className="text-xs text-muted-foreground">{voicesLoading ? tUi("Loading TTS voices…") : selectedVoice?.language ? tUi("Selected language: {value0}", { value0: selectedVoice.language }) : language ? tUi("Configured language: {value0}", { value0: language }) : tUi("Select provider, model and voice.")}</p>
-  </div>;
-}
 
 function CampaignAmdSettings({ amdConfig = {}, onChange = () => {} }) {
   const tUi = useUiText();
@@ -1487,65 +1371,9 @@ function CampaignAmdSettings({ amdConfig = {}, onChange = () => {} }) {
   const action = amdConfig.machine_action || amdConfig.voicemailAction || "disconnect";
   const message = amdConfig.voicemail_message || amdConfig.message || DEFAULT_AMD_MESSAGE;
   const voiceConfig = amdConfig.voicemail_tts || {};
-  const parsedVoice = parseTtsVoiceString(voiceConfig.voice || "");
-  const [providers, setProviders] = useState([]);
-  const [ttsLoading, setTtsLoading] = useState(false);
+  const catalog = useTtsCatalog("standalone", enabled && action === "leave_message");
+  const voiceValue = voiceConfig.voice || "";
   const [isPlaying, setIsPlaying] = useState(false);
-  const [languageFilter, setLanguageFilter] = useState(voiceConfig.language || "");
-  const [languageSearch, setLanguageSearch] = useState("");
-  const [languagePopoverOpen, setLanguagePopoverOpen] = useState(false);
-  const providerValue = voiceConfig.provider || parsedVoice.provider || providers[0]?.id || providers[0]?.provider || "";
-  const selectedProvider = providers.find((p) => p.id === providerValue || p.provider === providerValue) || null;
-  const models = (selectedProvider?.models || []).map((m) => typeof m === "string" ? { id: m, name: m, voices: [] } : { id: m.id || m.name || "", name: m.name || m.id || "", voices: m.voices || [] }).filter((m) => m.id);
-  const modelValue = voiceConfig.model || parsedVoice.model || models[0]?.id || "";
-  const allVoices = selectedProvider?.models?.flatMap((m) => typeof m === "object" && (!modelValue || (m.id || m.name) === modelValue) ? (m.voices || []) : []) || [];
-  const languageOptions = useMemo(() => {
-    const map = new Map();
-    let langNames = null;
-    let regionNames = null;
-    try {
-      langNames = new Intl.DisplayNames(undefined, { type: "language" });
-      regionNames = new Intl.DisplayNames(undefined, { type: "region" });
-    } catch (_) {}
-    for (const voice of allVoices) {
-      const normalized = normalizeLocaleCode(voice?.language);
-      if (!normalized || map.has(normalized)) continue;
-      const [lang, region] = normalized.split("-");
-      let label = normalized.toUpperCase();
-      try {
-        const languageLabel = langNames?.of(lang) || lang.toUpperCase();
-        const regionLabel = regionNames?.of(region) || region.toUpperCase();
-        label = `${languageLabel} (${regionLabel})`;
-      } catch (_) {}
-      map.set(normalized, { value: normalized, label, flag: regionToFlag(region) });
-    }
-    return Array.from(map.values()).sort((a, b) => a.label.localeCompare(b.label));
-  }, [allVoices]);
-  const filteredLanguageOptions = useMemo(() => {
-    if (!languageSearch.trim()) return languageOptions;
-    const search = languageSearch.toLowerCase();
-    return languageOptions.filter((option) => option.label.toLowerCase().includes(search) || option.value.toLowerCase().includes(search));
-  }, [languageOptions, languageSearch]);
-  const selectedLanguageInfo = useMemo(() => languageFilter ? languageOptions.find((opt) => opt.value === languageFilter) : null, [languageFilter, languageOptions]);
-  const voices = allVoices.filter((v) => v?.id && (!languageFilter || normalizeLocaleCode(v?.language) === languageFilter));
-  const voiceValue = voiceConfig.voice || parsedVoice.voiceName || "";
-  useEffect(() => {
-    let cancelled = false;
-    async function loadVoices() {
-      try {
-        setTtsLoading(true);
-        const response = await fetch("/api/tts/voices", { cache: "no-store" });
-        const data = await response.json();
-        if (!cancelled && response.ok && data?.ok) setProviders(data.providers || []);
-      } catch (error) {
-        console.error("Failed to load AMD TTS voices", error);
-      } finally {
-        if (!cancelled) setTtsLoading(false);
-      }
-    }
-    loadVoices();
-    return () => { cancelled = true; };
-  }, []);
   const updateTts = (patch) => onChange({ voicemail_tts: { ...(amdConfig.voicemail_tts || {}), ...patch } });
   const updateDetectionMode = (mode) => {
     const nextDetectionConfig = mode === "premium"
@@ -1558,12 +1386,6 @@ function CampaignAmdSettings({ amdConfig = {}, onChange = () => {} }) {
     if (rawValue === "") delete nextDetectionConfig[key];
     else nextDetectionConfig[key] = Math.max(0, Math.round(Number(rawValue) || 0));
     onChange({ detectionConfig: nextDetectionConfig });
-  };
-  const handleLanguageChange = (selectedValue) => {
-    const next = selectedValue === "__any__" ? "" : selectedValue;
-    setLanguageFilter(next);
-    updateTts({ language: next, voice: "" });
-    setLanguagePopoverOpen(false);
   };
   const testVoice = async () => {
     if (!message.trim() || !voiceValue) return;
@@ -1605,48 +1427,9 @@ function CampaignAmdSettings({ amdConfig = {}, onChange = () => {} }) {
           <Textarea className="mt-2" rows={4} maxLength={3000} value={message} onChange={(event) => onChange({ voicemail_message: event.target.value, message: event.target.value })} placeholder={tUi("Message to leave on answering machine")} />
           <p className="mt-1 text-xs text-muted-foreground">{tUi("Text or SSML left after answering machine detection. Supports campaign/contact variables.")}</p>
         </div>
-        <ConfigSelect label={tUi("Provider")} value={providerValue} options={providers.map((p) => ({ value: p.id || p.provider, label: p.name || p.provider || p.id }))} onChange={(value) => { setLanguageFilter(""); updateTts({ provider: value, model: "", voice: "", language: "" }); }} />
-        <ConfigSelect label={tUi("Model")} value={modelValue} options={models.map((m) => ({ value: m.id, label: m.name || m.id }))} onChange={(value) => { setLanguageFilter(""); updateTts({ model: value, voice: "", language: "" }); }} />
-        {languageOptions.length > 0 || languageFilter ? <div>
-          <Label>{tUi("Language Filter")}</Label>
-          <Popover open={languagePopoverOpen} onOpenChange={setLanguagePopoverOpen}>
-            <PopoverTrigger asChild>
-              <Button type="button" variant="outline" role="combobox" className="w-full mt-1 justify-between" disabled={ttsLoading}>
-                <div className="flex items-center gap-2">
-                  {selectedLanguageInfo ? <>
-                    <span>{selectedLanguageInfo.flag}</span>
-                    <span>{selectedLanguageInfo.label}</span>
-                  </> : <>
-                    <IconWorld className="h-4 w-4" />
-                    <span>{languageFilter || tUi("All languages")}</span>
-                  </>}
-                </div>
-              </Button>
-            </PopoverTrigger>
-            <PopoverContent className="w-[300px] p-0" align="start">
-              <Command>
-                <CommandInput placeholder={tUi("Search languages...")} value={languageSearch} onValueChange={setLanguageSearch} className="h-9" />
-                <CommandEmpty>{tUi("No language found.")}</CommandEmpty>
-                <CommandGroup className="max-h-[300px] overflow-auto">
-                  <CommandItem value="__any__" onSelect={() => handleLanguageChange("__any__")}>
-                    <IconCheck className={`mr-2 h-4 w-4 shrink-0 text-telnyx-green ${!languageFilter ? "opacity-100" : "opacity-0"}`} />
-                    <IconWorld className="size-4 mr-2" />
-                    <span>{tUi("Any")}</span>
-                  </CommandItem>
-                  {filteredLanguageOptions.map((opt) => <CommandItem key={opt.value} value={`${opt.label}-${opt.value}`} onSelect={() => handleLanguageChange(opt.value)}>
-                    <IconCheck className={`mr-2 h-4 w-4 shrink-0 text-telnyx-green ${languageFilter === opt.value ? "opacity-100" : "opacity-0"}`} />
-                    <span className="mr-2">{opt.flag}</span>
-                    <span>{opt.label}</span>
-                  </CommandItem>)}
-                </CommandGroup>
-              </Command>
-            </PopoverContent>
-          </Popover>
-          <p className="text-xs text-muted-foreground mt-1">{tUi("Filter voices by language (")}{languageOptions.length}{tUi(" language")}{languageOptions.length !== 1 ? tUi("s") : ""}{tUi(" available)")}</p>
-        </div> : null}
-        <ConfigSelect label={tUi("Voice")} value={voiceValue} options={voices.map((voice) => ({ value: voice.id, label: voice.language ? `${voice.name || voice.id} (${voice.language})` : (voice.name || voice.id) }))} onChange={(value) => updateTts({ provider: providerValue, model: modelValue, language: languageFilter, voice: value })} />
-        {languageFilter ? <p className="text-xs text-muted-foreground -mt-2">{tUi("Showing ")}{voices.length}{tUi(" voice")}{voices.length !== 1 ? tUi("s") : ""}{tUi(" for ")}{selectedLanguageInfo?.label || languageFilter}</p> : null}
-        <Button type="button" variant="outline" className="w-full" onClick={testVoice} disabled={ttsLoading || !message.trim() || !voiceValue}>{isPlaying ? <IconPlayerStop className="mr-2 h-4 w-4" /> : <IconPlayerPlay className="mr-2 h-4 w-4" />}{tUi("Test Voice")}</Button>
+        <TtsCatalogFields idPrefix="amd-tts" catalog={catalog} value={voiceValue} voiceApiKeyRef={voiceConfig.voice_api_key_ref} onVoiceApiKeyRefChange={ref => updateTts({voice_api_key_ref:ref})} initialLanguage={voiceConfig.language}
+          onChange={(voice, language, ref) => updateTts({provider: voice.provider, model: voice.model, voice: voice.id, language, voice_api_key_ref:ref})} />
+        <Button type="button" variant="outline" className="w-full" onClick={testVoice} disabled={catalog.loading || !message.trim() || !voiceValue}>{isPlaying ? <IconPlayerStop className="mr-2 h-4 w-4" /> : <IconPlayerPlay className="mr-2 h-4 w-4" />}{tUi("Test text")}</Button>
       </div> : <p className="rounded-lg border border-dashed bg-muted/25 p-3 text-xs text-muted-foreground">{tUi("Machine calls will be disconnected immediately after answering machine detection.")}</p>}
     </div> : null}
   </div>;
@@ -1739,7 +1522,7 @@ function OutboundSettingsForm({ settings, draft: draftProp = null, setDraft = ()
     {section === "dialing" ? <SettingCard icon={IconSettings} title={tUi("Outbound settings")} subtitle={tUi("Global dialing limits and pacing defaults")}><div className="grid gap-3 @[480px]:grid-cols-2"><InputBlock label={tUi("Max calls / agent")} hint={tUi("Outbound calls one agent can be offered at the same time.")} type="number" value={draft.max_calls_per_agent ?? 1} onChange={(v) => update({ max_calls_per_agent: Number(v) || 1 })} /><InputBlock label={tUi("Max lines")} hint={tUi("Simultaneous outbound calls across every campaign in this workspace.")} type="number" value={draft.max_lines ?? 10} onChange={(v) => update({ max_lines: Number(v) || 1 })} /><InputBlock label={tUi("Line utilization %")} hint={tUi("Share of the configured lines campaigns may occupy before admission stops.")} type="number" value={draft.max_line_utilization_percent ?? 90} onChange={(v) => update({ max_line_utilization_percent: Number(v) || 0 })} /><InputBlock label={tUi("Max CPS")} hint={tUi("Calls per second handed to Telnyx across all campaigns.")} type="number" value={draft.max_cps ?? draft.maxCps ?? 50} onChange={(v) => update({ max_cps: Number(v) || 50 })} /><InputBlock label={tUi("Max attempts")} hint={tUi("Ceiling for attempts per contact. A campaign may set a lower value, never a higher one.")} type="number" min={1} max={100} value={normalizeGlobalMaxAttempts(draft.global_max_attempts ?? draft.globalMaxAttempts)} onChange={(v) => update({ global_max_attempts: normalizeGlobalMaxAttempts(v) })} /><InputBlock label={tUi("Dial timeout (s)")} hint={tUi("Seconds the customer leg rings before the attempt is given up.")} type="number" min={15} value={normalizeDialTimeoutSecs(draft.dial_timeout_secs ?? draft.dialTimeoutSecs, 30)} onChange={(v) => update({ dial_timeout_secs: normalizeDialTimeoutSecs(v, 30) })} /></div></SettingCard> : null}
     {section === "blending" ? <SettingCard icon={IconShieldCheck} title={tUi("Inbound priority")} subtitle={tUi("Shared protection across outbound campaigns. Active conversations are never interrupted.")}><div className="space-y-3"><ConfigSelect label={tUi("Blending policy")} hint={tUi("Reserve keeps agents free for waiting inbound work. Pause stops new outbound calls entirely while inbound waits.")} value={draft.blending?.mode || "dynamic"} options={[{ value: "dynamic", label: tUi("Reserve agents for waiting inbound") }, { value: "pause_when_inbound_queued", label: tUi("Pause new outbound while inbound waits") }]} onChange={(mode) => update({ blending: { ...draft.blending, mode } })} /><div className="grid gap-3 @[480px]:grid-cols-2"><InputBlock label={tUi("Reserve (agents)")} hint={tUi("Agents kept free for inbound on top of the waiting interactions. The larger of the two reserves applies.")} type="number" min={0} value={draft.blending?.reserve_agents ?? 0} onChange={(v) => update({ blending: { ...draft.blending, reserve_agents: Number(v) || 0 } })} /><InputBlock label={tUi("Reserve (%)")} hint={tUi("Same reserve expressed as a share of the agents who can serve inbound. Queue membership, required skills and skill relaxation decide who counts.")} type="number" min={0} max={100} value={draft.blending?.reserve_percent ?? 0} onChange={(v) => update({ blending: { ...draft.blending, reserve_percent: Number(v) || 0 } })} /></div></div></SettingCard> : null}
     {section === "allowed-numbers" ? <SettingCard icon={IconPhoneCall} title={tUi("Allowed Numbers")} subtitle={tUi("Numbers enabled for campaigns to be used as CLI")}><AllowedNumbersPicker values={Array.isArray(draft.allowed_numbers) ? draft.allowed_numbers : []} options={allowedNumberOptions} onChange={(values) => update({ allowed_numbers: values })} /></SettingCard> : null}
-    {section === "answered-without-agent" ? <SettingCard icon={IconShieldCheck} title={tUi("Answered without agent")} subtitle={tUi("Global Power and Predictive limits. Campaigns may only use equal or stricter values.")}><div className="space-y-3"><ConfigSelect label={tUi("Failure behavior")} hint={tUi("What the customer hears when no agent is available after the bridge deadline.")} value={noAgentPolicy.mode} options={[{ value: "announce_and_hangup", label: tUi("Play announcement, then hang up") }, { value: "immediate_hangup", label: tUi("Hang up immediately") }]} onChange={(mode) => updateNoAgentPolicy({ mode })} /><div className="grid gap-3 @[480px]:grid-cols-2"><InputBlock label={tUi("Bridge deadline (s)")} hint={tUi("Seconds an answered call may wait for an agent before it counts as abandoned.")} type="number" min={0.1} max={30} value={noAgentPolicy.max_agent_connect_seconds} onChange={(v) => updateNoAgentPolicy({ max_agent_connect_seconds: Number(v) || 0.1 })} /><InputBlock label={tUi("Announcement start (ms)")} hint={tUi("Milliseconds allowed for the announcement to start playing.")} type="number" min={100} max={5000} value={noAgentPolicy.announcement_start_deadline_ms} onChange={(v) => updateNoAgentPolicy({ announcement_start_deadline_ms: Number(v) || 100 })} /><InputBlock label={tUi("Announcement max (s)")} hint={tUi("Longest the announcement may play before the call is ended.")} type="number" min={1} max={30} value={noAgentPolicy.max_announcement_seconds} onChange={(v) => updateNoAgentPolicy({ max_announcement_seconds: Number(v) || 1 })} /><InputBlock label={tUi("Abandonment max (%)")} hint={tUi("When the rolling abandonment rate passes this ceiling, new customer-first Power and Predictive calls are blocked until it recovers.")} type="number" min={0} max={100} value={noAgentPolicy.max_abandon_rate_percent} onChange={(v) => updateNoAgentPolicy({ max_abandon_rate_percent: Math.max(0, Number(v) || 0) })} /><InputBlock label={tUi("Abandon window (h)")} hint={tUi("Rolling window the abandonment rate is measured over.")} type="number" min={1} max={168} value={noAgentPolicy.abandon_rate_window_hours} onChange={(v) => updateNoAgentPolicy({ abandon_rate_window_hours: Number(v) || 1 })} /><InputBlock label={tUi("Retry suppression (h)")} hint={tUi("How long an abandoned contact is left alone before it can be retried.")} type="number" min={0} max={8760} value={noAgentPolicy.retry_suppression_hours} onChange={(v) => updateNoAgentPolicy({ retry_suppression_hours: Math.max(0, Number(v) || 0) })} /></div><div className="space-y-2"><RequiredFieldLabel hint={tUi("Played to the customer when no agent is available.")}>{tUi("Announcement message")}</RequiredFieldLabel><Textarea rows={4} maxLength={1000} value={announcementMessage} onChange={(e) => updateNoAgentPolicy({ announcement_message: e.target.value })} /></div><div className="space-y-2"><RequiredFieldLabel hint={tUi("Voice and language used to speak the announcement.")}>{tUi("TTS voice")}</RequiredFieldLabel><CompactTtsVoiceSelector value={noAgentPolicy.announcement_voice} language={noAgentPolicy.announcement_language} previewText={announcementMessage} onChange={({ voice, language }) => updateNoAgentPolicy({ announcement_voice: voice, announcement_language: language || noAgentPolicy.announcement_language })} /></div></div></SettingCard> : null}
+    {section === "answered-without-agent" ? <SettingCard icon={IconShieldCheck} title={tUi("Answered without agent")} subtitle={tUi("Global Power and Predictive limits. Campaigns may only use equal or stricter values.")}><div className="space-y-3"><ConfigSelect label={tUi("Failure behavior")} hint={tUi("What the customer hears when no agent is available after the bridge deadline.")} value={noAgentPolicy.mode} options={[{ value: "announce_and_hangup", label: tUi("Play announcement, then hang up") }, { value: "immediate_hangup", label: tUi("Hang up immediately") }]} onChange={(mode) => updateNoAgentPolicy({ mode })} /><div className="grid gap-3 @[480px]:grid-cols-2"><InputBlock label={tUi("Bridge deadline (s)")} hint={tUi("Seconds an answered call may wait for an agent before it counts as abandoned.")} type="number" min={0.1} max={30} value={noAgentPolicy.max_agent_connect_seconds} onChange={(v) => updateNoAgentPolicy({ max_agent_connect_seconds: Number(v) || 0.1 })} /><InputBlock label={tUi("Announcement start (ms)")} hint={tUi("Milliseconds allowed for the announcement to start playing.")} type="number" min={100} max={5000} value={noAgentPolicy.announcement_start_deadline_ms} onChange={(v) => updateNoAgentPolicy({ announcement_start_deadline_ms: Number(v) || 100 })} /><InputBlock label={tUi("Announcement max (s)")} hint={tUi("Longest the announcement may play before the call is ended.")} type="number" min={1} max={30} value={noAgentPolicy.max_announcement_seconds} onChange={(v) => updateNoAgentPolicy({ max_announcement_seconds: Number(v) || 1 })} /><InputBlock label={tUi("Abandonment max (%)")} hint={tUi("When the rolling abandonment rate passes this ceiling, new customer-first Power and Predictive calls are blocked until it recovers.")} type="number" min={0} max={100} value={noAgentPolicy.max_abandon_rate_percent} onChange={(v) => updateNoAgentPolicy({ max_abandon_rate_percent: Math.max(0, Number(v) || 0) })} /><InputBlock label={tUi("Abandon window (h)")} hint={tUi("Rolling window the abandonment rate is measured over.")} type="number" min={1} max={168} value={noAgentPolicy.abandon_rate_window_hours} onChange={(v) => updateNoAgentPolicy({ abandon_rate_window_hours: Number(v) || 1 })} /><InputBlock label={tUi("Retry suppression (h)")} hint={tUi("How long an abandoned contact is left alone before it can be retried.")} type="number" min={0} max={8760} value={noAgentPolicy.retry_suppression_hours} onChange={(v) => updateNoAgentPolicy({ retry_suppression_hours: Math.max(0, Number(v) || 0) })} /></div><div className="space-y-2"><RequiredFieldLabel hint={tUi("Played to the customer when no agent is available.")}>{tUi("Announcement message")}</RequiredFieldLabel><Textarea rows={4} maxLength={1000} value={announcementMessage} onChange={(e) => updateNoAgentPolicy({ announcement_message: e.target.value })} /></div><div className="space-y-2"><RequiredFieldLabel hint={tUi("Voice and language used to speak the announcement.")}>{tUi("TTS voice")}</RequiredFieldLabel><CompactTtsVoiceSelector voiceApiKeyRef={noAgentPolicy.announcement_voice_api_key_ref} onVoiceApiKeyRefChange={ref => updateNoAgentPolicy({announcement_voice_api_key_ref:ref})} value={noAgentPolicy.announcement_voice} language={noAgentPolicy.announcement_language} previewText={announcementMessage} onChange={({ voice, language, voiceApiKeyRef }) => updateNoAgentPolicy({ announcement_voice: voice, announcement_voice_api_key_ref:voiceApiKeyRef, announcement_language: language || noAgentPolicy.announcement_language })} /></div></div></SettingCard> : null}
     {section === "time-zone" ? <SettingCard icon={IconClockHour4} title={tUi("Time Zone Settings")} subtitle={tUi("Defaults used when creating new Time Sets")}><div className="space-y-3"><div className="grid gap-3 @[480px]:grid-cols-2"><InputBlock label={tUi("Callable start")} hint={tUi("Earliest local time a new Time Set allows contact.")} type="time" value={draft.callable_window?.earliest || "09:00"} onChange={(v) => updateWindow({ earliest: v })} /><InputBlock label={tUi("Callable end")} hint={tUi("Latest local time a new Time Set allows contact.")} type="time" value={draft.callable_window?.latest || "20:00"} onChange={(v) => updateWindow({ latest: v })} /></div><div className="space-y-2"><RequiredFieldLabel hint={tUi("Weekdays a new Time Set allows contact. Messaging campaigns without a Time Set use these days too.")}>{tUi("Callable days")}</RequiredFieldLabel><div className="grid grid-cols-2 gap-2">{WEEKDAYS.map((day) => <label key={day.id} className="flex items-center gap-2 rounded-lg border bg-background/70 px-3 py-2 text-sm"><Checkbox checked={callableDays.includes(day.id)} onCheckedChange={(checked) => toggleCallableDay(day.id, checked === true)} />{tUi(day.label)}</label>)}</div></div><TimeZoneSelect label={tUi("Time zone")} hint={tUi("Zone the callable window is interpreted in.")} value={draft.callable_window?.timezone || "Europe/Warsaw"} options={timezoneOptions} onChange={(v) => updateWindow({ timezone: v })} /></div></SettingCard> : null}
     {messagingSection ? <MessagingSettingsCard section={messagingSection} value={draft.messaging} onChange={(messaging) => update({ messaging })} senders={messagingSenders} /> : null}
   </div>;

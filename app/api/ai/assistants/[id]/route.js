@@ -1,3 +1,5 @@
+import { workflowAssistantApiKey } from "@/lib/ai/workflow-assistant-account.mjs";
+import { widgetAiRequest } from "@/lib/widgets/ai-provider.js";
 import { validateAssistantVisionTools } from "@/lib/ai/vision-validation.mjs";
 import { validateConversationFlow } from "@/lib/ai/assistant-conversation-workflow.mjs";
 import { NextResponse } from "next/server";
@@ -19,15 +21,14 @@ export const dynamic = "force-dynamic";
 // GET single assistant
 async function GET_handler(request, { params }) {
   try {
-    const apiKey = process.env.TELNYX_API_KEY;
+    const { id } = await params;
+    const apiKey = await workflowAssistantApiKey(id);
     if (!apiKey) {
       return NextResponse.json(
         { ok: false, error: "Missing TELNYX_API_KEY" },
         { status: 500, headers: { "Cache-Control": "no-store" } }
       );
     }
-
-    const { id } = await params;
 
     const res = await fetch(buildTelnyxV2Url(`/ai/assistants/${id}`), {
       method: "GET",
@@ -62,7 +63,8 @@ async function GET_handler(request, { params }) {
 // PUT update assistant (forwards as POST to Telnyx - their API uses POST for updates)
 async function PUT_handler(request, { params }) {
   try {
-    const apiKey = process.env.TELNYX_API_KEY;
+    const { id } = await params;
+    const apiKey = await workflowAssistantApiKey(id);
     if (!apiKey) {
       return NextResponse.json(
         { ok: false, error: "Missing TELNYX_API_KEY" },
@@ -70,7 +72,6 @@ async function PUT_handler(request, { params }) {
       );
     }
 
-    const { id } = await params;
     const normalized = normalizeAssistantPayload(await request.json().catch(() => ({})));
 
     if (normalized.conversation_flow) {
@@ -107,7 +108,7 @@ async function PUT_handler(request, { params }) {
       attachments = { currentToolIds: plan.currentSharedToolIds, desiredToolIds: plan.desiredSharedToolIds };
     }
 
-    await validateAssistantVisionTools({...current, ...payload});
+    await validateAssistantVisionTools({...current, ...payload}, { request: (path, options) => widgetAiRequest(path, {...options, apiKey}) });
     const res = await fetch(buildTelnyxV2Url(`/ai/assistants/${id}`), {
       method: "POST",
       headers: {
@@ -151,15 +152,14 @@ async function POST_handler(request, context) {
 // DELETE assistant
 async function DELETE_handler(request, { params }) {
   try {
-    const apiKey = process.env.TELNYX_API_KEY;
+    const { id } = await params;
+    const apiKey = await workflowAssistantApiKey(id);
     if (!apiKey) {
       return NextResponse.json(
         { ok: false, error: "Missing TELNYX_API_KEY" },
         { status: 500, headers: { "Cache-Control": "no-store" } }
       );
     }
-
-    const { id } = await params;
 
     const res = await fetch(buildTelnyxV2Url(`/ai/assistants/${id}`), {
       method: "DELETE",

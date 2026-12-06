@@ -13,7 +13,7 @@ import { channelDefinition } from "@/lib/acd/channel-registry.mjs";
 import CobrowseAgentModal from "./CobrowseAgentModal";
 
 // Each card owns its commands and dialog, independently of the selected card.
-export default function MessagingInteractionActions({interaction,onChanged}){
+export default function MessagingInteractionActions({interaction,onChanged,children}){
   const tUi = useUiText();
   const [busy,setBusy]=useState(null),[transferOpen,setTransferOpen]=useState(false),[uncertain,setUncertain]=useState(false),[cobrowseOpen,setCobrowseOpen]=useState(false);
   const {canControl:controlsVideo,reason:deviceReason}=useVideoDeviceControl(interaction);
@@ -41,6 +41,7 @@ export default function MessagingInteractionActions({interaction,onChanged}){
   const disabled=action=>!controlsVideo||Boolean(busy)||Boolean(pending.current&&pending.current.action!==action);
   return <>
     <InteractionActionGroup label={tUi("Messaging interaction controls")}>
+      {children}
       {uncertain?<ActionButton description={tUi(deviceReason)} label={tUi("Confirm previous request")} icon={RotateCw} busy={Boolean(busy)} disabled={!controlsVideo||Boolean(busy)} onClick={()=>void command(pending.current.action)}/>:offered?<>
         <ActionButton description={tUi(deviceReason)} label={tUi("Accept {value0}", { value0: tUi(label) })} icon={Check} tone="positive" disabled={disabled("accept")} busy={busy==="accept"} onClick={()=>void command("accept")}/>
         <ActionButton description={tUi(deviceReason)} label={tUi("Decline")} icon={X} tone="negative" disabled={disabled("reject")} busy={busy==="reject"} onClick={()=>void command("reject")}/>

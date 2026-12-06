@@ -11,6 +11,7 @@ import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 import { getPostgresPool } from "@/lib/postgres.mjs";
 import { analyzeWorkflowTranscript } from "@/lib/agent-assist/workflow-analyzer";
 import { agentAssistRuntimePayload, workflowLogger } from "@/lib/agent-assist/logging.mjs";
+import { linkedIntentId } from "@/lib/agent-assist/linked-intent.mjs";
 import { planTestWorkflowAnalysis, applyTestWorkflowAnalysis } from "@/lib/agent-assist/test-workflow-analysis.mjs";
 
 import { withPermission } from "@/lib/authz/guard";
@@ -54,7 +55,7 @@ async function POST_handler(request, { params }) {
 
     // Fetch workflow (includes LLM model and confidence threshold for analysis)
     const { rows: [workflow] } = await pool.query(
-      `SELECT id, llm_model, llm_fallback_model, llm_confidence_threshold, llm_reasoning_enabled, llm_max_output_tokens FROM aa_workflows WHERE id = $1`,
+      `SELECT id, turn_analysis, llm_model, llm_fallback_model, llm_confidence_threshold, llm_reasoning_enabled, llm_max_output_tokens FROM aa_workflows WHERE id = $1`,
       [workflowId]
     );
 
@@ -103,7 +104,10 @@ async function POST_handler(request, { params }) {
     // Which items the analyzer sees: open items, completed notes slots, and
     // completed slots as correction candidates at read-back or behind an
     // explicit correction (mirrors the live analyze route, an earlier fix).
+    const adaptive = workflow.turn_analysis?.adaptive_assist === true;
+    const intentId = linkedIntentId(workflow.turn_analysis);
     const plan = planTestWorkflowAnalysis({
+      adaptive, intentId,
       items,
       itemStatuses,
       slotsFilled,
@@ -126,6 +130,9 @@ async function POST_handler(request, { params }) {
     const analysisResult = await analyzeWorkflowTranscript({
       transcript,
       speaker: speaker || "unknown",
+      adaptive, intentId,
+      speech: body.speech === true,
+      workflowItems: items.map(i => ({ ...i, item_id: i.id, current_status: itemStatuses[i.id]?.status ?? "pending" })),
       pendingItems: plan.analyzerItems,
       slotsFilled: { ...slotsFilled },
       model: llmModel,
@@ -137,7 +144,7 @@ async function POST_handler(request, { params }) {
       isReadBackStage,
       allowCorrections,
       correctionInProgress,
-      recentContext: Array.isArray(recentContext) ? recentContext.slice(-6) : [],
+      recentContext: Array.isArray(recentContext) ? recentContext.slice(adaptive ? -8 : -6) : [],
     });
 
     // A correction comes back "suggested" with is_correction; slotsFilled keeps

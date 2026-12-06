@@ -1,9 +1,11 @@
 "use client";
+import {AgentProcessLauncher} from "@/components/processes/AgentProcessWork";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { FormRenderer } from "@/components/forms/FormRenderer";
@@ -26,6 +28,9 @@ export function AgentFormsView({
   const [internalSelectedId, setInternalSelectedId] = useState("");
   const [renderData, setRenderData] = useState(null);
   const [submitting, setSubmitting] = useState(false);
+  const [listLoading, setListLoading] = useState(true);
+  const [listError, setListError] = useState("");
+  const [renderError, setRenderError] = useState("");
 
   const selectedId = selectedFormId ?? internalSelectedId;
   const setSelectedId = (value) => {
@@ -40,6 +45,8 @@ export function AgentFormsView({
   useEffect(() => {
     let cancelled = false;
     async function load() {
+      setListLoading(true);
+      setListError("");
       const params = new URLSearchParams();
       if (queueName) params.set("queueName", queueName);
       if (queueId) params.set("queueId", queueId);
@@ -47,6 +54,7 @@ export function AgentFormsView({
       const res = await fetch(`/api/contact-center/forms?${params.toString()}`, { cache: "no-store" });
       const data = await res.json();
       if (cancelled) return;
+      if (!res.ok || !data.ok) throw new Error(data.error || "Failed to load forms");
       let list = data.forms || [];
       if (autoOpenOnly) list = list.filter((f) => f.auto_open || formIds.includes(f.id));
       setForms(list);
@@ -54,13 +62,14 @@ export function AgentFormsView({
       const stillValid = selectedId && list.some((form) => form.id === selectedId);
       if (!stillValid) setSelectedId(list[0]?.id || "");
     }
-    load().catch(() => {
+    load().catch((err) => {
       if (!cancelled) {
+        setListError(err.message);
         setForms([]);
         onFormsLoaded?.([]);
         setSelectedId("");
       }
-    });
+    }).finally(() => { if (!cancelled) setListLoading(false); });
     return () => { cancelled = true; };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [queueName, queueId, formIds.join(","), autoOpenOnly]);
@@ -68,6 +77,8 @@ export function AgentFormsView({
   useEffect(() => {
     let cancelled = false;
     async function render() {
+      setRenderData(null);
+      setRenderError("");
       if (!selectedId) {
         setRenderData(null);
         return;
@@ -76,9 +87,10 @@ export function AgentFormsView({
       if (selectedInteraction?.id) params.set("interactionId", selectedInteraction.id);
       const res = await fetch(`/api/contact-center/forms/${selectedId}/render?${params.toString()}`, { cache: "no-store" });
       const data = await res.json();
-      if (!cancelled) setRenderData(data.ok ? data : null);
+      if (!res.ok || !data.ok) throw new Error(data.error || "Failed to load form");
+      if (!cancelled) setRenderData(data);
     }
-    render().catch(() => { if (!cancelled) setRenderData(null); });
+    render().catch((err) => { if (!cancelled) setRenderError(err.message); });
     return () => { cancelled = true; };
   }, [selectedId, selectedInteraction?.id]);
 
@@ -174,7 +186,10 @@ export function AgentFormsView({
       </div>
     </div> : null}
     <div className="flex-1 overflow-y-auto p-3 space-y-3">
-      {forms.length === 0 ? <p className="text-sm text-muted-foreground">{hasExplicitFormIds ? tUi("No selected published forms are available for this interaction.") : tUi("No published forms assigned to this queue.")}</p> : showCards ? <div className="grid gap-2">{forms.map((form) => <Card key={form.id} className={`cursor-pointer ${selectedId === form.id ? "border-primary bg-primary/5" : ""}`} onClick={() => setSelectedId(form.id)}><CardContent className="p-3"><div className="flex items-center justify-between"><span className="font-medium text-sm">{form.name}</span>{form.auto_open ? <Badge variant="secondary">{tUi("auto")}</Badge> : null}</div><p className="text-xs text-muted-foreground">{form.description || form.category}</p></CardContent></Card>)}</div> : null}
+      <AgentProcessLauncher interaction={selectedInteraction} />
+      {listLoading ? <Skeleton className="h-14 w-full"/> : listError ? <p role="alert">{tUi(listError)}</p> : forms.length === 0 ? <p className="text-sm text-muted-foreground">{hasExplicitFormIds ? tUi("No selected published forms are available for this interaction.") : tUi("No published forms assigned to this queue.")}</p> : showCards ? <div className="grid gap-2">{forms.map((form) => <Card key={form.id} className={`cursor-pointer ${selectedId === form.id ? "border-primary bg-primary/5" : ""}`} onClick={() => setSelectedId(form.id)}><CardContent className="p-3"><div className="flex items-center justify-between"><span className="font-medium text-sm">{form.name}</span>{form.auto_open ? <Badge variant="secondary">{tUi("auto")}</Badge> : null}</div><p className="text-xs text-muted-foreground">{form.description || form.category}</p></CardContent></Card>)}</div> : null}
+      {renderError && <p role="alert">{tUi(renderError)}</p>}
+      {selectedForm && !renderData && !renderError && <Skeleton className="h-28 w-full"/>}
       {selectedForm && renderData ? <Card><CardContent className="p-4"><FormRenderer form={renderData.form} initialValues={rendererInitialValues} context={renderData.context} onSubmit={submit} submitting={submitting} /></CardContent></Card> : null}
     </div>
   </div>;

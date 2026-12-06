@@ -10,6 +10,7 @@ import {readTextDetail} from "../lib/acd/text-desktop.mjs";
 import {generateChatCopilot,readChatCopilot,buildCopilotRequest,parseCopilotSuggestions,copilotUsage,chatCopilotCatalog} from "../lib/contact-center/chat-copilot.js";
 import {parseChatCopilotSettings,DEFAULT_CHAT_COPILOT_SETTINGS} from "../lib/contact-center/chat-copilot-settings.mjs";
 import {readChatAiContext,safeChatMetadata,summarizeChatCosts} from "../lib/contact-center/chat-ai-context.js";
+import {createWidget} from "../lib/widgets/store.js";
 
 const pool=await prepareAcdTestPool("acd_core_test_chat_copilot");
 await pool.query(`DROP TABLE IF EXISTS app_settings,cc_queue_wrapup_codes,cc_wrapup_codes;
@@ -141,4 +142,25 @@ test("metadata hides provider capabilities and catalog normalizes the embedded b
   assert.deepEqual(safeChatMetadata({"customer.name":"John",cc_widget_handoff_token:"secret",api_key:"secret",nested:{secret:"value"},"customer.authenticated":true}),{"customer.name":"John","customer.authenticated":true});
   const options=await chatCopilotCatalog(async path=>path==="/ai/models"?{data:[{id:"test",pricing:{}}]}:{data:{buckets:["support",{bucket_name:"policies"}]}});
   assert.deepEqual(options.buckets,["support","policies"]);assert.equal(options.models[0].id,"test");
+});
+
+test("chat context delivers complete Markdown and structured provider insights", async () => {
+  const f = await fixture();
+  const widget = await createWidget(pool, { name: randomUUID(), actor: "test" });
+  const conversationId = randomUUID();
+  await pool.query(`INSERT INTO cc_widget_sessions
+    (id,token_hash,widget_id,revision_id,conversation_id,origin,client_key,expires_at,provider_conversation_id)
+    VALUES($1,$2,$3,$4,$5,'https://example.test','test',now()+interval '1 hour',$6)`,
+    [randomUUID(), randomUUID(), widget.id, widget.draft.id, f.work.conversation_id, conversationId]);
+  const structured = { notes: "long context ".repeat(1000), completed_stages: ["Profile Collection"] };
+  const markdown = "## Analysis\n" + "- **Note:** Continue the case.\n".repeat(400);
+  const results = [JSON.stringify(structured), structured, markdown, false, 0];
+  const context = await readChatAiContext(pool, f.identity, { request: async path => {
+    if (path === `/ai/conversations/${conversationId}/conversations-insights`) {
+      return { data: [{ conversation_insights: results.map(result => ({ result })) }] };
+    }
+    return { data: {} };
+  } });
+  assert.deepEqual(context.insights.map(i => i.result),
+    [JSON.stringify(structured), JSON.stringify(structured), markdown, "false", "0"]);
 });

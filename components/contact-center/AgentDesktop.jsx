@@ -3,8 +3,13 @@ import { useUiText } from "@/components/i18n/use-ui-text";
 
 
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
+import dynamic from "next/dynamic";
+import { useAuth } from "@/components/auth-provider";
+import { Skeleton } from "@/components/ui/skeleton";
+import { activeJourneyId } from "@/lib/contact-center/active-journey-id.mjs";
 import { InteractionsList } from "./InteractionsList";
 import { InteractionDetail } from "./InteractionDetail";
+import {TaskDetail} from "@/components/processes/AgentProcessWork";
 import ChatInteractionDetail from "./ChatInteractionDetail";
 import { createChatComposerStore } from "./chat-composer-store";
 import EmailInteractionDetail from "./EmailInteractionDetail";
@@ -14,6 +19,7 @@ import { Card } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { SectionRail, SECTION_RAIL_PAGE_GRID_CLASS, SECTION_RAIL_WIDTH } from "@/components/ui/section-rail";
+import styles from "./AgentDesktop.module.css";
 import { Info, PhoneCall } from "lucide-react";
 import { notify } from "@/components/ToastNotify";
 import {
@@ -23,6 +29,7 @@ import {
   IconDeviceDesktop,
   IconFileText,
   IconGauge,
+  IconRoute,
   IconWorld,
 } from "@tabler/icons-react";
 import useActiveCallStore from "@/lib/stores/active-call-store";
@@ -40,18 +47,24 @@ import { isOwnedQueueTransferContinuation } from "@/lib/contact-center/queue-tra
 import { channelDefinition, usesNativeLifecycle } from "@/lib/acd/channel-registry.mjs";
 import CobrowseInteractionWorkspace from "./CobrowseInteractionWorkspace";
 
+const AgentCustomerJourney = dynamic(() => import("./CustomerJourney").then(module => module.AgentCustomerJourney), {
+  loading: () => <div className="space-y-3 p-3" aria-busy="true"><Skeleton className="h-20" /><Skeleton className="h-72" /></div>,
+});
+
 const AGENT_RAIL_ITEMS = [
   { id: "desktop", label: "Desktop", icon: IconDeviceDesktop, description: "Live interaction workspace" },
   { id: "dashboard", label: "Dashboard", icon: IconGauge, description: "Performance overview" },
   { id: "forms", label: "Forms", icon: IconFileText, description: "Queue forms" },
   { id: "web-pages", label: "Web Pages", icon: IconWorld, description: "External portals" },
   { id: "contacts", label: "Contacts", icon: IconAddressBook, description: "Search contacts" },
+  { id: "customer-journey", label: "Customer Journey", icon: IconRoute, description: "Customer history" },
   { id: "tasks", label: "Tasks", icon: IconChecklist, description: "Manage tasks" },
   { id: "kb-articles", label: "KB Articles", icon: IconBook, description: "Knowledge base" },
 ];
 
 const DATA_SOURCE_VIEW_LABELS = {
   contacts: "Contacts",
+  "customer-journey": "Customer Journey",
   tasks: "Tasks",
   forms: "Forms",
   "web-pages": "Web Pages",
@@ -108,6 +121,8 @@ function OutboundCampaignRecord({ assignment, countdownSeconds, dialing, onDial 
 }
 
 export function AgentDesktop() {
+  const { canScreen, can, loaded: accessLoaded } = useAuth();
+  const journeyAllowed = canScreen("agent.desktop.customer-journey") && can("agent:self") && can("contacts:read") && can("interactions:read");
   const tUi = useUiText();
   const [chatComposerStore]=useState(createChatComposerStore);
   const [selectedInteraction, setSelectedInteraction] = useState(null);
@@ -441,7 +456,7 @@ export function AgentDesktop() {
           const updated = filteredInteractions.find(
             (i) =>
               i.id === current.id ||
-              i.call_control_id === current.call_control_id,
+              Boolean(current.call_control_id && i.call_control_id === current.call_control_id),
           );
           if (updated) {
             return updated;
@@ -478,7 +493,7 @@ export function AgentDesktop() {
                     data.interaction.id === interactionId ||
                     data.interaction.call_control_id === callControlId
                   ) {
-                    setSelectedInteraction(data.interaction);
+                    setSelectedInteraction(selected => selected && (selected.id === interactionId || selected.call_control_id === callControlId) ? data.interaction : selected);
                   }
                 }
               })
@@ -768,7 +783,7 @@ export function AgentDesktop() {
               data.interaction.id === interactionId ||
               data.interaction.call_control_id === callControlId
             ) {
-              setSelectedInteraction(data.interaction);
+              setSelectedInteraction(selected => selected && (selected.id === interactionId || selected.call_control_id === callControlId) ? data.interaction : selected);
             }
           }
         })
@@ -838,6 +853,12 @@ export function AgentDesktop() {
   }, [callStatus, disconnectedTime]);
 
   const [activeView, setActiveView] = useState("desktop");
+  const [directoryContactId, setDirectoryContactId] = useState(null);
+  const directoryJourney = activeView === "customer-journey" && Boolean(directoryContactId);
+  const selectRailView = useCallback(view => {
+    setDirectoryContactId(null);
+    setActiveView(view);
+  }, []);
   useEffect(() => {
     const openCobrowse = (event) => {
       if (!event.detail?.open) return;
@@ -860,7 +881,7 @@ export function AgentDesktop() {
     if (typeof window !== "undefined") {
       try {
         const saved = localStorage.getItem("agent-desktop.activeView");
-        if (saved && ["desktop", "dashboard", "forms", "web-pages", "contacts", "tasks", "kb-articles"].includes(saved)) {
+        if (saved && AGENT_RAIL_ITEMS.some(item => item.id === saved)) {
           setActiveView(saved);
         }
       } catch (_) {}
@@ -872,10 +893,10 @@ export function AgentDesktop() {
   useEffect(() => {
     if (typeof window !== "undefined") {
       try {
-        localStorage.setItem("agent-desktop.activeView", activeView);
+        localStorage.setItem("agent-desktop.activeView", directoryJourney ? "contacts" : activeView);
       } catch (_) {}
     }
-  }, [activeView]);
+  }, [activeView, directoryJourney]);
 
   // Save selected interaction ID to localStorage when it changes
   useEffect(() => {
@@ -884,7 +905,7 @@ export function AgentDesktop() {
         localStorage.setItem("agent-desktop.selectedInteractionId", selectedInteraction.id);
         savedSelectedInteractionIdRef.current = selectedInteraction.id;
       } catch (_) {}
-    } else if (!selectedInteraction && typeof window !== "undefined") {
+    } else if (!selectedInteraction && hasRestoredStateRef.current && typeof window !== "undefined") {
       try {
         localStorage.removeItem("agent-desktop.selectedInteractionId");
         savedSelectedInteractionIdRef.current = null;
@@ -955,7 +976,7 @@ export function AgentDesktop() {
     // Only switch to interaction details if it's a new incoming call
     // OR if the user manually selected a different interaction (not the restored one)
     if (isNewIncomingCall || !isRestoredSelection) {
-      setActiveView("desktop");
+      setActiveView(view => view === "customer-journey" && !isNewIncomingCall ? view : "desktop");
     }
   }, [selectedInteraction?.id, selectedInteraction?.state]);
 
@@ -1101,6 +1122,13 @@ export function AgentDesktop() {
     },
   } : null;
 
+  const journeyId = activeJourneyId(interactions.find(item => item.id === selectedInteraction?.id));
+  const journeyUrl = !journeyAllowed || (directoryJourney && !canScreen("agent.desktop.contacts")) ? null
+    : directoryJourney ? "/api/contact-center/agent/contacts/" + encodeURIComponent(directoryContactId) + "/customer-journey"
+    : journeyId ? "/api/contact-center/agent/interactions/" + encodeURIComponent(journeyId) + "/customer-journey"
+    : null;
+  const sourceView = directoryJourney && canScreen("agent.desktop.contacts") ? "contacts" :
+    activeView !== "customer-journey" && DATA_SOURCE_VIEW_LABELS[activeView] ? activeView : null;
   const [videoHeaderTarget, setVideoHeaderTarget] = useState(null);
   const videoSelected = activeView === "desktop" && selectedInteraction && channelDefinition(selectedInteraction.channel || selectedInteraction.interaction_type || "voice").viewer === "video";
   const detailTitle =
@@ -1118,23 +1146,31 @@ export function AgentDesktop() {
   return (
     <>
     <div
-      className={SECTION_RAIL_PAGE_GRID_CLASS}
-      style={{ gridTemplateColumns: `${SECTION_RAIL_WIDTH} 320px minmax(0, 1fr)` }}
+      className={`${SECTION_RAIL_PAGE_GRID_CLASS} ${styles.workspace}`}
+      style={{ "--section-rail-width": SECTION_RAIL_WIDTH }}
+      data-view={activeView}
     >
       <SectionRail
+        className={styles.rail}
         items={AGENT_RAIL_ITEMS}
         activeId={activeView}
-        onSelect={setActiveView}
+        onSelect={selectRailView}
         ariaLabel={tUi("Agent workspace sections")}
         screenGroup="agent.desktop"
       />
 
-      <Card className="flex h-full min-h-0 flex-col overflow-hidden">
+      <Card className={`${styles.interactions} flex h-full min-h-0 flex-col overflow-hidden`}>
         {chat.error && <p role="alert" className="px-3 py-2 text-xs text-destructive">{chat.error}</p>}
         <InteractionsList
           onChanged={chat.refresh}
           interactions={Array.isArray(interactions) ? interactions.filter(Boolean) : []}
           selectedId={selectedInteraction?.id}
+          onOpenJourney={journeyAllowed ? (interaction) => {
+            setDirectoryContactId(null);
+            setSelectedInteraction(interaction);
+            setCobrowseFocusId(null);
+            setActiveView("customer-journey");
+          } : undefined}
           onSelect={(interaction) => {
             setSelectedInteraction(interaction);
             setCobrowseFocusId(null);
@@ -1176,7 +1212,14 @@ export function AgentDesktop() {
           </div>
         </div>
 
-        {activeView === "dashboard" ? (
+        {activeView === "customer-journey" ? (
+          <div className="min-h-0 flex-1 p-3">
+            <AgentCustomerJourney key={journeyUrl || "empty"} url={journeyUrl}
+              workItemId={directoryJourney ? null : journeyId}
+              onBack={directoryJourney ? () => selectRailView("contacts") : undefined}
+              loading={!accessLoaded || (!directoryJourney && interactionsLoading && !journeyId)} />
+          </div>
+        ) : activeView === "dashboard" ? (
           <div className="flex-1 overflow-y-auto">
             <AgentDashboard className="p-4 lg:p-5" refreshKey={interactions.map(item=>`${item.id}:${item.state}:${item.version||0}`).join("|")} onOpenInteraction={item=>{ const existing=interactions.find(row=>String(row.id)===String(item.id)); if(existing){setSelectedInteraction(existing);setActiveView("desktop");} }} />
           </div>
@@ -1191,7 +1234,7 @@ export function AgentDesktop() {
                   ? <VideoInteractionDetail key={selectedInteraction.id} interaction={selectedInteraction} onChanged={chat.refresh} headerTarget={videoHeaderTarget} />
                   : <InteractionDetail interaction={selectedInteraction} />}
             </CobrowseInteractionWorkspace>
-            : selectedDefinition.viewer === "email"
+            : selectedDefinition.viewer === "task" ? <TaskDetail key={selectedInteraction.id} interaction={selectedInteraction} onChanged={chat.refresh}/> : selectedDefinition.viewer === "email"
               ? <EmailInteractionDetail key={selectedInteraction.id} interaction={selectedInteraction} onChanged={chat.refresh} />
               : <InteractionDetail interaction={selectedInteraction} />
           ) : campaignAssignment ? (
@@ -1210,19 +1253,26 @@ export function AgentDesktop() {
               <p>{tUi("Waiting for an interaction...")}</p>
             </div>
           )
-        ) : (
-          <AgentDataSources
-            view={activeView}
-            selectedInteraction={selectedInteraction}
-            selectedFormId={selectedAgentFormId}
-            onSelectedFormIdChange={setSelectedAgentFormId}
-            onFormsLoaded={setAgentForms}
-            hideFormsHeader={activeView === "forms"}
-            onBackToInteraction={() => {
-              setActiveView("desktop");
-              savedSelectedInteractionIdRef.current = null;
-            }}
-          />
+        ) : null}
+        {sourceView && (
+          <div className={directoryJourney ? "hidden" : "min-h-0 flex-1"}>
+            <AgentDataSources
+              view={sourceView}
+              onOpenContactJourney={journeyAllowed ? (contactId) => {
+                setDirectoryContactId(contactId);
+                setActiveView("customer-journey");
+              } : undefined}
+              selectedInteraction={selectedInteraction}
+              selectedFormId={selectedAgentFormId}
+              onSelectedFormIdChange={setSelectedAgentFormId}
+              onFormsLoaded={setAgentForms}
+              hideFormsHeader={activeView === "forms"}
+              onBackToInteraction={() => {
+                setActiveView("desktop");
+                savedSelectedInteractionIdRef.current = null;
+              }}
+            />
+          </div>
         )}
       </Card>
     </div>

@@ -21,6 +21,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import TelnyxAvatarLibrary from "./TelnyxAvatarLibrary";
+import { isGptLiveAssistant } from "@/lib/ai/assistant-realtime-capabilities.mjs";
 import { assistantVoiceSettings } from "@/lib/ai/assistant-draft.mjs";
 import {
   applySuggestedAvatarVoice,
@@ -34,6 +35,7 @@ const BACKGROUNDS = [
   { value: "studio", label: "Studio" },
   { value: "office", label: "Office" },
   { value: "reception", label: "Reception" },
+  { value: "illustrated_workspace", label: "Illustrated workspace" },
 ];
 
 function AssistantVoiceSummary({ voice }) {
@@ -86,10 +88,11 @@ export default function AssistantAvatarSettings({
 }) {
   const tUi = useUiText();
   const previous = useRef(null);
+  const [catalogEntry, setCatalogEntry] = useState(null);
   const avatar = values.avatar_settings;
   const enabled = Boolean(avatar);
   const voice = assistantVoiceSettings(values);
-  const suggested = suggestedAvatarVoice(avatar?.avatar_id);
+  const suggested = isGptLiveAssistant(values) ? null : suggestedAvatarVoice(avatar?.avatar_id, catalogEntry);
   const usingSuggested = suggested?.voice === voice?.voice;
 
   function toggle(checked) {
@@ -225,7 +228,7 @@ export default function AssistantAvatarSettings({
             data-setting-path="avatar_settings.avatar_id"
             className="min-w-0 space-y-3"
           >
-            <TelnyxAvatarLibrary carousel selectedId={avatar.avatar_id} onSelect={entry => update({ avatar_id: entry.id, provider: "telnyx", model: entry.avatarModel })} />
+            <TelnyxAvatarLibrary carousel selectedId={avatar.avatar_id} onSelectedEntry={setCatalogEntry} onSelect={entry => { setCatalogEntry(entry); update({ avatar_id: entry.id, provider: "telnyx", model: entry.avatarModel }); }} />
           </fieldset>
 
           <div className="rounded-xl border bg-muted/20 p-4 sm:p-5">
@@ -248,15 +251,12 @@ export default function AssistantAvatarSettings({
             </div>
             {suggested ? (
               <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t pt-4">
-                <p className="text-sm">
+                <div className="text-sm">
                   <span className="text-muted-foreground">
                     {tUi("Suggested voice")}:{" "}
                   </span>
-                  {suggested.name}
-                  <span className="ml-2 text-xs text-muted-foreground">
-                    Telnyx Ultra
-                  </span>
-                </p>
+                  <AssistantVoiceSummary voice={suggested.voice} />
+                </div>
                 {usingSuggested ? (
                   <span
                     role="status"
@@ -269,14 +269,14 @@ export default function AssistantAvatarSettings({
                   <Button
                     variant="secondary"
                     size="sm"
-                    onClick={() => setValues(applySuggestedAvatarVoice)}
+                    onClick={() => setValues(current => applySuggestedAvatarVoice(current, catalogEntry))}
                   >
                     {tUi("Use suggested voice")}
                   </Button>
                 )}
               </div>
             ) : null}
-            {!hasCompatibleAvatarVoice(voice) ? (
+            {!hasCompatibleAvatarVoice(voice, values) ? (
               <div
                 role="status"
                 className="mt-4 flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-800 dark:text-amber-200"
@@ -284,7 +284,7 @@ export default function AssistantAvatarSettings({
                 <Info className="mt-0.5 size-4 shrink-0" />
                 <p>
                   {tUi(
-                    "Avatar conversations require a Telnyx voice, including any language-specific voices. Choose a compatible voice before starting a video conversation.",
+                    "Avatars require a Telnyx voice, or an OpenAILive voice and OpenAI integration when using GPT Live. Check language-specific voices too.",
                   )}
                 </p>
               </div>

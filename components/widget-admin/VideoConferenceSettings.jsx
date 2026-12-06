@@ -78,7 +78,7 @@ export default function VideoConferenceSettings({ video, assistants, onChange, w
       {toggle(tUi("Show a Telnyx avatar"), ai.avatar.enabled, enabled => assistant({ avatar: { ...ai.avatar, enabled } }))}
       {ai.avatar.enabled && <>
         <TelnyxAvatarLibrary selectedId={ai.avatar.avatarId} onSelect={entry => assistant({ avatar: { ...ai.avatar, avatarId: entry.id, name: entry.name, previewUrl: entry.previewUrl } })} />
-        {select(tUi("Avatar background"), ai.avatar.backgroundId, [["studio", tUi("Studio")], ["office", tUi("Office")], ["reception", tUi("Reception")]], backgroundId => assistant({ avatar: { ...ai.avatar, backgroundId } }))}
+        {select(tUi("Avatar background"), ai.avatar.backgroundId, [["studio", tUi("Studio")], ["office", tUi("Office")], ["reception", tUi("Reception")], ["illustrated_workspace", tUi("Illustrated workspace")]], backgroundId => assistant({ avatar: { ...ai.avatar, backgroundId } }))}
       </>}
       {select(tUi("Vision"), ai.vision.mode, [["disabled", tUi("Disabled")], ["uploads", tUi("Uploaded images only")], ["live", tUi("Uploaded images and live video")]], mode => vision({ mode }), ai.vision.mode === "disabled" && assistants.find(a=>a.id===ai.assistantId)?.bufferedVision?.status !== "supported")}
       <p className="text-xs text-muted-foreground">{assistants.find(a=>a.id===ai.assistantId)?.bufferedVision?.reason || tUi("Select an assistant with a verified Vision model.")} {tUi("Recommended: Kimi-K2.6.")}</p>

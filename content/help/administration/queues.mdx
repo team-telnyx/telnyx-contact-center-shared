@@ -138,14 +138,9 @@ Use relaxation when a faster answer is preferable to waiting indefinitely for th
 
 ## Service Level Agreement (SLA)
 
-SLA settings define the target used for queue performance reporting; they do not themselves change the routing strategy.
+Open an existing queue and choose **Inherit global**, **Queue override**, or **Disabled** for each channel. An override lets you set the response time, target percentage, and warning threshold. For example, a voice target of 80% within 20 seconds measures how often agents answer within that time.
 
-| Field | Default | Description |
-| --- | ---: | --- |
-| **Answer Threshold (seconds)** | 20 | Target maximum answer time. The sheet minimum is one second. |
-| **Target Percentage** | 80 | Percentage of calls that should be answered within the threshold, from 0 to 100. |
-
-For example, a threshold of 20 and target of 80 means the service goal is to answer 80% of calls within 20 seconds.
+Use **Save Changes** at the bottom of the editor to save the queue and its SLA policies together. **Cancel** discards the draft. If another administrator changes a policy while you are editing, use **Reload** in the SLA section, review the current targets and save again. New targets apply to new measurements.
 
 ## Overflow Settings
 

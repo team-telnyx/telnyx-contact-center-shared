@@ -7,6 +7,7 @@ import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from "recharts";
 import { IconCurrencyDollar, IconAlertCircle } from "@tabler/icons-react";
 import { buildSessionAnalysisRequestUrl } from "@/lib/contact-center/session-analysis-url";
 import { Skeleton } from "@/components/ui/skeleton";
+import styles from "./InteractionCostBreakdown.module.css";
 
 // Telnyx-style color palette for cost breakdown (matches portal screenshot)
 const PRODUCT_COLORS = [
@@ -21,16 +22,13 @@ const PRODUCT_COLORS = [
   "#6366f1", // indigo – extra
 ];
 
-function formatUsd(val) {
-  if (val === undefined || val === null || isNaN(Number(val))) return "—";
-  const num = Number(val);
-  // Use dynamic precision: show at least 4 decimal places for small amounts
-  if (num === 0) return "$0.0000";
-  if (num < 0.001) return `$${num.toFixed(6)}`;
-  if (num < 0.01) return `$${num.toFixed(5)}`;
-  if (num < 1) return `$${num.toFixed(4)}`;
-  return `$${num.toFixed(2)}`;
+export function formatInteractionCost(value, currency = "USD") {
+  if (value == null || value === "" || !Number.isFinite(Number(value))) return "—";
+  const magnitude = Math.abs(Number(value));
+  const digits = magnitude === 0 ? 4 : magnitude < 0.001 ? 6 : magnitude < 0.01 ? 5 : magnitude < 1 ? 4 : 2;
+  return new Intl.NumberFormat(undefined, { style: "currency", currency, minimumFractionDigits: digits, maximumFractionDigits: magnitude > 0 && magnitude < 1 ? 6 : digits }).format(Number(value));
 }
+const formatUsd = (value) => formatInteractionCost(value);
 
 function formatDuration(seconds) {
   if (!seconds && seconds !== 0) return null;
@@ -128,12 +126,12 @@ function humanizeProduct(product) {
 }
 
 /** Extract metadata details from an event record (duration, units, etc.) */
-function extractRecordDetails(event) {
+function extractRecordDetails(event, currency) {
   const details = [];
   const r = event.record ?? {};
 
   // For LLM Inference specifically, we want to show prompt / cached / completion tokens
-  if (event.product === "inference" || event.event_name === "inference-event") {
+  if (event.product === "inference" || event.product === "LLM Inference" || event.event_name === "inference-event") {
     if (r.model) details.push({ label: "Model", value: r.model });
     if (r.user_prompt_tokens != null) {
       details.push({ label: "User Prompt Tokens", value: Number(r.user_prompt_tokens).toLocaleString() });
@@ -161,10 +159,11 @@ function extractRecordDetails(event) {
   // Character / token / unit counts
   if (r.characters != null) details.push({ label: "Characters", value: Number(r.characters).toLocaleString() });
   if (r.tokens != null && event.product !== "inference") details.push({ label: "Tokens", value: Number(r.tokens).toLocaleString() });
+  if (r.parts != null) details.push({ label: "Parts", value: Number(r.parts).toLocaleString() });
   if (r.units != null) details.push({ label: "Units", value: Number(r.units).toLocaleString() });
 
   // Rates
-  if (r.rate != null && event.product !== "inference") details.push({ label: "Rate", value: `$${parseFloat(r.rate).toFixed(6)}/unit` });
+  if (r.rate != null && Number.isFinite(Number(r.rate)) && event.product !== "inference") details.push({ label: "Rate", value: `${new Intl.NumberFormat(undefined, { style: "currency", currency: event.currency || "USD", minimumFractionDigits: 6 }).format(Number(r.rate))}/${r.rate_measured_in || r.billing_unit || "unit"}` });
 
   // Model info for generic events
   if (r.model && !details.some(d => d.label === "Model")) details.push({ label: "Model", value: r.model });
@@ -178,71 +177,65 @@ function extractRecordDetails(event) {
   return details;
 }
 
-/** Custom donut chart center label */
-function DonutLabel({ cx, cy, total }) {
-  const tUi = useUiText();
-  return (
-    <g>
-      <text x={cx} y={cy - 8} textAnchor="middle" className="fill-muted-foreground" style={{ fontSize: 11 }}>{tUi("Total")}</text>
-      <text x={cx} y={cy + 12} textAnchor="middle" className="fill-foreground font-bold" style={{ fontSize: 15, fontWeight: 700 }}>
-        {formatUsd(total)}
-      </text>
-    </g>
-  );
-}
-
 /** Custom Tooltip for the pie chart */
-function CustomTooltip({ active, payload }) {
+function CustomTooltip({ active, payload, currency = "USD" }) {
   if (!active || !payload?.length) return null;
   const { name, value } = payload[0];
   return (
     <div className="bg-card border border-border rounded-lg px-3 py-2 shadow-lg">
       <p className="text-xs font-semibold">{name}</p>
-      <p className="text-xs font-mono text-muted-foreground">{formatUsd(value)}</p>
+      <p className="text-xs font-mono text-muted-foreground">{formatInteractionCost(value, currency)}</p>
     </div>
   );
 }
 
 export default function AiConversationCostsTab({ conversation, useDemoApiKey = false }) {
   const tUi = useUiText();
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null);
-  const [sessionData, setSessionData] = useState(null);
-
+  const [snapshot, setSnapshot] = useState(null);
   const sessionAnalysisUrl = buildSessionAnalysisRequestUrl({ conversation, useDemoApiKey });
 
   useEffect(() => {
     if (!sessionAnalysisUrl) return;
-
-    setLoading(true);
-    setError(null);
-    setSessionData(null);
-
-    const fetchAnalysis = async () => {
-      const res = await fetch(sessionAnalysisUrl, { cache: "no-store" });
-      return res.json();
-    };
-
-    (async () => {
+    const controller = new AbortController();
+    async function read() {
       try {
-        let result = await fetchAnalysis();
-
-        if (!result.ok) {
-          setError(result.error || "Session analysis not available");
-        } else {
-          setSessionData(result.data);
+        const response = await fetch(sessionAnalysisUrl, { cache: "no-store", signal: controller.signal });
+        const result = await response.json();
+        if (!controller.signal.aborted) {
+          setSnapshot({
+            url: sessionAnalysisUrl,
+            data: result.ok ? result.data : null,
+            error: result.ok ? null : result.error || "Session analysis not available",
+          });
         }
-      } catch (e) {
-        setError(e?.message || "Failed to fetch session analysis");
-      } finally {
-        setLoading(false);
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          setSnapshot({ url: sessionAnalysisUrl, error: error?.message || "Failed to fetch session analysis" });
+        }
       }
-    })();
-  }, [conversation]);
+    }
+    void read();
+    return () => controller.abort();
+  }, [sessionAnalysisUrl]);
 
-  // ── Loading state ──────────────────────────────────────────────────────────
-  if (loading) {
-    return (
+  if (sessionAnalysisUrl && snapshot?.url !== sessionAnalysisUrl) return <InteractionCostSkeleton />;
+  const { data: sessionData, error } = sessionAnalysisUrl ? snapshot : {};
+  // ── Error / fallback to legacy ─────────────────────────────────────────────
+  if (error || !sessionData) {
+    return <LegacyCostsView conversation={conversation} apiError={error} />;
+  }
+
+  // ── Parse session analysis response ───────────────────────────────────────
+  const totalCost = parseFloat(sessionData.cost?.total ?? "0");
+  const currency = sessionData.cost?.currency ?? "USD";
+  const allEvents = flattenEventTree(sessionData.root);
+  const messaging = ["sms_chat", "web_chat", "whatsapp", "whatsapp_chat", "email", "sms", "chat"].includes(conversation?.metadata?.telnyx_conversation_channel);
+  return <InteractionCostBreakdown events={allEvents} totalCost={totalCost} currency={currency}
+    label={messaging ? tUi("Total Cost") : tUi("Total Call Cost")} />;
+}
+
+export function InteractionCostSkeleton() {
+  return (
       <div className="space-y-4 py-2">
         <Skeleton className="h-20 w-full rounded-xl" />
         <div className="flex gap-4">
@@ -260,24 +253,16 @@ export default function AiConversationCostsTab({ conversation, useDemoApiKey = f
           ))}
         </div>
       </div>
-    );
-  }
+  );
+}
 
-  // ── Error / fallback to legacy ─────────────────────────────────────────────
-  if (error || !sessionData) {
-    return <LegacyCostsView conversation={conversation} apiError={error} />;
-  }
-
-  // ── Parse session analysis response ───────────────────────────────────────
-  const totalCost = parseFloat(sessionData.cost?.total ?? "0");
-  const currency = sessionData.cost?.currency ?? "USD";
-  const allEvents = flattenEventTree(sessionData.root);
-  const productGroups = aggregateByProduct(allEvents);
-  
-  // Exclude zero-cost items from Pie Chart and Cost Breakdown list
-  const chartGroups = productGroups.filter(g => g.value > 0);
-  
-  const meta = sessionData.meta ?? {};
+export function InteractionCostBreakdown({ events, totalCost, currency, label }) {
+  const tUi = useUiText();
+  const productGroups = aggregateByProduct(events).map((group,index) => ({ ...group, color: PRODUCT_COLORS[index % PRODUCT_COLORS.length] }));
+  const chartGroups = productGroups.filter(group => group.value > 0);
+  const positiveTotal = chartGroups.reduce((sum, group) => sum + group.value, 0);
+  const hasCredits = productGroups.some(group => group.value < 0);
+  const money = value => formatInteractionCost(value, currency);
 
   if (productGroups.length === 0) {
     return (
@@ -289,12 +274,12 @@ export default function AiConversationCostsTab({ conversation, useDemoApiKey = f
   }
 
   return (
-    <div className="space-y-6 py-2">
+    <div className={styles.breakdown + " space-y-6 py-2"}>
       {/* ── Total Cost Banner ────────────────────────────────────────────── */}
       <div className="rounded-xl bg-card border border-border px-6 py-4 text-center shadow-sm">
-        <p className="text-xs text-muted-foreground mb-1">{tUi("Total Call Cost")}</p>
-        <p className="text-2xl font-bold font-mono tracking-tight">
-          {formatUsd(totalCost)}
+        <p className="text-xs text-muted-foreground mb-1">{label}</p>
+        <p title={String(totalCost) + " " + currency} className="text-2xl font-bold font-mono tracking-tight">
+          {money(totalCost)}
         </p>
         {currency && currency !== "USD" && (
           <p className="text-xs text-muted-foreground mt-0.5">{currency}</p>
@@ -302,7 +287,7 @@ export default function AiConversationCostsTab({ conversation, useDemoApiKey = f
       </div>
 
       {/* ── Donut Chart + Cost Breakdown ─────────────────────────────────── */}
-      <div className="flex gap-6 items-center">
+      {chartGroups.length > 0 && <div className={styles.chart}>
         {/* Donut */}
         <div className="shrink-0" style={{ width: 180, height: 180 }}>
           <ResponsiveContainer width="100%" height="100%">
@@ -322,22 +307,22 @@ export default function AiConversationCostsTab({ conversation, useDemoApiKey = f
                 {chartGroups.map((entry, index) => (
                   <Cell
                     key={`cell-${index}`}
-                    fill={PRODUCT_COLORS[index % PRODUCT_COLORS.length]}
+                    fill={entry.color}
                     stroke="transparent"
                   />
                 ))}
               </Pie>
-              <Tooltip content={<CustomTooltip />} />
+              <Tooltip content={<CustomTooltip currency={currency} />} />
             </PieChart>
           </ResponsiveContainer>
         </div>
 
         {/* Legend + Breakdown */}
-        <div className="flex-1 space-y-2 min-w-0">
-          <p className="text-sm font-semibold mb-3">{tUi("Cost Breakdown")}</p>
-          {chartGroups.map((group, index) => {
-            const pct = totalCost > 0 ? (group.value / totalCost) * 100 : 0;
-            const color = PRODUCT_COLORS[index % PRODUCT_COLORS.length];
+        <div className="w-full flex-1 space-y-2 min-w-0">
+          <p className="text-sm font-semibold mb-3">{hasCredits ? tUi("Positive charges") : tUi("Cost Breakdown")}</p>
+          {chartGroups.map((group) => {
+            const pct = (group.value / positiveTotal) * 100;
+            const color = group.color;
             return (
               <div key={group.name} className="flex items-center gap-2 text-sm">
                 <span
@@ -346,7 +331,7 @@ export default function AiConversationCostsTab({ conversation, useDemoApiKey = f
                 />
                 <span className="flex-1 truncate text-sm">{group.name}</span>
                 <span className="font-mono font-semibold text-xs shrink-0">
-                  {formatUsd(group.value)}
+                  {money(group.value)}
                 </span>
                 <span className="text-muted-foreground text-xs w-10 text-right shrink-0">
                   {pct.toFixed(1)}%
@@ -355,23 +340,27 @@ export default function AiConversationCostsTab({ conversation, useDemoApiKey = f
             );
           })}
         </div>
-      </div>
+      </div>}
+      {chartGroups.length === 0 && totalCost === 0 && !hasCredits && (
+        <div className="flex flex-col items-center justify-center gap-3">
+          <div aria-hidden="true" className="grid size-36 place-items-center rounded-full border-[22px] border-muted text-sm font-mono text-muted-foreground">
+            {money(0)}
+          </div>
+          <p className="text-sm font-semibold">{tUi("Cost Breakdown")}</p>
+        </div>
+      )}
 
       {/* ── Component Details Cards ───────────────────────────────────────── */}
       <div>
         <p className="text-sm font-semibold mb-3">{tUi("Component Details")}</p>
-        <div className="grid grid-cols-2 gap-3">
-          {productGroups.map((group, index) => {
-            const color = PRODUCT_COLORS[index % PRODUCT_COLORS.length];
-            // Gather details from all events in this group
-            const allDetails = group.events.flatMap(extractRecordDetails);
-            // Deduplicate same labels (keep first occurrence)
-            const seen = new Set();
-            const details = allDetails.filter((d) => {
-              if (seen.has(d.label)) return false;
-              seen.add(d.label);
-              return true;
-            });
+        <div className={styles.tiles}>
+          {productGroups.map((group) => {
+            const color = group.color;
+            // Only present a rate or duration as shared when the component's billing records agree.
+            const observations = group.events.map(event => extractRecordDetails(event, currency));
+            const details = (observations[0] || []).filter(detail =>
+              observations.every(rows => rows.some(row => row.label === detail.label && row.value === detail.value))
+            );
 
             return (
               <div
@@ -386,10 +375,11 @@ export default function AiConversationCostsTab({ conversation, useDemoApiKey = f
                 
                 <div className="flex items-center justify-between pl-1">
                   <span className="text-sm font-semibold">{group.name}</span>
-                  <span className="text-sm font-mono font-bold">
-                    {formatUsd(group.value)}
+                  <span title={String(group.value) + " " + currency} className="text-sm font-mono font-bold">
+                    {money(group.value)}
                   </span>
                 </div>
+                {group.events.length > 1 && <p className="pl-1 text-xs text-muted-foreground">{tUi("Events: {value0}", {value0: group.events.length})}</p>}
                 {details.length > 0 ? (
                   <div className="space-y-1 pt-1 pl-1">
                     {details.map((d) => (
@@ -402,11 +392,11 @@ export default function AiConversationCostsTab({ conversation, useDemoApiKey = f
                       </div>
                     ))}
                   </div>
-                ) : (
+                ) : group.events.length === 1 ? (
                   <div className="text-xs text-muted-foreground pl-1">
                     {tUi("Events: {value0}", {value0: group.events.length})}
                   </div>
-                )}
+                ) : null}
               </div>
             );
           })}

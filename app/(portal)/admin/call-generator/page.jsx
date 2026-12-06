@@ -1,4 +1,6 @@
 "use client";
+import { TtsCatalogFields, useTtsCatalog } from "@/components/speech/TtsCatalogFields";
+
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
@@ -357,28 +359,12 @@ function PreviewButton({ playing, busy, onClick, title: buttonTitle = "Play prev
 // its own row (so long voice names never overflow the card) with a square
 // preview Play button on the right that speaks `previewText` via
 // /api/tts/speech — same pattern as the call flow Speak Text node.
-function VoiceSelector({ value, onChange, previewText = "" }) {
+function VoiceSelector({ value, onChange, voiceApiKeyRef, onVoiceApiKeyRefChange, previewText = "" }) {
   const tUi = useUiText();
-  const [providers, setProviders] = useState([]);
-  const [voicesLoading, setVoicesLoading] = useState(true);
+  const catalog = useTtsCatalog();
   const [busy, setBusy] = useState(false);
   const { playing, playUrl, stop } = useAudioPreview();
-  useEffect(() => {
-    let cancelled = false;
-    fetch("/api/tts/voices", { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : { providers: [] }))
-      .then((data) => { if (!cancelled) setProviders(Array.isArray(data?.providers) ? data.providers : []); })
-      .catch(() => {})
-      .finally(() => { if (!cancelled) setVoicesLoading(false); });
-    return () => { cancelled = true; };
-  }, []);
-
-  const current = String(value || "AWS.Polly.Joanna");
-  const providerId = current.split(".")[0] || "";
-  const provider = providers.find((p) => p.id === providerId || p.name === providerId) || null;
-  const models = provider?.models || [];
-  const model = models.find((m) => current.startsWith(`${providerId}.${m.id}.`)) || models[0] || null;
-  const voices = model?.voices || [];
+  const current = value || "AWS.Polly.Joanna";
 
   const preview = async () => {
     if (playing) { stop(); return; }
@@ -393,7 +379,7 @@ function VoiceSelector({ value, onChange, previewText = "" }) {
         method: "POST",
         headers: { "Content-Type": "application/json", "Cache-Control": "no-cache, no-store, must-revalidate" },
         cache: "no-store",
-        body: JSON.stringify({ text, voice: current }),
+        body: JSON.stringify({ text, voice: current, voice_api_key_ref:voiceApiKeyRef }),
       });
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
@@ -409,48 +395,10 @@ function VoiceSelector({ value, onChange, previewText = "" }) {
     }
   };
 
-  return (
-    <div className="space-y-2">
-      <div className="grid grid-cols-2 gap-2">
-        <Select value={voicesLoading ? "" : (provider?.id || "")} disabled={voicesLoading} onValueChange={(pid) => {
-          const nextProvider = providers.find((p) => p.id === pid);
-          const firstVoice = nextProvider?.models?.[0]?.voices?.[0];
-          onChange(firstVoice?.id || `${pid}.`);
-        }}>
-          <SelectTrigger className="w-full min-w-0"><SelectValue placeholder={voicesLoading ? tUi("Loading…") : tUi("Provider")} /></SelectTrigger>
-          <SelectContent>
-            {providers.map((p) => <SelectItem key={p.id} value={p.id}>{p.name || p.id}</SelectItem>)}
-          </SelectContent>
-        </Select>
-        <Select value={voicesLoading ? "" : (model?.id || "")} disabled={voicesLoading} onValueChange={(mid) => {
-          const nextModel = models.find((m) => m.id === mid);
-          const firstVoice = nextModel?.voices?.[0];
-          onChange(firstVoice?.id || `${providerId}.${mid}.`);
-        }}>
-          <SelectTrigger className="w-full min-w-0"><SelectValue placeholder={voicesLoading ? tUi("Loading…") : tUi("Model")} /></SelectTrigger>
-          <SelectContent>
-            {models.map((m) => <SelectItem key={m.id} value={m.id}>{m.name || m.id}</SelectItem>)}
-          </SelectContent>
-        </Select>
-      </div>
-      <div className="flex items-center gap-2">
-        <div className="min-w-0 flex-1">
-          {/* While voices load, render an empty disabled select with a
-              placeholder — binding `current` too early would surface the raw
-              voice ID via the fallback item and stretch the trigger beyond
-              the card. */}
-          <Select value={voicesLoading ? "" : current} disabled={voicesLoading} onValueChange={onChange}>
-            <SelectTrigger className="w-full min-w-0"><SelectValue placeholder={voicesLoading ? tUi("Loading voices…") : tUi("Voice")} /></SelectTrigger>
-            <SelectContent>
-              {voices.map((v) => <SelectItem key={v.id} value={v.id}>{v.name || v.id}</SelectItem>)}
-              {!voicesLoading && !voices.length && current ? <SelectItem value={current}>{current}</SelectItem> : null}
-            </SelectContent>
-          </Select>
-        </div>
-        <PreviewButton playing={playing} busy={busy} onClick={preview} title={tUi("Play text with selected voice")} />
-      </div>
-    </div>
-  );
+  return <TtsCatalogFields catalog={catalog} value={current} voiceApiKeyRef={voiceApiKeyRef} onVoiceApiKeyRefChange={onVoiceApiKeyRefChange} className="grid grid-cols-2 gap-2"
+    onChange={(voice, language, ref) => onChange(voice.id, ref)} trailing={
+      <PreviewButton playing={playing} busy={busy} onClick={preview} title={tUi("Play text with selected voice")} />
+    } />;
 }
 
 // Media Library file picker with an inline square Play button streaming the
@@ -1332,7 +1280,7 @@ function ActionEditor({ draft, setDraft, actionId, editing, valid, saving, save,
                 <div>
                   <Label>{tUi("Voice")}</Label>
                   <div className="mt-1">
-                    <VoiceSelector value={step.voice} onChange={(voice) => updateStep(index, { voice })} previewText={step.text || ""} />
+                    <VoiceSelector value={step.voice} voiceApiKeyRef={step.voice_api_key_ref} onVoiceApiKeyRefChange={ref => updateStep(index, {voice_api_key_ref:ref})} onChange={(voice, ref) => updateStep(index, { voice_api_key_ref:ref, voice })} previewText={step.text || ""} />
                   </div>
                 </div>
               </>
@@ -1356,7 +1304,7 @@ function ActionEditor({ draft, setDraft, actionId, editing, valid, saving, save,
                 <div>
                   <Label>{tUi("Caller simulation voice")}</Label>
                   <div className="mt-1">
-                    <VoiceSelector value={step.voice} onChange={(voice) => updateStep(index, { voice, ...(voiceSupportsExpressive(voice) ? {} : { expressive: false }) })} previewText={step.sample_text || DEFAULT_WORKFLOW_TESTING_SAMPLE_TEXT} />
+                    <VoiceSelector value={step.voice} voiceApiKeyRef={step.voice_api_key_ref} onVoiceApiKeyRefChange={ref => updateStep(index, {voice_api_key_ref:ref})} onChange={(voice, ref) => updateStep(index, { voice_api_key_ref:ref, voice, ...(voiceSupportsExpressive(voice) ? {} : { expressive: false }) })} previewText={step.sample_text || DEFAULT_WORKFLOW_TESTING_SAMPLE_TEXT} />
                   </div>
                 </div>
                 <div>

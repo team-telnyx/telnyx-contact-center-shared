@@ -1,4 +1,9 @@
 "use client";
+import { MessageCircle, BookOpen, ChevronsLeft, CircleCheck, TriangleAlert } from "lucide-react";
+import { FlowCopilotPanel } from "@/components/flows/FlowCopilotPanel";
+import AiDecisionNodeEditor from "@/components/voice-flow/AiDecisionNodeEditor";
+import {useAuth} from "@/components/auth-provider";
+import AiDecisionMonitorEvent from "@/components/voice-flow/AiDecisionMonitorEvent";
 import { useUiText, UiText } from "@/components/i18n/use-ui-text";
 
 
@@ -137,6 +142,8 @@ import {
   IconList,
   IconTools,
 } from "@tabler/icons-react";
+import { allowedNode } from "@/lib/processes/catalog.mjs";
+import ProcessNodeEditor from "@/components/processes/ProcessNodeEditor";
 import { notify } from "@/components/ToastNotify";
 import {
   VOICE_FLOW_NODES,
@@ -165,6 +172,7 @@ import BridgeNodeEditor from "@/components/voice-flow/BridgeNodeEditor";
 import AnswerNodeEditor from "@/components/voice-flow/AnswerNodeEditor";
 import EnqueueNodeEditor from "@/components/voice-flow/EnqueueNodeEditor";
 import SetQueueOptionsNodeEditor from "@/components/voice-flow/SetQueueOptionsNodeEditor";
+import { inheritedVoiceLanguage } from "@/lib/agent-assist/inherited-voice-language.mjs";
 import AgentAssistNodeEditor from "@/components/voice-flow/AgentAssistNodeEditor";
 import { useAssistantEventDestinationConfirmation } from "@/components/voice-flow/AssistantEventDestinationConfirmation";
 import { saveFlowWithAssistantConfirmation } from "@/lib/ai/flow-save-client.mjs";
@@ -863,7 +871,11 @@ function renderNodeExecutionDetails(nodeType, details, success) {
 }
 
 // Custom node component with connection handles
-function CustomNode({ data, selected }) {
+const FlowReview = React.createContext(null);
+function CustomNode({ id, data, selected }) {
+  const review = React.useContext(FlowReview);
+  const issues = review?.issues.filter(i=>i.nodeId===id) || [];
+  const change = review?.changes.get(id);
   const tUi = useUiText();
   const nodeDef = VOICE_FLOW_NODES[data.nodeType];
   if (!nodeDef) return null;
@@ -879,13 +891,47 @@ function CustomNode({ data, selected }) {
 
   // Get icon component
   const IconComponent = iconMap[nodeDef.icon] || IconCircleCheck;
+  if(data.verticalFlow){
+    const c=data.config||{};
+    const detail=c.queue_name||c.payload||c.message||c.eventType||c.status||c.field||c.variableName||
+      (c.sla?.hours && "SLA · "+c.sla.hours+" h")||tUi(nodeDef.label);
+    const showPorts=outputs>0;
+    return <ContextMenu>
+      <ContextMenuTrigger>
+        <div style={{width:310}} className={cn("relative rounded-xl border-2 bg-card text-card-foreground shadow-sm",
+          issues.length?"border-amber-500":change||isActive?"border-emerald-500":"border-border",
+          selected&&"ring-2 ring-foreground ring-offset-2")}>
+          {hasInput&&<Handle type="target" position={Position.Top} id="input-execute" style={{background:nodeDef.color,width:11,height:11}}/>}
+          <div className="flex items-center gap-2.5 px-3 py-3">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl" style={{backgroundColor:"color-mix(in srgb, "+nodeDef.color+" 13%, transparent)",color:nodeDef.color}}><IconComponent className="size-5"/></span>
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-sm font-semibold" title={data.label}>{data.label}</div>
+              <p className="truncate text-xs text-muted-foreground" title={String(detail)}>{String(detail)}</p>
+            </div>
+            {issues.length?<TriangleAlert className="size-4 shrink-0 text-amber-600"/>:<CircleCheck aria-label={tUi("Required fields complete")} className="size-4 shrink-0 text-emerald-600"/>}
+          </div>
+          {change&&<span className="absolute -right-2 -top-2 flex size-5 items-center justify-center rounded-full bg-emerald-700 text-sm font-bold text-white">{change==="add"?"+":"↻"}</span>}
+          {issues.length>0&&<button type="button" disabled={review.preview} onClick={e=>{e.stopPropagation();review.configure(id)}} className="nodrag block w-full border-t px-3 py-1.5 text-left text-xs font-medium text-amber-800 dark:text-amber-300">
+            {issues.map(i=>tUi(i.label)).join(" · ")}
+          </button>}
+          {showPorts&&<div className="flex items-center border-t py-1.5 text-[11px] text-muted-foreground">
+            {Array.from({length:outputs},(_,i)=><div key={i} className="min-w-0 flex-1 truncate px-1 text-center" title={outputLabels[i]}>
+              {tUi(outputLabels[i]||"Output")}
+              <Handle id={"output-"+i} type="source" position={Position.Bottom} style={{left:(i+0.5)*100/outputs+"%",background:nodeDef.color,width:11,height:11}}/>
+            </div>)}
+          </div>}
+        </div>
+      </ContextMenuTrigger>
+      <ContextMenuContent><ContextMenuItem disabled={!!review?.preview} onClick={()=>!review?.preview&&data.onDelete?.(id)}><IconTrash className="mr-2 size-4"/>{tUi("Delete Node")}</ContextMenuItem></ContextMenuContent>
+    </ContextMenu>
+  }
 
   return (
     <ContextMenu>
       <ContextMenuTrigger>
         <div
           className={`shadow-lg rounded-lg border-2 bg-card text-card-foreground transition-all ${
-            isActive
+            issues.length ? "border-amber-500" : change ? "border-emerald-500 ring-2 ring-emerald-500/15" : isActive
               ? "border-[#00C081] shadow-[0_0_15px_rgba(0,192,129,0.5)]"
               : selected
                 ? "border-primary"
@@ -924,7 +970,9 @@ function CustomNode({ data, selected }) {
               >
                 <IconComponent className="h-5 w-5" />
               </div>
-              <div className="font-semibold text-base">{data.label}</div>
+              <div className="max-w-60 truncate font-semibold text-base" title={data.label}>{data.label}</div>
+              {change && <span className="ml-1 text-emerald-600" aria-label={tUi("Preview changes")}>{change==="add"?"+":"↻"}</span>}
+              {!issues.length && data.copilot && <span title={tUi("Required fields complete")}><CircleCheck className="ml-1.5 size-4 text-emerald-600" aria-label={tUi("Required fields complete")}/></span>}
             </div>
             {data.nodeNumber && (
               <Badge variant="outline" className="text-xs font-semibold">
@@ -1024,6 +1072,9 @@ function CustomNode({ data, selected }) {
             </div>
           </div>
 
+          {issues.length>0 && <button type="button" disabled={review.preview} onClick={e=>{e.stopPropagation();review.configure(id)}} className="nodrag flex max-w-80 items-start gap-2 border-t px-3 py-2 text-left text-xs font-medium text-amber-800 dark:text-amber-300">
+            <TriangleAlert className="size-4 shrink-0"/>{issues.map(i=>tUi(i.label)).join(" · ")}
+          </button>}
           {data.hasErrors && (
             <div className="px-4 py-2 border-t">
               <Badge
@@ -1036,7 +1087,7 @@ function CustomNode({ data, selected }) {
       </ContextMenuTrigger>
       <ContextMenuContent>
         <ContextMenuItem
-          onClick={() => data.onDelete && data.onDelete(data.nodeId)}
+          disabled={!!review?.preview} onClick={() => !review?.preview && data.onDelete && data.onDelete(data.nodeId)}
         >
           <IconTrash className="h-4 w-4 mr-2" />{tUi("Delete Node")}</ContextMenuItem>
       </ContextMenuContent>
@@ -1335,11 +1386,15 @@ function normalizeAiAssistants(payload) {
 }
 
 export default function FlowBuilderPage() {
+  const {can}=useAuth();
   const tUi = useUiText();
   const params = useParams();
   const router = useRouter();
   const flowId = params.id;
 
+  const [flowKind,setFlowKind] = useState(null);
+  const [publication,setPublication]=useState(null);
+  const [savedRevision,setSavedRevision] = useState(null);
   const [flowName, setFlowName] = useState("");
   const [flowDescription, setFlowDescription] = useState("");
   const [isFlowDefault, setIsFlowDefault] = useState(false);
@@ -1374,7 +1429,7 @@ export default function FlowBuilderPage() {
           (role) => role === "admin" || role === "owner",
         );
 
-        if (!hasAdminAccess) {
+        if (!hasAdminAccess && !data.user.permissions?.includes("call_flows:read") && !data.user.permissions?.includes("process_definitions:read")) {
           notify({
             title: "Access Denied",
             description: "You do not have permission to access this page.",
@@ -1407,11 +1462,16 @@ export default function FlowBuilderPage() {
   });
   const setVariableEditorRef = useRef(null);
   const shouldAutoSaveRef = useRef(false);
-  const [validation, setValidation] = useState({
-    valid: true,
-    errors: [],
-    warnings: [],
-  });
+  const [copilotOpen,setCopilotOpen]=useState(false);
+  const [library,setLibrary]=useState(false);
+  const [proposal,setProposal]=useState(null);
+  const [issuesOpen,setIssuesOpen]=useState(false);
+  useEffect(()=>{
+    if(!copilotOpen||library)return;
+    const close=e=>{if(e.key==="Escape"&&!e.defaultPrevented&&!document.querySelector('[role="dialog"],[role="listbox"]'))setCopilotOpen(false)};
+    window.addEventListener("keydown",close);
+    return ()=>window.removeEventListener("keydown",close);
+  },[copilotOpen,library]);
   const [contextMenuPosition, setContextMenuPosition] = useState(null);
   const [contextMenuSearchQuery, setContextMenuSearchQuery] = useState("");
   const [showMonitor, setShowMonitor] = useState(false);
@@ -1444,7 +1504,6 @@ export default function FlowBuilderPage() {
   const [globalVariables, setGlobalVariables] = useState({});
   const [showEdgeVariableMapper, setShowEdgeVariableMapper] = useState(false);
   const [selectedEdge, setSelectedEdge] = useState(null);
-  const [leftPanelTab, setLeftPanelTab] = useState("nodes");
   const [rightPanelTab, setRightPanelTab] = useState("config");
   const [showGlobalVariablesPanel, setShowGlobalVariablesPanel] =
     useState(false);
@@ -1585,6 +1644,11 @@ export default function FlowBuilderPage() {
         }
 
         const flow = data.flow;
+        if (sessionStorage.getItem("flow-copilot:"+flowId)) setCopilotOpen(true);
+        setProposal(null);
+        setFlowKind(flow.metadata?.flowKind||null);
+        setSavedRevision(flow.updated_at);
+        setPublication(flow.publication||null);
         setFlowName(flow.name);
         setFlowDescription(flow.description || "");
         // Note: is_default is no longer used - multiple flows can be active
@@ -1727,6 +1791,7 @@ export default function FlowBuilderPage() {
             ...node,
             data: {
               ...node.data,
+              ...(nodeType === "process_inference" && node.data.label === "Telnyx Inference" && { label: nodeDef.label }),
               config: configWithDefaults,
               nodeId: node.id,
               nodeNumber: index + 1,
@@ -1780,22 +1845,25 @@ export default function FlowBuilderPage() {
     loadFlow();
   }, [flowId]);
 
-  // Load enabled and active queues for enqueue node
+  // Use the same scoped directory as generation and save validation.
+  const canReadQueues = can("queues:read");
   useEffect(() => {
+    const controller = new AbortController();
     async function loadQueues() {
       try {
-        const res = await fetch("/api/contact-center/queues/list");
+        const res = await fetch(canReadQueues ? "/api/admin/queues/flow-options" : "/api/contact-center/queues/list", { signal: controller.signal });
         const data = await res.json();
-        if (res.ok && data?.queues) {
+        if (!controller.signal.aborted && res.ok && data?.queues) {
           setQueues(data.queues);
         }
       } catch (error) {
-        console.error("Error loading queues:", error);
+        if (!controller.signal.aborted) console.error("Error loading queues:", error);
       }
     }
 
     loadQueues();
-  }, []);
+    return () => controller.abort();
+  }, [canReadQueues]);
 
   // Load AI assistants for Start AI Assistant node
   useEffect(() => {
@@ -1814,11 +1882,11 @@ export default function FlowBuilderPage() {
     loadAiAssistants();
   }, []);
 
-  // Validate flow whenever nodes/edges or queues change
-  useEffect(() => {
-    const result = validateFlow({ nodes, edges }, queues);
-    setValidation(result);
-  }, [nodes, edges, queues]);
+  const revision = useMemo(()=>JSON.stringify(createCallFlowDirtySnapshot({nodes,edges})),[nodes,edges]);
+  const preview = copilotOpen && proposal?.revision===revision ? proposal : null;
+  const validation = useMemo(()=>validateFlow({
+    nodes:preview?.nodes||nodes,edges:preview?.edges||edges,flowKind
+  },queues),[nodes,edges,queues,flowKind,preview]);
 
   // Check if flow has an initiator (incoming_call/http_request/form_submit/outbound_campaign)
   const hasInitiator = useMemo(() => {
@@ -1827,7 +1895,7 @@ export default function FlowBuilderPage() {
         node.data?.nodeType === "incoming_call" ||
         node.data?.nodeType === "http_request" ||
         node.data?.nodeType === "form_submit" ||
-        node.data?.nodeType === "outbound_campaign",
+        node.data?.nodeType === "outbound_campaign" || node.data?.nodeType === "process_start",
     );
   }, [nodes]);
 
@@ -2002,6 +2070,7 @@ export default function FlowBuilderPage() {
 
   // Load existing monitoring data from server on mount (if any)
   useEffect(() => {
+    if(flowKind==="process" || loading)return;
     const loadInitialData = async () => {
       try {
         const res = await fetch(`/api/voice/flows/${flowId}/monitor/webhooks`);
@@ -2025,7 +2094,7 @@ export default function FlowBuilderPage() {
     };
 
     loadInitialData();
-  }, [flowId]);
+  }, [flowId,flowKind,loading]);
 
   // Fetch monitoring data when monitor panel is opened
   useEffect(() => {
@@ -2161,14 +2230,14 @@ export default function FlowBuilderPage() {
   }, [flowId, clearFlowEvents]);
 
   async function handleSave() {
-    if (saving) return;
+    if (saving || preview) return;
     // Check if flow has an initiator node before saving
     const hasInitiator = nodes.some(
       (node) =>
         node.data?.nodeType === "incoming_call" ||
         node.data?.nodeType === "http_request" ||
         node.data?.nodeType === "form_submit" ||
-        node.data?.nodeType === "outbound_campaign",
+        node.data?.nodeType === "outbound_campaign" || node.data?.nodeType === "process_start",
     );
 
     if (!hasInitiator) {
@@ -2181,8 +2250,8 @@ export default function FlowBuilderPage() {
       return;
     }
 
-    const currentValidation = validateFlow({ nodes, edges }, queues);
-    setValidation(currentValidation);
+    const currentValidation = validateFlow({ nodes, edges, flowKind }, queues);
+
     if (!currentValidation.valid) {
       notify({
         title: "Validation error",
@@ -2253,6 +2322,7 @@ export default function FlowBuilderPage() {
         globalVariables,
       }, { confirm: assistantDestination.confirm });
       if (!data) return;
+      setSavedRevision(data.flow?.updated_at||null);
 
       // Update initial state after successful save
       initialStateRef.current = createCallFlowDirtySnapshot({
@@ -2426,13 +2496,13 @@ export default function FlowBuilderPage() {
         node.data?.nodeType === "incoming_call" ||
         node.data?.nodeType === "http_request" ||
         node.data?.nodeType === "form_submit" ||
-        node.data?.nodeType === "outbound_campaign",
+        node.data?.nodeType === "outbound_campaign" || node.data?.nodeType === "process_start",
     );
   }, [nodes]);
 
   function handleAddNode(nodeType, position = null) {
     const nodeDef = VOICE_FLOW_NODES[nodeType];
-    if (!nodeDef) return;
+    if (!nodeDef || !allowedNode(flowKind,nodeType,entryKind)) return;
 
     // Check if flow has an initiator node
     const hasInitiator = nodes.some(
@@ -2440,7 +2510,7 @@ export default function FlowBuilderPage() {
         node.data?.nodeType === "incoming_call" ||
         node.data?.nodeType === "http_request" ||
         node.data?.nodeType === "form_submit" ||
-        node.data?.nodeType === "outbound_campaign",
+        node.data?.nodeType === "outbound_campaign" || node.data?.nodeType === "process_start",
     );
 
     // Check if trying to add an initiator node when one already exists
@@ -2565,7 +2635,7 @@ export default function FlowBuilderPage() {
 
       handleAddNode(nodeType, position);
     },
-    [reactFlowInstance, nodes],
+    [reactFlowInstance, nodes, flowKind],
   );
 
   function handleUpdateNodeConfig(key, value) {
@@ -2658,8 +2728,31 @@ export default function FlowBuilderPage() {
     }
   }, [contextMenuPosition, closeContextMenu]);
 
-  const nodesByCategory = getNodesByCategory();
+  const entryKind=nodes.find(n=>["form_submit","http_request"].includes(n.data?.nodeType))?.data?.nodeType;
+  const activeFlowTab = flowKind || (entryKind ? "app" : "call");
+  const nodesByCategory = getNodesByCategory(flowKind,entryKind);
 
+  const canBuild=can(activeFlowTab==="process"?"process_definitions:update":"call_flows:update");
+  function configureNode(id){
+    const node=nodes.find(n=>n.id===id);
+    if(!node||preview)return;
+    setIssuesOpen(false);setCopilotOpen(false);setRightPanelTab("config");
+    onNodeClick(null,node);
+    requestAnimationFrame(()=>reactFlowInstance?.fitView({nodes:[{id}],padding:0.35,maxZoom:1,duration:220}));
+  }
+  function applyGraph(graph){
+    const nextNodes=graph.nodes.map((n,i)=>({...n,selected:false,data:{...n.data,nodeId:n.id,nodeNumber:i+1,onDelete:handleDeleteNodeById}}));
+    const nextEdges=graph.edges.map(e=>({...e,selected:false,data:{...e.data,onDelete:handleDeleteEdge,onConfigureVariables:handleConfigureEdgeVariables}}));
+    setNodes(nextNodes);setEdges(nextEdges);setSelectedNode(null);setNodeConfig({});
+    requestAnimationFrame(()=>requestAnimationFrame(()=>reactFlowInstance?.fitView({padding:0.14,minZoom:0.08,maxZoom:1.12,duration:200})));
+    return {nodes:nextNodes,edges:nextEdges};
+  }
+  const review={issues:validation.issues||[],changes:new Map(preview?.changes.map(c=>[c.id,c.action])),configure:configureNode,preview:!!preview};
+  const editorTools=canBuild?{
+    items:[{id:"copilot",label:"AI Copilot",icon:MessageCircle},{id:"templates",label:"Prompt templates",icon:BookOpen}],
+    activeId:copilotOpen?"copilot":null,
+    onSelect:id=>{if(id==="templates"){setCopilotOpen(true);setLibrary(true)}else setCopilotOpen(v=>!v)}
+  }:undefined;
   // Show loading state while checking authorization
   if (checkingAuth || !isAuthorized) {
     return (
@@ -2687,11 +2780,8 @@ export default function FlowBuilderPage() {
         <AdminPageHeader title={tUi("Call Flow Editor")} badges={<Badge variant="secondary">{tUi("Loading")}</Badge>} />
         <AutomationsSectionPage activeId="call-app-flows">
           <AdminPageContent>
-            <div className="flex h-full items-center justify-center">
-              <div className="flex items-center gap-2 text-muted-foreground">
-                <IconLoader2 className="h-4 w-4 text-green-500 animate-spin" />
-                <span>{tUi("Loading flow...")}</span>
-              </div>
+            <div className="grid h-full grid-cols-[1fr_3fr_1fr] gap-3" aria-label={tUi("Loading flow...")}>
+              <Skeleton className="h-full"/><div className="space-y-3"><Skeleton className="h-14"/><Skeleton className="h-96"/></div><Skeleton className="h-full"/>
             </div>
           </AdminPageContent>
         </AutomationsSectionPage>
@@ -2713,23 +2803,24 @@ export default function FlowBuilderPage() {
           <Badge variant="outline" className="border-emerald-500 text-emerald-700 dark:text-emerald-300">{tUi("Saved")}</Badge>
         )}
       />
-      <AutomationsSectionPage activeId="call-app-flows" onNavigate={requestNavigation}>
-        <Card className="h-full w-full">
+      <AutomationsSectionPage activeId="call-app-flows" onNavigate={requestNavigation} editorTools={editorTools}>
+        <div className="relative flex h-full min-w-0 gap-3">
+        <Card className="h-full min-w-0 flex-1 overflow-hidden">
         <CardContent className="p-0 h-full">
           <div className="flex h-full">
             {/* Left Sidebar - Node Palette & Variables */}
-            <div className="w-64 border-r bg-card flex flex-col h-full">
+            <div className={cn("w-64 shrink-0 border-r bg-card flex flex-col h-full", (copilotOpen || selectedNode?.data?.verticalFlow)&&"hidden")}>
               <Tabs
-                value={leftPanelTab}
-                onValueChange={setLeftPanelTab}
+                value={activeFlowTab}
+                onValueChange={value => requestNavigation("/admin/call-flows?kind=" + value)}
                 className="flex-1 flex flex-col h-full"
               >
                 <TabsList className="px-4">
-                  <TabsTrigger value="nodes">{tUi("Nodes")}</TabsTrigger>
+                  {["call", "app", "process"].map(k => <TabsTrigger key={k} value={k}>{tUi({call:"Call",app:"App",process:"Process"}[k])}</TabsTrigger>)}
                 </TabsList>
 
                 <TabsContent
-                  value="nodes"
+                  value={activeFlowTab}
                   className="flex-1 overflow-y-auto mt-0 h-0"
                 >
                   {/* Nodes Tab */}
@@ -2770,13 +2861,16 @@ export default function FlowBuilderPage() {
             </div>
 
             {/* Main Canvas */}
-            <div className="flex-1 flex flex-col">
+            <div className="flex-1 min-w-0 flex flex-col">
               {/* Top Toolbar */}
-              <div className="border-b bg-card p-4 flex items-center justify-between">
+              <div className="border-b bg-card p-3 flex flex-wrap gap-2 items-center justify-between">
+                {canBuild&&<Button size="sm" variant="outline" className="lg:hidden" onClick={()=>setCopilotOpen(v=>!v)}><MessageCircle/>AI Copilot<ChevronsLeft/></Button>}
+                {preview&&<Badge variant="outline" className="border-emerald-500 text-emerald-700 dark:text-emerald-300">{tUi("Preview changes")}</Badge>}
                 <div className="flex items-center gap-4 flex-1">
                   <div className="flex items-center gap-2 flex-1 max-w-md">
                     <Input
                       value={flowName}
+                      disabled={!!preview}
                       onChange={(e) => setFlowName(e.target.value)}
                       placeholder={tUi("Flow name")}
                       className="font-semibold"
@@ -2795,7 +2889,7 @@ export default function FlowBuilderPage() {
                   {/* Validation Badges */}
                   <div className="flex items-center gap-2">
                     {validation.errors.length > 0 && (
-                      <Popover>
+                      <Popover open={issuesOpen} onOpenChange={setIssuesOpen}>
                         <PopoverTrigger asChild>
                           <Badge
                             variant="destructive"
@@ -2803,6 +2897,7 @@ export default function FlowBuilderPage() {
                           >
                             <IconAlertTriangle className="h-3 w-3 mr-1" />
                             {validation.errors.length}
+                            {review.issues.length>0&&<span className="ml-1">{tUi("Configure")}</span>}
                           </Badge>
                         </PopoverTrigger>
                         <PopoverContent className="w-80" align="end">
@@ -2811,7 +2906,12 @@ export default function FlowBuilderPage() {
                               <IconAlertTriangle className="h-4 w-4" />{tUi("Validation Errors")}</h4>
                             <Separator />
                             <ul className="text-xs space-y-2 max-h-60 overflow-y-auto">
-                              {validation.errors.map((error, i) => (
+                              {review.issues.map(i=><li key={i.nodeId+i.field}>
+                                <button className="flex items-start gap-2 text-left text-amber-700 enabled:underline dark:text-amber-300" disabled={!!preview} onClick={()=>configureNode(i.nodeId)}>
+                                  <TriangleAlert className="size-4 shrink-0"/>{i.nodeLabel} · {tUi(i.label)}
+                                </button>
+                              </li>)}
+                              {validation.errors.filter(error=>!review.issues.some(i=>error.includes('"'+i.nodeLabel+'"')&&error.toLowerCase().includes(i.label.toLowerCase()))).map((error, i) => (
                                 <li
                                   key={i}
                                   className="text-destructive flex items-start gap-2"
@@ -2868,7 +2968,7 @@ export default function FlowBuilderPage() {
                         node.data?.nodeType === "incoming_call" ||
                         node.data?.nodeType === "http_request" ||
                         node.data?.nodeType === "form_submit" ||
-                        node.data?.nodeType === "outbound_campaign",
+                        node.data?.nodeType === "outbound_campaign" || node.data?.nodeType === "process_start",
                     );
 
                     if (!hasInitiator) {
@@ -2878,14 +2978,21 @@ export default function FlowBuilderPage() {
                     return (
                       <Button
                         variant="outline"
-                        onClick={() => setShowMonitor(!showMonitor)}
+                        onClick={() => flowKind==="process"?router.push("/supervisor/monitor?section=processes"):setShowMonitor(!showMonitor)}
                       >
                         <IconActivity className="h-4 w-4 mr-2" />{tUi("Monitor")}</Button>
                     );
                   })()}
+                  {flowKind==="process" && can("process_definitions:publish") && <Button variant="outline" disabled={saving||hasUnsavedChanges||!!preview} onClick={async()=>{
+                    try{const r=await fetch("/api/processes/definitions/"+flowId+"/publish",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({revision:savedRevision})});const result=await r.json();if(!r.ok)throw Error(result.error);setPublication({version:result.version,retired_at:null});notify({title:tUi("Process published"),description:String(result.version)});}catch(e){notify({title:e.message,variant:"destructive"});}
+                  }}>{tUi("Publish")}</Button>}
+                  {flowKind==="process"&&publication&&!publication.retired_at&&can("process_definitions:retire")&&<Button variant="ghost" disabled={saving||hasUnsavedChanges||!!preview} onClick={async()=>{
+                    if(!window.confirm(tUi("Stop new starts for this process? Active cases will continue.")))return;
+                    try{const r=await fetch("/api/processes/definitions/"+flowId+"/retire",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({version:publication.version})});const b=await r.json();if(!r.ok)throw Error(b.error);setPublication({...publication,retired_at:true});notify({title:tUi("Process retired")});}catch(e){notify({title:e.message,variant:"error"});}
+                  }}>{tUi("Retire")}</Button>}
                   <Button
                     onClick={handleSave}
-                    disabled={saving}
+                    disabled={saving || !!preview || review.issues.length>0 || (nodes.some(n=>n.data.copilot)&&!validation.valid)}
                     variant="default"
                     className={
                       hasUnsavedChanges
@@ -2901,7 +3008,17 @@ export default function FlowBuilderPage() {
 
               {/* ReactFlow Canvas */}
               <div ref={reactFlowWrapper} className="flex-1 relative">
+                <FlowReview.Provider value={review}>
+                {preview && <div className="absolute inset-0 z-10 bg-background">
+                  <ReactFlow nodes={preview.nodes} edges={preview.edges.map(e=>({...e,selected:false,type:"default",style:{stroke:"#059669",strokeWidth:2}}))}
+                    nodeTypes={nodeTypes} edgeTypes={edgeTypes} nodesDraggable={false} nodesConnectable={false} elementsSelectable={false} deleteKeyCode={null}
+                    fitView minZoom={0.08} fitViewOptions={{padding:0.14,maxZoom:1.12,minZoom:0.08}} proOptions={{hideAttribution:true}} className="call-flow-canvas">
+                    <Background/><Controls showInteractive={false}/>
+                    <Panel position="bottom-right" className="rounded border bg-card p-2 text-xs">{preview.nodes.length}{tUi(" nodes • ")}{preview.edges.length}{tUi(" connections")}</Panel>
+                  </ReactFlow>
+                </div>}
                 <ReactFlow
+                  deleteKeyCode={preview?null:"Backspace"}
                   nodes={nodes}
                   edges={edges}
                   onNodesChange={onNodesChange}
@@ -2920,6 +3037,7 @@ export default function FlowBuilderPage() {
                   nodeTypes={nodeTypes}
                   edgeTypes={edgeTypes}
                   fitView
+                  minZoom={0.08}
                   proOptions={{ hideAttribution: true }}
                   className="call-flow-canvas"
                 >
@@ -2931,9 +3049,10 @@ export default function FlowBuilderPage() {
                   >
                     <div className="text-muted-foreground">
                       {nodes.length}{tUi(" nodes • ")}{edges.length}{tUi(" connections")}</div>
-                    <div className="text-xs text-muted-foreground mt-0">{tUi("Drag nodes from sidebar or right-click to add")}</div>
+                    {!copilotOpen && <div className="text-xs text-muted-foreground mt-0">{tUi("Drag nodes from sidebar or right-click to add")}</div>}
                   </Panel>
                 </ReactFlow>
+                </FlowReview.Provider>
 
                 {/* Custom Context Menu */}
                 {contextMenuPosition && (
@@ -3039,7 +3158,7 @@ export default function FlowBuilderPage() {
             </div>
 
             {/* Right Sidebar - Node Configuration & Variables */}
-            <div className="w-96 border-l bg-card flex flex-col h-full">
+            <div className={cn("w-96 max-w-[42%] shrink-0 border-l bg-card flex flex-col h-full",copilotOpen&&"hidden")}>
               <Tabs
                 value={rightPanelTab}
                 onValueChange={setRightPanelTab}
@@ -3058,6 +3177,10 @@ export default function FlowBuilderPage() {
                     <>
                       {/* Static Header Section */}
                       <div className="p-4 pb-0 space-y-4 flex-shrink-0">
+                        {review.issues.some(i=>i.nodeId===selectedNode.id)&&<div className="rounded-lg border border-amber-300 p-2 text-xs text-amber-800 dark:text-amber-300">
+                          <strong>{tUi("Configure before saving")}</strong>
+                          {review.issues.filter(i=>i.nodeId===selectedNode.id).map(i=><p key={i.field}>• {tUi(i.label)}</p>)}
+                        </div>}
                         <div>
                           <h3 className="font-semibold">
                             {tUi(selectedNodeDef.label)}
@@ -3736,9 +3859,33 @@ export default function FlowBuilderPage() {
                                 globalVariables,
                               })}
                             />
+                          ) : (selectedNodeDef.customEditor === "ProcessNodeEditor" || (selectedNode.data.nodeType === "ai_decision" && flowKind === "process")) ? (
+                            <ProcessNodeEditor
+                              key={selectedNode.id}
+                              flowId={flowId}
+                              nodeId={selectedNode.id}
+                              canTest={flowKind === "process" && can("process_definitions:test") && !hasUnsavedChanges}
+                              type={selectedNode.data.nodeType}
+                              config={nodeConfig}
+                              nodes={nodes}
+                              flowKind={flowKind}
+                              availableVariables={getAllVariableNames({ nodes, edges, globalVariables })}
+                              onChange={(config) => {
+                                setNodeConfig(config);
+                                setNodes(items => items.map(node => node.id === selectedNode.id
+                                  ? { ...node, data: { ...node.data, config } }
+                                  : node));
+                              }}
+                            />
+                          ) : selectedNodeDef.customEditor === "AiDecisionNodeEditor" ? (
+                            <AiDecisionNodeEditor key={selectedNode.id} flowKind={flowKind} config={nodeConfig} queues={queues} onChange={newConfig=>{
+                              setNodeConfig(newConfig);
+                              setNodes(nds=>nds.map(node=>node.id===selectedNode.id?{...node,data:{...node.data,config:newConfig}}:node));
+                            }}/>
                           ) : selectedNodeDef.customEditor ===
                             "AgentAssistNodeEditor" ? (
                             <AgentAssistNodeEditor
+                              inheritedLanguage={inheritedVoiceLanguage(nodes, edges, selectedNode.id)}
                               key={selectedNode.id}
                               config={nodeConfig}
                               experimentalFeaturesEnabled={experimentalFeaturesEnabled}
@@ -4320,7 +4467,12 @@ export default function FlowBuilderPage() {
           </div>
         </CardContent>
       </Card>
-
+      {canBuild&&<FlowCopilotPanel key={flowId} open={copilotOpen} onClose={()=>setCopilotOpen(false)}
+        kind={activeFlowTab} flowId={flowId} name={flowName} selectedId={selectedNode?.id}
+        nodes={nodes} edges={edges} revision={revision} saving={saving} preview={proposal}
+        setPreview={setProposal} validation={validation} onApply={applyGraph}
+        onConfigure={configureNode} library={library} setLibrary={setLibrary}/>}
+      </div>
       {assistantDestination.dialog}
       <AlertDialog open={showExitDialog} onOpenChange={setShowExitDialog}>
         <AlertDialogContent>
@@ -4468,6 +4620,8 @@ export default function FlowBuilderPage() {
                     const nodeLabel = item.payload?.node_label;
                     const success = item.payload?.success;
                     const details = item.payload?.details;
+
+                    if (nodeType === "ai_decision") return <AiDecisionMonitorEvent key={item.id} event={item} />;
 
                     return (
                       <Tool key={item.id} defaultOpen={false}>
@@ -4704,6 +4858,8 @@ export default function FlowBuilderPage() {
                     const nodeLabel = item.payload?.node_label;
                     const success = item.payload?.success;
                     const details = item.payload?.details;
+
+                    if (nodeType === "ai_decision") return <AiDecisionMonitorEvent key={item.id} event={item} />;
 
                     return (
                       <Tool key={item.id} defaultOpen={false}>

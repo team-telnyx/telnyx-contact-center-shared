@@ -50,7 +50,7 @@ function findNestedValue(input, keys, seen = new Set()) {
   return "";
 }
 
-async function identifiersFor(conversation) {
+async function identifiersFor(conversation, useDemoApiKey) {
   const metadata = conversation?.metadata || {};
   const found = {
     callSessionId: metadata.call_session_id || metadata.telnyx_call_session_id || "",
@@ -58,7 +58,7 @@ async function identifiersFor(conversation) {
   };
   if (found.callSessionId && found.callControlId) return found;
   try {
-    const response = await fetch(`/api/ai/conversations/${encodeURIComponent(conversation.id)}/webhook-logs?page[size]=50`, { cache: "no-store" });
+    const response = await fetch(`/api/ai/conversations/${encodeURIComponent(conversation.id)}/webhook-logs?page[size]=50${useDemoApiKey ? "&useDemoApiKey=true" : ""}`, { cache: "no-store" });
     const data = await response.json();
     const logs = data?.data?.data || data?.data || [];
     found.callSessionId ||= findNestedValue(logs, ["call_session_id", "telnyx_call_session_id"]);
@@ -70,6 +70,7 @@ async function identifiersFor(conversation) {
 export default function AssistantConversationsPanel({ assistantId }) {
   const tUi = useUiText();
   const [items, setItems] = useState([]);
+  const [useDemoApiKey, setUseDemoApiKey] = useState(false);
   const [error, setError] = useState(false);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -89,6 +90,7 @@ export default function AssistantConversationsPanel({ assistantId }) {
       const response = await fetch(`/api/ai/conversations?${params.toString()}`, { cache: "no-store" });
       const data = await response.json();
       if (!response.ok || !data?.ok) throw new Error(data?.error || "Failed to load conversations");
+      setUseDemoApiKey(data.useDemoApiKey === true);
       setItems(Array.isArray(data.items) ? data.items : []);
       setTotal(Number(data.total || 0));
     } catch {
@@ -105,7 +107,7 @@ export default function AssistantConversationsPanel({ assistantId }) {
     let cancelled = false;
     const calls = items.filter((conversation) => channelFor(conversation) === "Call");
     Promise.all(calls.map(async (conversation) => {
-      const { callSessionId } = await identifiersFor(conversation);
+      const { callSessionId } = await identifiersFor(conversation, useDemoApiKey);
       if (!callSessionId) return [conversation.id, null];
       try {
         const response = await fetch(`/api/voice/recordings?call_session_id=${encodeURIComponent(callSessionId)}`, { cache: "no-store" });
@@ -114,16 +116,16 @@ export default function AssistantConversationsPanel({ assistantId }) {
       } catch { return [conversation.id, null]; }
     })).then((entries) => { if (!cancelled) setRecordings(Object.fromEntries(entries)); });
     return () => { cancelled = true; };
-  }, [items]);
+  }, [items, useDemoApiKey]);
 
   async function openVoiceSession(conversation) {
-    const ids = await identifiersFor(conversation);
+    const ids = await identifiersFor(conversation, useDemoApiKey);
     if (!ids.callSessionId) return notify({ title: "No Voice API session found", variant: "warning" });
     setSessionPanel({ id: ids.callSessionId, call_control_id: ids.callControlId, product: "call_control" });
   }
 
   async function openTexmlSession(conversation) {
-    const ids = await identifiersFor(conversation);
+    const ids = await identifiersFor(conversation, useDemoApiKey);
     if (!ids.callControlId) return notify({ title: "No TeXML session found", variant: "warning" });
     setSessionPanel({ id: ids.callControlId, call_control_id: ids.callControlId, product: "texml" });
   }
@@ -159,7 +161,7 @@ export default function AssistantConversationsPanel({ assistantId }) {
                           {recording ? <Button variant="ghost" size="icon" title={tUi("Play recording")} onClick={() => setRecordingPanel({ conversation, recording })}><IconPlayerPlay className="size-4 text-orange-500" /></Button> : null}
                           {channel === "Call" ? <Button variant="ghost" size="icon" title={tUi("View Voice API session details")} onClick={() => openVoiceSession(conversation)}><IconPhone className="size-4 text-emerald-500" /></Button> : null}
                           {channel === "Call" ? <Button variant="ghost" size="icon" title={tUi("View TeXML session details")} onClick={() => openTexmlSession(conversation)}><IconActivity className="size-4 text-blue-500" /></Button> : null}
-                          <ConversationMessagesSheet conversation={conversation}><Button variant="ghost" size="icon" title={tUi("Preview messages")}><IconEye className="size-4 text-emerald-500" /></Button></ConversationMessagesSheet>
+                          <ConversationMessagesSheet conversation={conversation} useDemoApiKey={useDemoApiKey}><Button variant="ghost" size="icon" title={tUi("Preview messages")}><IconEye className="size-4 text-emerald-500" /></Button></ConversationMessagesSheet>
                         </div>
                       </TableCell>
                     </TableRow>

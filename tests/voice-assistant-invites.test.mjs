@@ -103,7 +103,7 @@ test("standard hold intent blocks an invitation until the agent resumes the call
   await pool.query("INSERT INTO acd_legs(id,work_item_id,role,provider_call_id,state,bridged_at) VALUES($1,$2,'customer',$3,'bridged',now())", [randomUUID(), args.interactionId, randomUUID()]);
   const provider = { send: async command => { commands.push(command); return { outcome: "accepted", response: { data: { call_control_id: "after-hold-ai" } } }; } };
   const held = await recordHoldIntent(pool, { interactionId: args.interactionId, agentId: args.agentId, action: "hold", provider });
-  assert.ok(held.sagaId);
+  assert.equal(held.sagaId,null,'Disabled hold audio does not create a media saga');
   const leg = (await pool.query("SELECT state FROM acd_legs WHERE id=$1", [held.legId])).rows[0];
   assert.equal(leg.state, "held");
   await assert.rejects(inviteVoiceAssistant(pool, args, { ...options, provider }), /not on hold/);

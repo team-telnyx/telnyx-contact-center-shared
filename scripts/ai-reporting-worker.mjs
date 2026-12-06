@@ -1,0 +1,14 @@
+import fs from 'node:fs';
+import dotenv from 'dotenv';
+const environment={};
+for(const file of ['.env','.env.local'])if(fs.existsSync(file))Object.assign(environment,dotenv.parse(fs.readFileSync(file)));
+for(const [name,value] of Object.entries(environment))process.env[name]??=value;
+const {getPostgresPool}=await import('../lib/postgres.mjs');
+const {ensureAiReportingSchema}=await import('../lib/ai-reporting/schema.mjs');
+const {startReportingWorker}=await import('../lib/ai-reporting/worker.mjs');
+const pool=getPostgresPool();if(!pool)throw new Error('Reporting database is not configured');
+await ensureAiReportingSchema(pool);
+const worker=startReportingWorker(pool,{onError:error=>console.error('reporting_worker_error',{code:error.code||'internal'})});
+console.log('AI reporting worker ready');
+await new Promise(resolve=>{for(const signal of ['SIGINT','SIGTERM','disconnect'])process.once(signal,resolve);});
+await worker.stop();await pool.end();

@@ -1,3 +1,5 @@
+import { canReadConversationCall } from "@/lib/ai/conversation-call-access.mjs";
+import { workflowAssistantApiKey } from "@/lib/ai/workflow-assistant-account.mjs";
 import { NextResponse } from "next/server";
 import { buildTelnyxV2Url } from "@/lib/telnyx";
 import { adminRuntimeLogger, contactCenterRuntimeLogger, platformApiLogger, platformDbLogger, runtimePayload, voiceRuntimeLogger } from "@/lib/runtime-logging.mjs";
@@ -15,16 +17,15 @@ export const dynamic = "force-dynamic";
  */
 async function POST_handler(request) {
   try {
-    const apiKey = process.env.TELNYX_API_KEY;
+    const body = await request.json().catch(() => ({}));
+    const { name, metadata } = body;
+    const apiKey = await workflowAssistantApiKey(metadata?.assistant_id);
     if (!apiKey) {
       return NextResponse.json(
         { ok: false, error: "Missing TELNYX_API_KEY" },
         { status: 500, headers: { "Cache-Control": "no-store" } }
       );
     }
-
-    const body = await request.json().catch(() => ({}));
-    const { name, metadata } = body;
 
     // Call Telnyx AI Conversations API
     const res = await fetch(
@@ -85,9 +86,23 @@ async function POST_handler(request) {
  * GET /api/ai/conversations
  * Lists AI conversations
  */
-async function GET_handler(request) {
+async function GET_handler(request, _context, authz) {
   try {
-    const apiKey = process.env.TELNYX_API_KEY;
+    const { searchParams } = new URL(request.url);
+    const page = Math.max(1, parseInt(searchParams.get("page") || searchParams.get("pageNumber") || "1", 10));
+    const pageSize = Math.min(100, Math.max(1, parseInt(searchParams.get("pageSize") || searchParams.get("page[size]") || searchParams.get("limit") || "20", 10)));
+    const assistantValue = String(
+      searchParams.get("metadata->assistant_id") || searchParams.get("assistantId") || ""
+    ).trim().replace(/^eq\./, "");
+    const useDemoApiKey = searchParams.get("useDemoApiKey") === "true";
+    const callControlId = String(searchParams.get("metadata->call_control_id") || "").trim().replace(/^eq\./, "");
+    if (useDemoApiKey && !callControlId) {
+      return NextResponse.json({ok:false,error:"An exact call identifier is required"}, {status:400,headers:{"Cache-Control":"no-store"}});
+    }
+    if (useDemoApiKey && !(await canReadConversationCall(callControlId, authz?.scope))) {
+      return NextResponse.json({ok:false,error:"Call not found"}, {status:404,headers:{"Cache-Control":"no-store"}});
+    }
+    const apiKey = useDemoApiKey ? process.env.TELNYX_DEMO_PORTAL_API_KEY : await workflowAssistantApiKey(assistantValue);
     if (!apiKey) {
       return NextResponse.json(
         { ok: false, error: "Missing TELNYX_API_KEY" },
@@ -95,14 +110,10 @@ async function GET_handler(request) {
       );
     }
 
-    const { searchParams } = new URL(request.url);
-    const page = Math.max(1, parseInt(searchParams.get("page") || searchParams.get("pageNumber") || "1", 10));
-    const pageSize = Math.min(100, Math.max(1, parseInt(searchParams.get("pageSize") || "20", 10)));
-    const assistantValue = String(
-      searchParams.get("metadata->assistant_id") || searchParams.get("assistantId") || ""
-    ).trim().replace(/^eq\./, "");
     const telnyxParams = new URLSearchParams();
-    telnyxParams.set("order", "last_message_at.desc");
+    const order = searchParams.get("order");
+    telnyxParams.set("order", ["created_at.desc", "created_at.asc", "last_message_at.desc", "last_message_at.asc"].includes(order) ? order : "last_message_at.desc");
+    if (callControlId) telnyxParams.set("metadata->call_control_id", `eq.${callControlId}`);
     telnyxParams.set("page[number]", String(page));
     telnyxParams.set("page[size]", String(pageSize));
     if (assistantValue) telnyxParams.set("metadata->assistant_id", assistantValue);
@@ -142,6 +153,10 @@ async function GET_handler(request) {
 
     const data = await res.json();
     const items = data.data || data.items || [];
+    // Do not expose another caller's conversation if an upstream filter is ignored.
+    if (callControlId && items.some(item => item.metadata?.call_control_id !== callControlId)) {
+      return NextResponse.json({ok:false,error:"Conversation call identifier mismatch"}, {status:502,headers:{"Cache-Control":"no-store"}});
+    }
     const meta = data.meta || {};
     const total = Number(
       meta.total_results ?? meta.total_items ?? meta.total ?? meta.count ??
@@ -155,6 +170,7 @@ async function GET_handler(request) {
         pageSize,
         total,
         items,
+        useDemoApiKey: Boolean(process.env.TELNYX_DEMO_PORTAL_API_KEY && apiKey === process.env.TELNYX_DEMO_PORTAL_API_KEY),
         meta,
       },
       { headers: { "Cache-Control": "no-store" } }

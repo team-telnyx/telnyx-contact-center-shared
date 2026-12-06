@@ -7,6 +7,8 @@
    Keep them excluded even when Git ignore rules are unavailable. */
 @source not "../tmp";
 @source not "../.next*";
+@source "../node_modules/streamdown/dist/*.js";
+@source "../node_modules/@streamdown/{code,cjk,math,mermaid}/dist/*.js";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -193,6 +195,28 @@
   }
   .scrollbar-none::-webkit-scrollbar {
     display: none;
+  }
+}
+
+/* Single-line native pickers keep their platform menu and keyboard behaviour.
+   Radix's hidden form controls and multi-row listboxes need no dropdown arrow. */
+select:where(:not([multiple], [hidden], [aria-hidden="true"])):where(:not([size]), [size="1"]) {
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23808080' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-size: 1rem;
+  background-position: right 0.75rem center;
+  padding-inline-end: 2.25rem;
+  text-overflow: ellipsis;
+
+  &:dir(rtl) { background-position: left 0.75rem center; }
+  &.bg-background { background-color: var(--card); }
+  &:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  &:disabled { cursor: not-allowed; opacity: 0.5; }
+  @media (forced-colors: active) {
+    appearance: auto;
+    background-image: none;
+    padding-inline-end: 0.75rem;
   }
 }
 

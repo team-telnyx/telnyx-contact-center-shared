@@ -108,3 +108,14 @@ test("session suggestions win over stale metadata snapshots", () => {
   });
   assert.equal(result[0].text, "Current");
 });
+
+test("two adjacent translated utterances survive late translation and stale browser saves", () => {
+  const turn = i => ({id:String(i),transcriptionKey:String(i),track:"inbound",isFinal:true,
+    timestamp:`2026-11-15T09:00:0${i}Z`,transcript:`Original ${i}`,translationExpected:true});
+  const session = [turn(1),turn(2)];
+  const translations = session.map(t=>({...t,translation:{text:"Polski "+t.id,targetLanguage:"pl"}}));
+  const merged = resolveWorkflowHistoryTranscriptions({metadataTranscriptions:translations,
+    sessionTranscriptions:session.map(t=>({...t,translation:null}))});
+  assert.deepEqual(merged.map(t=>t.translation.text),["Polski 1","Polski 2"]);
+  assert.deepEqual(resolveWorkflowHistoryTranscriptions({sessionTranscriptions:session,artifactSegments:translations}),translations);
+});

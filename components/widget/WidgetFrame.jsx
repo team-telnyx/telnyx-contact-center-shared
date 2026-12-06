@@ -884,11 +884,13 @@ export default function WidgetFrame({
     setCallbackOpen(previewScenario === "callbacks");
   }, [previewScenario, isStudioPreview, previewAgent, previewLocale]);
 
+  const frameInstanceId = useRef(null);
   useEffect(() => {
     if (previewWidget) return;
+    frameInstanceId.current ||= crypto.randomUUID();
     const parentOrigin = new URLSearchParams(window.location.search).get("parentOrigin");
     const onMessage = (event) => {
-      if (parentOrigin && event.origin !== parentOrigin) return;
+      if (event.source !== window.parent || !parentOrigin || event.origin !== parentOrigin) return;
       if (event.data?.type === "telnyx-widget-config") {
         setRuntimePayload({ widget: event.data.widget, mode: event.data.mode });
         setCallbackOpen(event.data.mode === "callbacks");
@@ -901,7 +903,7 @@ export default function WidgetFrame({
       }
     };
     window.addEventListener("message", onMessage);
-    window.parent.postMessage({ type: "telnyx-widget-ready" }, parentOrigin || "*");
+    window.parent.postMessage({ type: "telnyx-widget-ready", instanceId: frameInstanceId.current }, parentOrigin || "*");
     return () => window.removeEventListener("message", onMessage);
   }, [previewWidget]);
 
@@ -928,7 +930,13 @@ export default function WidgetFrame({
     async function start() {
       setChatStatus("connecting");
       try {
-        const freshWidget = await requestFreshWidgetBootstrap(widget.id);
+        const freshWidget = await requestFreshWidgetBootstrap(widget.id, "messaging");
+        if (cancelled) return;
+        const initialMessage = freshWidget.decisionContext?.initial_message;
+        if (initialMessage && !persisted) {
+          stickToBottomRef.current = false;
+          setMessages([{ id: "website-context", role: "user", content: initialMessage, createdAt: new Date().toISOString(), deliveryStatus: "pending", attachments: [] }]);
+        }
         const response = await fetch(`/api/widgets/${encodeURIComponent(widget.id)}/sessions`, {
           method: "POST",
           headers: {

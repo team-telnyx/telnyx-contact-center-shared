@@ -3,9 +3,10 @@ import { useEffect, useState } from 'react';
 
 // Queue inventory is independent of report dates, channel and selection. Skills
 // supply and active AI handoffs must remain filterable without terminal history.
-export function useAnalyticsQueueOptions(refreshNonce) {
+export function useAnalyticsQueueOptions(refreshNonce, enabled = true) {
   const [snapshot, setSnapshot] = useState(null);
   useEffect(() => {
+    if (!enabled) return;
     const controller = new AbortController();
     setSnapshot(null);
     async function load() {
@@ -20,7 +21,7 @@ export function useAnalyticsQueueOptions(refreshNonce) {
     }
     load();
     return () => controller.abort();
-  }, [refreshNonce]);
+  }, [refreshNonce, enabled]);
   const current = snapshot?.refreshNonce === refreshNonce ? snapshot : null;
   return { queues: current?.queues || [], loading: !current, error: current?.error || null };
 }

@@ -4,6 +4,8 @@ import { useUiText } from "@/components/i18n/use-ui-text";
 
 import { useState, useEffect, useMemo } from "react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Card, CardContent } from "@/components/ui/card";
@@ -33,6 +35,7 @@ export default function MCPServersSection({ values, setValues }) {
   const tUi = useUiText();
   const [availableServers, setAvailableServers] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [catalogError, setCatalogError] = useState(false);
   const [selectedServerId, setSelectedServerId] = useState("");
   const mcpServers = useMemo(
     () => (Array.isArray(values?.mcp_servers) ? values.mcp_servers : []),
@@ -42,13 +45,14 @@ export default function MCPServersSection({ values, setValues }) {
   useEffect(() => {
     async function loadServers() {
       try {
-        const res = await fetch("/api/admin/mcp-servers?pageSize=100", {
+        const res = await fetch("/api/ai/mcp-servers", {
           cache: "no-store",
         });
         const data = await res.json();
-        setAvailableServers(Array.isArray(data.rows) ? data.rows : []);
+        if (!res.ok || !Array.isArray(data.rows)) throw new Error("Invalid MCP server catalog");
+        setAvailableServers(data.rows);
       } catch (error) {
-        console.error("Failed to load MCP servers:", error);
+        setCatalogError(true);
       } finally {
         setLoading(false);
       }
@@ -64,15 +68,7 @@ export default function MCPServersSection({ values, setValues }) {
     // Check if already added
     if (mcpServers.some((s) => s.id === selectedServerId)) return;
 
-    // Start with all tools selected by default
-    const allTools = Array.isArray(server.allowed_tools)
-      ? server.allowed_tools
-      : [];
-
-    const newServer = {
-      id: server.id,
-      allowed_tools: allTools,
-    };
+    const newServer = {id: server.id};
 
     setValues((v) => ({
       ...v,
@@ -101,8 +97,10 @@ export default function MCPServersSection({ values, setValues }) {
     (s) => !mcpServers.some((ms) => ms.id === s.id)
   );
 
+  if (loading) return <Skeleton className="h-24 w-full" aria-label={tUi("Loading servers...")} />;
   return (
     <section className="space-y-3">
+      {catalogError && <p role="alert">{tUi("Could not load MCP servers")}</p>}
       <div className="text-sm font-medium">{tUi("MCP Servers")}</div>
 
       {/* Add Server */}
@@ -115,12 +113,12 @@ export default function MCPServersSection({ values, setValues }) {
             {loading && (
               <SelectItem value="_loading" disabled>{tUi("Loading servers...")}</SelectItem>
             )}
-            {!loading && availableToAdd.length === 0 && (
+            {!loading && !catalogError && availableToAdd.length === 0 && (
               <SelectItem value="_none" disabled>{tUi("No servers available")}</SelectItem>
             )}
             {availableToAdd.map((server) => (
               <SelectItem key={server.id} value={server.id}>
-                {server.name} ({server.type.toUpperCase()})
+                {server.name} ({(server.type || "MCP").toUpperCase()})
               </SelectItem>
             ))}
           </SelectContent>
@@ -163,38 +161,6 @@ function MCPServerCard({ mcpServer, serverInfo, onUpdateTools, onRemove }) {
   const tUi = useUiText();
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(mcpServer);
-  const [toolsData, setToolsData] = useState([]);
-  const [loadingTools, setLoadingTools] = useState(false);
-
-  const loadToolsData = async () => {
-    if (!serverInfo) return;
-    setLoadingTools(true);
-    try {
-      const res = await fetch(`/api/admin/mcp-servers/${serverInfo.id}/tools`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          type: serverInfo.type,
-          url: serverInfo.url,
-          api_key_ref: serverInfo.api_key_ref,
-        }),
-      });
-      const data = await res.json();
-      setToolsData(Array.isArray(data.tools) ? data.tools : []);
-    } catch (error) {
-      console.error("Failed to load tools data:", error);
-      setToolsData([]);
-    } finally {
-      setLoadingTools(false);
-    }
-  };
-
-  useEffect(() => {
-    if (open && serverInfo) {
-      loadToolsData();
-    }
-  }, [open, serverInfo]);
-
   if (!serverInfo) {
     return (
       <Card>
@@ -239,7 +205,7 @@ function MCPServerCard({ mcpServer, serverInfo, onUpdateTools, onRemove }) {
                     : "bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/30"
                 }`}
               >
-                {serverInfo.type.toUpperCase()}
+                {(serverInfo.type || "MCP").toUpperCase()}
               </Badge>
             </div>
             <div className="text-xs text-muted-foreground line-clamp-2">
@@ -250,7 +216,7 @@ function MCPServerCard({ mcpServer, serverInfo, onUpdateTools, onRemove }) {
                 variant="outline"
                 className="text-xs bg-telnyx-green/10 text-telnyx-green border-telnyx-green/30"
               >
-                {selectedTools.length} / {totalTools}{tUi(" tools")}</Badge>
+                {Array.isArray(mcpServer.allowed_tools) ? <>{selectedTools.length} / {totalTools}{tUi(" tools")}</> : tUi("Use server tool permissions")}</Badge>
             </div>
           </div>
           <div className="flex items-center gap-2">
@@ -279,8 +245,7 @@ function MCPServerCard({ mcpServer, serverInfo, onUpdateTools, onRemove }) {
                         serverInfo={serverInfo}
                         draft={draft}
                         setDraft={setDraft}
-                        toolsData={toolsData}
-                        loadingTools={loadingTools}
+                        toolsData={(serverInfo.allowed_tools || []).map(name => ({name}))}
                       />
                     </Card>
                   </div>
@@ -297,7 +262,7 @@ function MCPServerCard({ mcpServer, serverInfo, onUpdateTools, onRemove }) {
                     <Button
                       type="button"
                       onClick={() => {
-                        onUpdateTools(mcpServer.id, draft.allowed_tools || []);
+                        onUpdateTools(mcpServer.id, draft.allowed_tools);
                         setOpen(false);
                       }}
                     >{tUi("Save")}</Button>
@@ -323,10 +288,11 @@ function MCPServerToolsEditor({
   draft,
   setDraft,
   toolsData,
-  loadingTools,
 }) {
   const tUi = useUiText();
   const [expandedTools, setExpandedTools] = useState(new Set());
+  const [toolName, setToolName] = useState("");
+  const inherits = !Array.isArray(draft.allowed_tools);
 
   const selectedTools = Array.isArray(draft.allowed_tools)
     ? draft.allowed_tools
@@ -361,8 +327,18 @@ function MCPServerToolsEditor({
 
   return (
     <div className="space-y-4">
-      {/* Header */}
-      {!loadingTools && toolsData.length > 0 && (
+      <label className="flex items-center gap-2">
+        <Checkbox checked={inherits} onCheckedChange={checked => setDraft({...draft, allowed_tools: checked ? undefined : [...(serverInfo.allowed_tools || [])]})} />
+        {tUi("Use server tool permissions")}
+      </label>
+      {!inherits && <div className="flex gap-2">
+        <Input aria-label={tUi("Tool name")} placeholder={tUi("Tool name")} value={toolName} onChange={event => setToolName(event.target.value)} />
+        <Button type="button" variant="outline" disabled={!toolName.trim() || selectedTools.includes(toolName.trim())} onClick={() => { toggleTool(toolName.trim()); setToolName(""); }}>{tUi("Add")}</Button>
+      </div>}
+      {selectedTools.filter(name => !toolsData.some(tool => tool.name === name)).map(name =>
+        <label key={name} className="flex items-center gap-2"><Checkbox checked onCheckedChange={() => toggleTool(name)} />{name}</label>
+      )}
+      {!inherits && toolsData.length > 0 && (
         <div className="flex items-center justify-between pb-2 border-b">
           <div className="text-sm font-medium">{tUi("Available Tools")}</div>
           <div className="flex items-center gap-2">
@@ -385,15 +361,11 @@ function MCPServerToolsEditor({
 
       {/* Content */}
       <div>
-        {loadingTools && (
-          <div className="text-sm text-muted-foreground">{tUi("Loading tools...")}</div>
-        )}
-
-        {!loadingTools && toolsData.length === 0 && (
+        {!inherits && toolsData.length === 0 && (
           <div className="text-sm text-muted-foreground border rounded-lg p-4 text-center">{tUi("No tools available from this MCP server")}</div>
         )}
 
-        {!loadingTools && toolsData.length > 0 && (
+        {!inherits && toolsData.length > 0 && (
           <div className="grid gap-2">
             {toolsData.map((tool) => {
               const isExpanded = expandedTools.has(tool.name);

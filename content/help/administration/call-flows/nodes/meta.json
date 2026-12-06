@@ -27,6 +27,7 @@
     "ai-assistant-start",
     "ai-assistant-stop",
     "agent-assist",
+    "ai-decision",
     "record-start",
     "record-stop",
     "record-pause",
@@ -44,6 +45,19 @@
     "http-request-action",
     "form-submit-status",
     "mcp-tool",
-    "data-action"
+    "data-action",
+    "process-start",
+    "process-form",
+    "process-wait",
+    "process-inference",
+    "process-mcp",
+    "process-child",
+    "process-request",
+    "process-rework",
+    "process-branch",
+    "process-status",
+    "process-end",
+    "start-process",
+    "return-process-result"
   ]
 }

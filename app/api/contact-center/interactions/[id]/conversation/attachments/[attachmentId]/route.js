@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getPostgresPool } from "@/lib/postgres.mjs";
+import { readAgentJourney } from "@/lib/contact-center/agent-customer-journey.mjs";
 import { authorizeInteractionRead } from "@/lib/acd/conversation-preview.mjs";
 import { attachmentResponse } from "@/lib/widgets/attachments";
 import { withPermission } from "@/lib/authz/guard";
@@ -10,7 +11,12 @@ async function GET_handler(request, context, authz) {
       { id, attachmentId } = await context.params,
       pool = getPostgresPool();
     const supervisor = Boolean(authz.elevated) && (await workItemInScope(pool, authz.scope, id));
-    const work = await authorizeInteractionRead(pool, id, user, { supervisor });
+    const query = new URL(request.url).searchParams;
+    const work = query.has("journey") || query.has("journeyContact")
+      ? await readAgentJourney(pool, authz, {
+          interactionId: query.get("journey"), contactId: query.get("journeyContact"), workId: id, signal: request.signal,
+        })
+      : await authorizeInteractionRead(pool, id, user, { supervisor });
     const file = (
       await pool.query(
         `SELECT f.* FROM acd_text_attachments f JOIN acd_messages m ON m.id=f.message_id

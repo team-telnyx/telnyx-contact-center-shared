@@ -2,6 +2,7 @@
   "title": "Admin Workspace",
   "pages": [
     "index",
+    "administration-chat",
     "ai-assistants",
     "tools-library",
     "insights",

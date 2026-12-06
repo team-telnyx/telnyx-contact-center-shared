@@ -6,6 +6,8 @@ import { useUiText } from "@/components/i18n/use-ui-text";
 import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { useRouter, useParams } from "next/navigation";
 import { AdminPageContent, AdminPageHeader, AdminPageShell } from "@/components/contact-center/WorkspacePageLayout";
+import { CHIT_CHAT_INTENT, DEFAULT_TURN_ANALYSIS, dictionaryLabels, isChitChat, validateTurnAnalysis } from "@/lib/agent-assist/turn-analysis-config.mjs";
+import { identifierRules, validMask, withIdentifierMask } from "@/lib/agent-assist/identifier-format.mjs";
 import SlotMcpBindingEditor from "@/components/admin/SlotMcpBindingEditor";
 import { AutomationsSectionPage } from "@/components/admin/AutomationsSectionNav";
 import { Button } from "@/components/ui/button";
@@ -53,6 +55,7 @@ import {
 } from "@/components/ui/sheet";
 import {
   IconDeviceFloppy,
+  IconLock,
   IconGitBranch,
   IconLoader2,
   IconPlus,
@@ -145,7 +148,7 @@ export default function WorkflowEditorPage() {
   const navigationConfirmedRef = useRef(false);
 
   // Edit states
-  const [editingWorkflow, setEditingWorkflow] = useState(false);
+  const [editingWorkflow, setWorkflowEditorOpen] = useState(false);
   const [workflowForm, setWorkflowForm] = useState({
     name: "",
     description: "",
@@ -157,6 +160,7 @@ export default function WorkflowEditorPage() {
     llm_max_output_tokens: 1200,
     llm_confidence_threshold: 0.95,
     data_action_buttons: [],
+    turn_analysis: DEFAULT_TURN_ANALYSIS,
   });
   const [dataActions, setDataActions] = useState([]);
   const [dataActionsLoading, setDataActionsLoading] = useState(false);
@@ -318,6 +322,7 @@ export default function WorkflowEditorPage() {
         llm_reasoning_enabled: data.workflow.llm_reasoning_enabled === true,
         llm_max_output_tokens: data.workflow.llm_max_output_tokens ?? 1200,
         llm_confidence_threshold: data.workflow.llm_confidence_threshold ?? 0.95,
+        turn_analysis: { ...DEFAULT_TURN_ANALYSIS, ...data.workflow.turn_analysis },
         data_action_buttons: Array.isArray(data.workflow.data_action_buttons) ? data.workflow.data_action_buttons : [],
       });
       const workflowStages = data.workflow.stages || data.stages || [];
@@ -385,7 +390,7 @@ export default function WorkflowEditorPage() {
     loadWorkflow();
   }, [loadWorkflow]);
 
-  // Verify assigned AI assistant still exists on Telnyx; clear from workflow if deleted
+  // Verify the linked assistant without mutating the workflow on a failed read.
   useEffect(() => {
     if (!workflow?.ai_assistant_id) {
       setAssistantExists(true);
@@ -402,21 +407,11 @@ export default function WorkflowEditorPage() {
         if (!res.ok || !data.ok) {
           if (res.status === 404) {
             setAssistantExists(false);
-            const putRes = await fetch(`/api/admin/workflows/${workflowId}`, {
-              method: "PUT",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ ai_assistant_id: null }),
+            notify({
+              title: "AI Assistant Unavailable",
+              description: "The linked assistant could not be found with the configured account. The workflow binding has been preserved.",
+              variant: "info",
             });
-            if (putRes.ok) {
-              setWorkflow((prev) =>
-                prev ? { ...prev, ai_assistant_id: null } : prev
-              );
-              notify({
-                title: "AI Assistant Removed",
-                description: "The assigned AI assistant was deleted on Telnyx. You can create a new one.",
-                variant: "info",
-              });
-            }
           }
         } else {
           setAssistantExists(true);
@@ -709,6 +704,11 @@ export default function WorkflowEditorPage() {
     }
   }
 
+  function setEditingWorkflow(open) {
+    setWorkflowEditorOpen(open);
+    if (!open) setWorkflowForm(f => ({...f, turn_analysis: {...DEFAULT_TURN_ANALYSIS, ...workflow.turn_analysis}}));
+  }
+
   // Save workflow details
   async function saveWorkflow() {
     setSaving(true);
@@ -729,6 +729,7 @@ export default function WorkflowEditorPage() {
         : "";
       const workflowPayload = {
         ...workflowForm,
+        turn_analysis: validateTurnAnalysis(workflowForm.turn_analysis),
         // An empty model is stored as NULL: the workflow inherits AI Copilot.
         llm_model: typeof workflowForm.llm_model === "string" && workflowForm.llm_model.trim() ? workflowForm.llm_model.trim() : null,
         llm_fallback_model: fallbackModel || null,
@@ -745,7 +746,8 @@ export default function WorkflowEditorPage() {
       if (!res.ok) throw new Error(data?.error || "Failed to save workflow");
 
       setWorkflow(data.workflow);
-      setEditingWorkflow(false);
+      setWorkflowForm(f => ({...f, turn_analysis: {...DEFAULT_TURN_ANALYSIS, ...data.workflow.turn_analysis}}));
+      setWorkflowEditorOpen(false);
       notify({
         title: "Workflow saved",
         description: "Changes have been saved successfully.",
@@ -773,6 +775,7 @@ export default function WorkflowEditorPage() {
       workflowForm.llm_reasoning_enabled !== Boolean(workflow.llm_reasoning_enabled) ||
       Number(workflowForm.llm_max_output_tokens) !== Number(workflow.llm_max_output_tokens ?? 1200) ||
       Number(workflowForm.llm_confidence_threshold) !== Number(workflow.llm_confidence_threshold ?? 0.95) ||
+      JSON.stringify(workflowForm.turn_analysis) !== JSON.stringify({...DEFAULT_TURN_ANALYSIS, ...workflow.turn_analysis}) ||
       JSON.stringify(workflowForm.data_action_buttons || []) !== JSON.stringify(workflow.data_action_buttons || [])
     )
   );
@@ -1417,29 +1420,36 @@ export default function WorkflowEditorPage() {
                 rows={3}
               />
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="edit-category">{tUi("Category")}</Label>
-              <Select
-                value={workflowForm.category}
-                onValueChange={(value) =>
-                  setWorkflowForm((f) => ({ ...f, category: value }))
-                }
-              >
-                <SelectTrigger id="edit-category">
-                  <SelectValue placeholder={tUi("Select a category...")} />
-                </SelectTrigger>
-                <SelectContent>
-                  {WORKFLOW_CATEGORIES.map((cat) => (
-                    <SelectItem key={cat} value={cat}>
-                      {tUi(cat)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+            <div className="flex items-end gap-4">
+              <div className="min-w-0 flex-1 space-y-2">
+                <Label htmlFor="edit-category">{tUi("Category")}</Label>
+                <Select
+                  value={workflowForm.category}
+                  onValueChange={(category) => setWorkflowForm(f => ({ ...f, category }))}
+                >
+                  <SelectTrigger id="edit-category" className="w-full min-w-0">
+                    <SelectValue placeholder={tUi("Select a category...")} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {WORKFLOW_CATEGORIES.map((cat) => (
+                      <SelectItem key={cat} value={cat}>{tUi(cat)}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="flex h-9 shrink-0 items-center gap-2">
+                <Label htmlFor="edit-active">{tUi("Active")}</Label>
+                <Switch
+                  id="edit-active"
+                  checked={workflowForm.is_active}
+                  onCheckedChange={is_active => setWorkflowForm(f => ({ ...f, is_active }))}
+                />
+              </div>
             </div>
             <div className="space-y-2">
               <Label htmlFor="edit-llm-model">{tUi("LLM Model")}</Label>
               <AIModels
+                id="edit-llm-model"
                 value={workflowForm.llm_model}
                 onValueChange={(value) =>
                   setWorkflowForm((f) => ({ ...f, llm_model: value }))
@@ -1470,6 +1480,7 @@ export default function WorkflowEditorPage() {
             <div className="space-y-2">
               <Label htmlFor="edit-llm-fallback-model">{tUi("Slot filling fallback model")}</Label>
               <AIModels
+                id="edit-llm-fallback-model"
                 value={workflowForm.llm_fallback_model}
                 onValueChange={(value) =>
                   setWorkflowForm((f) => ({ ...f, llm_fallback_model: value }))
@@ -1561,6 +1572,19 @@ export default function WorkflowEditorPage() {
               />
               <p className="text-xs text-muted-foreground">{tUi("Default: 0.95. Auto-filled LLM slots below this threshold stay red until the agent confirms or edits them.")}</p>
             </div>
+            <div className="flex items-center justify-between gap-4 rounded-lg border p-3">
+              <div className="space-y-1">
+                <Label htmlFor="adaptive-assist">{tUi("Adaptive slot filling and guidance")}</Label>
+                <p className="text-xs text-muted-foreground">{tUi("Follow the active group and recognize direct typed answers locally. Applies to new sessions. Test your workflow before enabling.")}</p>
+              </div>
+              <Switch id="adaptive-assist" checked={workflowForm.turn_analysis?.adaptive_assist === true}
+                onCheckedChange={enabled => setWorkflowForm(f => ({ ...f, turn_analysis: { ...f.turn_analysis, adaptive_assist: enabled } }))} />
+            </div>
+            <TurnAnalysisSection
+              config={workflowForm.turn_analysis}
+              stages={stages}
+              onChange={config => setWorkflowForm(f => ({...f, turn_analysis: config}))}
+            />
             <div className="space-y-3 rounded-lg border p-3">
               <div className="flex items-center justify-between gap-2">
                 <div>
@@ -1608,16 +1632,6 @@ export default function WorkflowEditorPage() {
               {!dataActionsLoading && !(workflowForm.data_action_buttons || []).length ? (
                 <p className="text-xs text-muted-foreground">{tUi("No workflow data action buttons configured.")}</p>
               ) : null}
-            </div>
-            <div className="flex items-center justify-between">
-              <Label htmlFor="edit-active">{tUi("Active")}</Label>
-              <Switch
-                id="edit-active"
-                checked={workflowForm.is_active}
-                onCheckedChange={(checked) =>
-                  setWorkflowForm((f) => ({ ...f, is_active: checked }))
-                }
-              />
             </div>
             </CardContent>
             </Card>
@@ -2058,6 +2072,120 @@ function getHintColor(index) {
   return HINT_COLORS[index % HINT_COLORS.length];
 }
 
+function OptionBadges({options, onChange, validate}) {
+  const tUi = useUiText();
+  const [draft, setDraft] = useState("");
+  function add() {
+    const value = draft.trim();
+    if (!value) return;
+    if (options.includes(value)) {
+      notify({title: "Duplicate option", description: "This option already exists", variant: "error"});
+      return;
+    }
+    const next = [...options, value];
+    try {
+      validate?.(next);
+      onChange(next);
+      setDraft("");
+    } catch (error) {
+      notify({title: "Invalid option", description: error.message, variant: "error"});
+    }
+  }
+  return <>
+    {options.length > 0 && <div className="flex flex-wrap gap-2">
+      {options.map((option, index) => {
+        const color = getHintColor(index);
+        return <Badge key={option} variant="outline" className={cn("flex max-w-full items-center gap-1 pr-1 border-2", color.border, color.text)}>
+          <span className="whitespace-normal break-words min-w-0">{option}</span>
+          {onChange && <button type="button" aria-label={tUi("Remove {value0}", {value0: option})}
+            className={cn("ml-1 rounded-full p-0.5 transition-colors hover:bg-destructive hover:text-destructive-foreground", color.text)}
+            onClick={() => onChange(options.filter(v => v !== option))}><IconX className="size-3" /></button>}
+        </Badge>;
+      })}
+    </div>}
+    {onChange && <div className="flex items-center gap-2">
+      <Input aria-label={tUi("Add an option...")} placeholder={tUi("Add an option...")} value={draft}
+        onChange={e => setDraft(e.target.value)} onKeyDown={e => {
+          if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); add(); }
+        }} />
+      <Button type="button" aria-label={tUi("Add option")} variant="outline" size="sm"
+        onClick={add} disabled={!draft.trim()}><IconPlus className="size-4" /></Button>
+    </div>}
+  </>;
+}
+
+function TurnAnalysisSection({config, stages, onChange}) {
+  const tUi = useUiText();
+  const slots = stages.flatMap(stage => (stage.items || [])
+    .filter(item => item.type === "slot" && item.slot_type === "select")
+    .map(item => ({...item, stageName: stage.name})));
+  const linked = slots.find(item => item.id === config.slot_item_id);
+  const closed = config.intent_source !== "open";
+  const sourceLabels = config.intent_source === "slot" ? linked?.slot_options : config.intents;
+  const editableLabels = Array.isArray(sourceLabels) ? sourceLabels.filter(label => !isChitChat(label)) : [];
+  const patch = values => onChange({...config, ...values});
+  let error;
+  if (closed) {
+    try {
+      dictionaryLabels(config.intent_source === "manual" ? config.intents : linked?.slot_options, config.use_decision_model);
+    } catch (e) { error = e.message; }
+  }
+  return <section aria-labelledby="turn-analysis-heading" className="space-y-4 rounded-lg border p-3">
+    <div>
+      <h3 id="turn-analysis-heading" className="text-sm font-semibold">{tUi("Turn analysis")}</h3>
+      <p className="text-xs text-muted-foreground">{tUi("Applies to message bubbles when intent recognition or sentiment analysis is enabled in the Agent Assist node.")}</p>
+    </div>
+    <div className="flex items-center justify-between gap-4">
+      <div className="space-y-1">
+        <Label htmlFor="turn-decision">{tUi("Use Decision Flash")}</Label>
+        <p className="text-xs text-muted-foreground">{tUi("Use Decision Flash for sentiment, its 0–100 polarity score and dictionary intents. Free-form intents use the workflow LLM.")}</p>
+      </div>
+      <Switch id="turn-decision" checked={config.use_decision_model} onCheckedChange={value => patch({use_decision_model:value})} />
+    </div>
+    <div className="flex items-center justify-between gap-4">
+      <Label htmlFor="turn-dictionary">{tUi("Use an intent dictionary")}</Label>
+      <Switch id="turn-dictionary" checked={closed} onCheckedChange={enabled => {
+        if (enabled) patch({intent_source: config.slot_item_id ? "slot" : "manual"});
+        else patch({intent_source: "open", ...(config.intent_source === "manual" ? {slot_item_id: null} : {intents: []})});
+      }} />
+    </div>
+    {closed && <>
+      <div className="space-y-2">
+        <Label htmlFor="turn-source">{tUi("Dictionary source")}</Label>
+        <Select value={config.intent_source} onValueChange={intent_source => patch({intent_source})}>
+          <SelectTrigger id="turn-source" className="w-full"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="manual">{tUi("Manual list")}</SelectItem>
+            <SelectItem value="slot">{tUi("Select slot options")}</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+      {config.intent_source === "slot" ? <div className="space-y-2">
+        <Label htmlFor="turn-slot">{tUi("Source slot")}</Label>
+        <Select value={linked?.id || ""} onValueChange={slot_item_id => patch({slot_item_id})} disabled={!slots.length}>
+          <SelectTrigger id="turn-slot" className="w-full min-w-0"><SelectValue placeholder={tUi("Choose a select slot")} /></SelectTrigger>
+          <SelectContent>
+            {slots.map(item => <SelectItem key={item.id} value={item.id}>{item.stageName} · {item.label} ({item.slot_name})</SelectItem>)}
+          </SelectContent>
+        </Select>
+        <OptionBadges options={editableLabels} />
+      </div> : <OptionBadges options={editableLabels} onChange={intents => patch({intents})}
+        validate={values => {
+          if (values.some(isChitChat)) throw new Error(tUi("Chit-chat is already included."));
+          dictionaryLabels(values, config.use_decision_model);
+        }} />}
+      {error && <p role="status" className="text-xs text-muted-foreground">
+        {config.intent_source === "slot" && !linked ? tUi("Choose a select slot from this workflow.") : tUi(error)}
+      </p>}
+      <div className="flex flex-wrap items-center gap-2">
+        <Badge variant="secondary"><IconLock aria-hidden="true" className="size-3" />{CHIT_CHAT_INTENT}</Badge>
+        <span className="text-xs text-muted-foreground">{tUi("Built-in intent for greetings and small talk.")}</span>
+      </div>
+      <p className="text-xs text-muted-foreground">{tUi("Unmatched turns display “Unrecognized”.")}</p>
+    </>}
+  </section>;
+}
+
 // Item Editor Component with all slot fields
 function ItemEditor({ item, onSave, onDirtyChange, availableSlotNames = [] }) {
   const tUi = useUiText();
@@ -2082,7 +2210,6 @@ function ItemEditor({ item, onSave, onDirtyChange, availableSlotNames = [] }) {
   });
   const [saving, setSaving] = useState(false);
   const [hasChanges, setHasChanges] = useState(false);
-  const [newOption, setNewOption] = useState("");
   const [newHint, setNewHint] = useState("");
 
   // Reset form when item changes
@@ -2102,7 +2229,6 @@ function ItemEditor({ item, onSave, onDirtyChange, availableSlotNames = [] }) {
       mcp_binding: item.mcp_binding || null,
     });
     setHasChanges(false);
-    setNewOption("");
     setNewHint("");
   }, [item.id]);
 
@@ -2131,30 +2257,6 @@ function ItemEditor({ item, onSave, onDirtyChange, availableSlotNames = [] }) {
     onDirtyChange?.(hasChanges);
     return () => onDirtyChange?.(false);
   }, [hasChanges, onDirtyChange]);
-
-  function addOption() {
-    if (!newOption.trim()) return;
-    if (form.slot_options.includes(newOption.trim())) {
-      notify({
-        title: "Duplicate option",
-        description: "This option already exists",
-        variant: "error",
-      });
-      return;
-    }
-    setForm((f) => ({
-      ...f,
-      slot_options: [...f.slot_options, newOption.trim()],
-    }));
-    setNewOption("");
-  }
-
-  function removeOption(optionToRemove) {
-    setForm((f) => ({
-      ...f,
-      slot_options: f.slot_options.filter((opt) => opt !== optionToRemove),
-    }));
-  }
 
   function addHint() {
     if (!newHint.trim()) return;
@@ -2191,6 +2293,11 @@ function ItemEditor({ item, onSave, onDirtyChange, availableSlotNames = [] }) {
     }
 
     // Validate slot fields for slot type
+    const { mask, instructions } = identifierRules(form.slot_validation);
+    if (form.type === "slot" && form.slot_type === "text" && mask && !validMask(mask)) {
+      notify({ title: "Validation Error", description: "Check the identifier format.", variant: "error" });
+      return;
+    }
     if (form.type === "slot" && !form.slot_name.trim()) {
       notify({
         title: "Validation Error",
@@ -2214,7 +2321,7 @@ function ItemEditor({ item, onSave, onDirtyChange, availableSlotNames = [] }) {
         slot_name: form.type === "slot" ? form.slot_name.trim() : null,
         slot_type: form.type === "slot" ? form.slot_type : null,
         slot_options: form.type === "slot" && form.slot_type === "select" ? form.slot_options : null,
-        slot_validation: form.type === "slot" ? form.slot_validation.trim() : null,
+        slot_validation: form.type === "slot" ? (form.slot_type === "text" ? form.slot_validation : instructions).trim() : null,
         hints: form.hints.length > 0 ? form.hints : null,
       });
       setHasChanges(false);
@@ -2432,61 +2539,7 @@ function ItemEditor({ item, onSave, onDirtyChange, availableSlotNames = [] }) {
           <h4 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">{tUi("Options")}</h4>
           <p className="text-xs text-muted-foreground -mt-2">{tUi("Customer must choose one of these options")}</p>
 
-          {/* Current options as colored badges */}
-          {form.slot_options.length > 0 && (
-            <div className="flex flex-wrap gap-2">
-              {form.slot_options.map((opt, index) => {
-                const color = getHintColor(index);
-                return (
-                  <Badge
-                    key={opt}
-                    variant="outline"
-                    className={cn(
-                      "flex items-center gap-1 pr-1 border-2",
-                      color.border,
-                      color.text
-                    )}
-                  >
-                    {opt}
-                    <button
-                      type="button"
-                      onClick={() => removeOption(opt)}
-                      className={cn(
-                        "ml-1 rounded-full p-0.5 transition-colors hover:bg-destructive hover:text-destructive-foreground",
-                        color.text
-                      )}
-                    >
-                      <IconX className="size-3" />
-                    </button>
-                  </Badge>
-                );
-              })}
-            </div>
-          )}
-
-          {/* Add new option */}
-          <div className="flex items-center gap-2">
-            <Input
-              value={newOption}
-              onChange={(e) => setNewOption(e.target.value)}
-              placeholder={tUi("Add an option...")}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  addOption();
-                }
-              }}
-            />
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={addOption}
-              disabled={!newOption.trim()}
-            >
-              <IconPlus className="size-4" />
-            </Button>
-          </div>
+          <OptionBadges key={item.id} options={form.slot_options} onChange={slot_options => setForm(f => ({...f, slot_options}))} />
         </div>
       )}
 
@@ -2496,12 +2549,19 @@ function ItemEditor({ item, onSave, onDirtyChange, availableSlotNames = [] }) {
           <h4 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">{tUi("Validation Instructions")}</h4>
 
           <div className="space-y-2">
+            {form.slot_type === "text" && (
+              <>
+                <Label htmlFor="identifier-mask">{tUi("Identifier format (optional)")}</Label>
+                <Input id="identifier-mask" placeholder="AA-####" maxLength={512}
+                  value={identifierRules(form.slot_validation).mask}
+                  onChange={(e) => setForm((f) => ({ ...f, slot_validation: withIdentifierMask(e.target.value, identifierRules(f.slot_validation).instructions) }))} />
+                <p className="text-xs text-muted-foreground">{tUi("Adaptive workflows can accept exact identifiers. Use A for uppercase, a for lowercase, # for a digit and X for a letter or digit. Separate formats with |. Additional validation instructions require review.")}</p>
+              </>
+            )}
             <Textarea
               id="slot-validation"
-              value={form.slot_validation}
-              onChange={(e) =>
-                setForm((f) => ({ ...f, slot_validation: e.target.value }))
-              }
+              value={identifierRules(form.slot_validation).instructions}
+              onChange={(e) => setForm((f) => ({ ...f, slot_validation: withIdentifierMask(identifierRules(f.slot_validation).mask, e.target.value) }))}
               placeholder={tUi("Instructions for the AI on how to validate/format this data.\n\nExamples:\n- Format as MM/DD/YYYY\n- Must be a valid US phone number (+1...)\n- Accept full name with at least first and last name")}
               rows={4}
             />

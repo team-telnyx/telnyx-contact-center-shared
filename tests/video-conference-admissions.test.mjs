@@ -22,3 +22,21 @@ test('concurrent admission attempts leave only one active binding',async()=>{
  const result=await Promise.allSettled([bindVideoMember(pool,{...f,...a,participantId:'a'}),bindVideoMember(pool,{...f,...b,participantId:'b'})]);assert.equal(result.filter(r=>r.status==='fulfilled').length,1);
  assert.equal((await pool.query('SELECT count(*)::int AS n FROM cc_video_members WHERE video_session_id=$1 AND revoked_at IS NULL AND participant_id IS NOT NULL',[f.videoSessionId])).rows[0].n,1);
 });
+test('a screen companion shares its agent consent without replacing the agent admission',async()=>{
+ const f={...await fixture(),role:'agent'},video={id:f.videoSessionId,conference_config:{ai:{vision:{mode:'live',allowedSources:['agent-camera','agent-screen']}}}};
+ const consent=(source,enabled)=>controlConferenceAi(pool,{video,role:'agent',principalId:f.principalId,body:{action:'consent',source,enabled}});
+ const row=async id=>(await pool.query('SELECT revoked_at,consent,participant_id FROM cc_video_members WHERE id=$1',[id])).rows[0];
+ const agent=await issueVideoMember(pool,f);await bindVideoMember(pool,{...f,...agent,participantId:'agent'});await consent('screen',true);
+ const screen=await issueVideoMember(pool,{...f,companion:true});
+ assert.equal((await row(agent.admissionId)).revoked_at,null,'issuing a companion keeps the agent');
+ await assert.rejects(bindVideoMember(pool,{...f,...screen,participantId:'screen'}),e=>e.status===403,'a companion admission is not an agent admission');
+ await bindVideoMember(pool,{...f,...screen,participantId:'screen',companion:true});
+ assert.equal((await row(agent.admissionId)).revoked_at,null);assert.deepEqual((await row(screen.admissionId)).consent,{screen:true},'inherits the given consent');
+ await consent('camera',true);assert.deepEqual((await row(screen.admissionId)).consent,{screen:true,camera:true});
+ await consent('screen',false);assert.deepEqual((await row(screen.admissionId)).consent,{screen:false,camera:true});
+ await bindVideoMember(pool,{...f,...agent,participantId:'agent'});assert.equal((await row(screen.admissionId)).revoked_at,null,'rebinding the same participant changes nothing');
+ const next=await issueVideoMember(pool,{...f,companion:true});await bindVideoMember(pool,{...f,...next,participantId:'screen-2',companion:true});
+ assert((await row(screen.admissionId)).revoked_at,'a new broadcast replaces the earlier one');assert.equal((await row(agent.admissionId)).revoked_at,null);
+ const moved=await issueVideoMember(pool,f);await bindVideoMember(pool,{...f,...moved,participantId:'moved'});
+ assert((await row(next.admissionId)).revoked_at,'a moved agent ends the old device screen');assert.deepEqual((await row(next.admissionId)).consent,{});
+});

@@ -1,0 +1,12 @@
+---
+title: Start Process
+description: Launch a published process from a Call or App Flow.
+audiences: [admin, owner]
+keywords: [process automation, start process]
+owner: contact-center
+lastReviewed: 2026-11-30
+---
+
+Select a published process and map parent flow variables into its start input schema. The process must permit the flow launch source and allow this parent flow ID.
+
+Follow **Started** after the case is created. The parent can use `process_id` to correlate the case with its interaction while the process runs independently. Connect **Failed** to handle a rejected launch.

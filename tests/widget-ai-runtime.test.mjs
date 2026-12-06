@@ -182,3 +182,14 @@ test("a disconnect during AI initialization cannot reopen the conversation",asyn
     release.resolve();assert.equal((await first).session.status,"completed");
   } finally {release.resolve();await first;}
 });
+
+test('website context is sent exactly once and precedes the assistant answer',async()=>{
+  const {options}=await fixture();let sends=0;
+  const initial='Hello, I am Alex. What are the loyalty benefits?';
+  const p={...provider,send:async(session,content,id)=>{sends++;assert.equal(content,initial);assert.equal(id,'website-context');return 'Hello Alex. Here are the benefits.';}};
+  const started=await startWidgetSession(pool,{...options,context:{customer_name:'Alex',initial_message:initial},provider:p});
+  assert.equal(started.greeting,'');assert.deepEqual(started.messages.map(m=>m.role),['user','assistant']);assert.equal(started.messages[0].content,initial);
+  const repeated=await startWidgetSession(pool,{...options,context:{initial_message:initial},provider:p});
+  assert.equal(sends,1);assert.deepEqual(repeated.messages,started.messages);
+  const session=await getWidgetSession(pool,started.sessionToken);assert.equal(session.context.customer_name,'Alex');
+});

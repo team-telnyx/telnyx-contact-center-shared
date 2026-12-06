@@ -1,3 +1,4 @@
+import { insertPanelUser } from "@/lib/users/admin-write.mjs";
 import { publicUser } from "@/lib/users/public-user.mjs";
 import { saveAdminSettings } from "@/lib/acd/utilization.mjs";
 import { NextResponse } from "next/server";
@@ -6,7 +7,6 @@ import { PgDb } from "@/lib/pgdb";
 import { randomUUID, randomBytes } from "crypto";
 import {
   effectiveAgentStatusSql,
-  ensureAgentState,
   setManualAgentStatus,
 } from "@/lib/acd/agent-state.mjs";
 import { adminRuntimeLogger, contactCenterRuntimeLogger, platformApiLogger, platformDbLogger, runtimePayload, voiceRuntimeLogger } from "@/lib/runtime-logging.mjs";
@@ -95,6 +95,10 @@ async function POST_handler(request, _context, authz) {
   const isCreateUser = body.firstName !== undefined || body.lastName !== undefined;
 
   if (isCreateUser) {
+    if (body.extensionAssignment !== undefined) {
+      if (!authz.can("extensions:assign")) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      if (typeof body.extensionAssignment !== "object" || !body.extensionAssignment || !("number" in body.extensionAssignment)) return NextResponse.json({ error: "Invalid extension assignment" }, { status: 400 });
+    }
     // New user creation flow
     const username = String(body.username || "").trim();
     const firstName = String(body.firstName || "").trim();
@@ -189,43 +193,8 @@ async function POST_handler(request, _context, authz) {
 
     try {
       await saveAdminSettings(pool, { scope: "agent", id, create: true, utilization: body.utilization, actor: String(adminUser.id) }, async (pool) => {
-    // Insert new user (no password)
-    await pool.query(
-      `INSERT INTO users (
-        id, username, first_name, last_name, nick, mobile, roles,
-        active, verified, auth_strategy, language, theme,
-        invite_token, invite_token_expires, invite_sent_at, invite_status,
-        skills, agent_groups, preferred_languages, experimental_features,
-        created_at, updated_at
-      ) VALUES (
-        $1, $2, $3, $4, $5, $6, $7,
-        false, false, 'local', 'en-US', 'system',
-        $8, $9, $10, $11,
-        '{}', '{}', ARRAY['en-US']::TEXT[], $12,
-        NOW(), NOW()
-      )`,
-      [
-        id, username, firstName, lastName, nick, mobile,
-        Array.isArray(roles) ? roles : [roles],
-        inviteToken, inviteExpires, inviteSentAt, inviteStatus,
-        experimentalFeatures,
-      ]
-    );
-
-    await ensureAgentState(pool, id);
-    await recordRoleAssignment(pool, { actor: adminUser, targetUserId: id, before: [], after: roles });
-
-      await PgDb.updateUserById(id, {
-        skills: body.skills || {}, voiceNumber: body.voiceNumber || null,
-        smsNumber: body.smsNumber || "Telnyx",
-        active: Boolean(body.active), verified: Boolean(body.verified),
-        ...(typeof body.headsetControlsEnabled === "boolean" ? { headsetControlsEnabled: body.headsetControlsEnabled } : {}),
-      }, pool);
-      for (const queueId of [...new Set(Array.isArray(body.queueIds) ? body.queueIds : [])]) {
-        await pool.query(`INSERT INTO cc_queue_user_assignments
-          (id,queue_id,user_id,priority,enabled,activated_at,created_at,updated_at)
-          VALUES($1,$2,$3,1,true,now(),now(),now())`, [randomUUID(),queueId,id]);
-      }
+        await insertPanelUser(pool, {id,username,firstName,lastName,nick,mobile,roles,adminUser,body,
+          inviteToken,inviteExpires,inviteSentAt,inviteStatus,experimentalFeatures});
       return { id };
       });
     } catch (error) {

@@ -24,14 +24,15 @@ test("Standalone STT language options are sourced per exact model from TRANSCRIP
   assert.match(providerSource, /standaloneSttLanguagesForModel\(model\)/);
   assert.match(providerSource, /entry\.model_name === normalizedModel/);
   assert.match(providerSource, /provider\?\.languages/);
-  assert.match(providerSource, /normalizeLanguageCode\(code/);
+  assert.match(providerSource, /STREAMING_STT_LANGUAGES\[normalizedModel\]/);
   assert.match(providerSource, /value: normalizedCode/);
   assert.match(providerSource, /function uniqueLanguageOptions\(codes\)/);
   assert.match(providerSource, /const seen = new Set\(\)/);
   assert.match(providerSource, /return uniqueLanguageOptions\(GOOGLE_STANDALONE_STT_LANGUAGE_CODES\)/,
-    "Google regional language codes should be deduplicated after base-code normalization");
+    "Legacy Google configurations should retain their compatibility language list");
   assert.match(providerSource, /return uniqueLanguageOptions\(provider\?\.languages\)/);
-  assert.match(providerSource, /label: `\$\{language\.flag\} \$\{language\.name\}`/);
+  assert.match(providerSource, /flag: automatic \? "🌐" : language.flag/);
+  assert.match(providerSource, /label: automatic \? "Auto-detect" : language.name/);
   assert.doesNotMatch(
     providerSource,
     /label: `\$\{language\.flag\} \$\{language\.name\} \(\$\{code\}\)`/,
@@ -104,14 +105,14 @@ test("agent transport transcript uses the assigned user's profile language", asy
   const webhookSource = await source("../lib/acd/media-events.mjs");
   assert.match(webhookSource, /SELECT language FROM users WHERE username = \$1/);
   assert.match(webhookSource, /agentLanguage[\s\S]*normalizeLanguageCode\(user\?\.language/);
-  assert.match(webhookSource, /const outboundConfig = \{[\s\S]*language: agentLanguage/);
+  assert.match(webhookSource, /const outboundConfig = \{[\s\S]*agentSttConfigForLanguage\(agentLanguage, config\)/);
   assert.match(webhookSource, /startTelnyxSttMediaStream\([\s\S]*outboundConfig/);
   assert.doesNotMatch(webhookSource, /user\?\.language \|\| config\.language \|\| "en-US"/);
 });
 
 test("prewarmed agent-leg STT normalizes the profile language against the model", async () => {
   const handlerSource = await source("../lib/telnyx-stt-handler.mjs");
-  assert.match(handlerSource, /normalizeAgentSttLanguage\(agent\?\.language, config\)/);
+  assert.match(handlerSource, /agentSttConfigForLanguage\(agentLanguage, config\)/);
   assert.match(handlerSource, /configuredSupportedLanguageCodes/);
 });
 
@@ -123,6 +124,9 @@ test("language codes are normalized to STT-safe base codes", async () => {
   assert.equal(normalizeSttLanguageCode("pl-PL", { supportedCodes: ["en", "pl"] }), "pl");
   assert.equal(normalizeSttLanguageCode("en-US", { supportedCodes: ["en", "pl"] }), "en");
   assert.equal(normalizeSttLanguageCode("fr-FR", { supportedCodes: ["en", "pl"] }), "en");
+  assert.equal(normalizeSttLanguageCode("en", { supportedCodes: ["en-AU", "en-GB", "en-US"] }), "en-US");
+  assert.equal(normalizeSttLanguageCode("en-gb", { supportedCodes: ["en-AU", "en-GB", "en-US"] }), "en-GB");
+  assert.equal(normalizeSttLanguageCode("fr", { supportedCodes: ["fr-CA", "fr-FR"] }), "fr-FR");
 });
 
 test("Core intake preserves the materialized agent language", async () => {
@@ -134,7 +138,7 @@ test("translation header and suggestions use bounded layout with language names"
   const workflowSource = await source("../components/contact-center/AgentAssistWorkflow.jsx");
 
   assert.match(workflowSource, /contactCenter\?\.metadata/);
-  assert.match(workflowSource, /normalizeBaseLanguageCode\(interactionMetadata\.caller_language/);
+  assert.match(workflowSource, /configuredCallerLanguage\(interactionMetadata\)/);
   assert.match(workflowSource, /normalizeBaseLanguageCode\(interactionMetadata\.agent_language/);
   assert.match(workflowSource, /\.\.\.\(interaction\?\.metadata \|\| \{\}\)[\s\S]*\.\.\.\(contactCenter\?\.metadata \|\| \{\}\)/,
     "Live active-call metadata should override stale interaction metadata so agent_language updates are reflected in the header");
@@ -165,6 +169,6 @@ test("Agent Assist transcription router accumulates provider-final STT deltas be
     "Provider-final chunks before speech_final should be accumulated for the open bubble");
   assert.match(routerSource, /transcript: displayTranscript \|\| transcriptionData\.transcript/,
     "Broadcasts and translation processing should use accumulated transcript text");
-  assert.match(routerSource, /normalizeLanguageCode\(agent\?\.language, \{ fallback: "en" \}\)/,
+  assert.match(routerSource, /pool, interaction, agent\?\.language/,
     "Translation source/target languages should use normalized base language codes");
 });

@@ -1,9 +1,13 @@
 "use client";
+import { SpeechLanguageSelect } from "@/components/speech/SpeechLanguageSelect";
 import { useUiText } from "@/components/i18n/use-ui-text";
 import { AssistantInviteSettings } from "./AssistantInviteSettings";
+import { TranslationVoiceSelector } from "@/components/tts/TranslationVoiceSelector";
+import { concreteLanguage } from "@/lib/agent-assist/translation-languages.mjs";
+import { languages } from "@/lib/languages";
 
 
-import { useMemo, useState, useEffect, useRef } from "react";
+import { useMemo, useState, useEffect, useRef, useId } from "react";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -77,19 +81,130 @@ function DateTimeStaticValueInput({ field, value, onChange }) {
   );
 }
 
+function WorkflowDataPrefill({ config, onChange, availableVariables }) {
+  const tUi = useUiText();
+  const [result, setResult] = useState(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    async function loadWorkflowFields() {
+      try {
+        const response = await fetch(`/api/admin/workflows/${encodeURIComponent(config.workflow_id)}`, {
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        const data = await response.json();
+        if (!response.ok || !data.ok || !data.workflow) {
+          throw new Error(data.error || "Failed to load workflow details");
+        }
+        const slots = (data.workflow.stages || []).flatMap((stage) =>
+          (stage.items || [])
+            .filter((item) => item.type === "slot" && item.slot_name)
+            .map((item) => ({ ...item, stageName: stage.name })),
+        );
+        if (!controller.signal.aborted) setResult({ slots });
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        console.error("Failed to load workflow details:", error);
+        setResult({ failed: true });
+      }
+    }
+    loadWorkflowFields();
+    return () => controller.abort();
+  }, [config.workflow_id]);
+
+  const selectedWorkflowSlots = result?.slots || [];
+  const workflowDataConfig = config.workflow_data && typeof config.workflow_data === "object" ? config.workflow_data : {};
+
+  function updateWorkflowDataField(slotName, patch) {
+    const current = workflowDataConfig[slotName] || { source: "none", value: "" };
+    const nextEntry = { ...current, ...patch };
+    const nextWorkflowData = { ...workflowDataConfig };
+    if (!nextEntry.source || nextEntry.source === "none") delete nextWorkflowData[slotName];
+    else nextWorkflowData[slotName] = nextEntry;
+    onChange({ ...config, workflow_data: nextWorkflowData });
+  }
+
+  return (
+    <div className="space-y-3 rounded-lg border bg-muted/20 p-3">
+      <div>
+        <Label>{tUi("Workflow data prefill")}</Label>
+        <p className="text-xs text-muted-foreground">{tUi("Optional values to pass from call flow client state into matching workflow slot names. Values are stored under ")}<span className="font-mono">{tUi("workflow_data")}</span>{tUi(" and only slots defined by this workflow are applied.")}</p>
+      </div>
+      {result === null ? (
+        <Skeleton className="h-20 w-full" />
+      ) : result.failed ? (
+        <p role="alert" className="text-xs text-destructive">{tUi("Could not load workflow fields.")}</p>
+      ) : selectedWorkflowSlots.length ? (
+        <div className="space-y-3">
+          {selectedWorkflowSlots.map((slot) => {
+            const entry = workflowDataConfig[slot.slot_name] || { source: "none", value: "" };
+            const source = entry.source || "none";
+            return (
+              <div key={slot.id} className="space-y-2 rounded-md border bg-background p-3">
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
+                  <span className="min-w-0 truncate text-sm font-medium">{slot.label || slot.slot_name}</span>
+                  <Badge variant="outline" className="font-mono text-[10px]">{slot.slot_name}</Badge>
+                  <Badge variant="secondary" className="text-[10px]">{slot.slot_type || tUi("text")}</Badge>
+                  {slot.stageName && <Badge variant="outline" className="text-[10px]">{slot.stageName}</Badge>}
+                </div>
+                <div className="flex min-w-0 flex-col gap-1.5 md:flex-row md:items-start">
+                  <Select value={source} onValueChange={(value) => updateWorkflowDataField(slot.slot_name, { source: value, value: value === "none" ? "" : entry.value || "" })}>
+                    <SelectTrigger className="h-9 w-full md:w-[108px] md:shrink-0"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">{tUi("None")}</SelectItem>
+                      <SelectItem value="static">{tUi("Static")}</SelectItem>
+                      <SelectItem value="variable">{tUi("Variable")}</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <div className="min-w-0 flex-1">
+                    {source === "variable" ? (
+                      <VariableInput
+                        value={entry.value || ""}
+                        onChange={(value) => updateWorkflowDataField(slot.slot_name, { source: "variable", value })}
+                        availableVariables={availableVariables}
+                        placeholder={tUi("{{customer_name}} or {{client_state.customer.name}}")}
+                        className="h-9"
+                      />
+                    ) : source === "static" ? (
+                      <Input
+                        type={slot.slot_type === "number" ? "number" : "text"}
+                        value={entry.value ?? ""}
+                        onChange={(e) => updateWorkflowDataField(slot.slot_name, { source: "static", value: e.target.value })}
+                        placeholder={tUi("Value to prefill")}
+                        className="h-9"
+                      />
+                    ) : (
+                      <div className="flex h-9 items-center text-xs text-muted-foreground">{tUi("Leave blank")}</div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="rounded-md border border-dashed p-3 text-xs text-muted-foreground">{tUi("This workflow has no slot items with slot names.")}</div>
+      )}
+    </div>
+  );
+}
+
 export default function AgentAssistNodeEditor({
   config = {},
   onChange,
   experimentalFeaturesEnabled = false,
   availableVariables = [],
+  inheritedLanguage = null,
 }) {
   const tUi = useUiText();
+  const processIdInput = useId();
+  const autoStartInput = useId();
+  const workflowSelectId = useId();
   const [workflows, setWorkflows] = useState([]);
   const [kbCategories, setKbCategories] = useState([]);
   const [forms, setForms] = useState([]);
   const [webPages, setWebPages] = useState([]);
-  const [workflowDetails, setWorkflowDetails] = useState(null);
-  const [loadingWorkflowDetails, setLoadingWorkflowDetails] = useState(false);
   const [loadingWorkflows, setLoadingWorkflows] = useState(true);
   const [loadingCategories, setLoadingCategories] = useState(true);
   const [loadingForms, setLoadingForms] = useState(true);
@@ -97,6 +212,13 @@ export default function AgentAssistNodeEditor({
 
   const assistType = config.assist_type || "kb_articles";
   const enabled = config.enabled !== false;
+
+  const [overrideLanguage, setOverrideLanguage] = useState("");
+  const callerSetting = config.caller_language || config.language || "inherit";
+  const staticLanguage = callerSetting === "inherit" ? inheritedLanguage : concreteLanguage(callerSetting) ? callerSetting : null;
+  const voiceLanguage = staticLanguage || overrideLanguage;
+  const voiceKey = concreteLanguage(voiceLanguage);
+  const callerVoices = config.caller_translation_voices || {};
 
   // Load workflows on mount
   useEffect(() => {
@@ -117,38 +239,6 @@ export default function AgentAssistNodeEditor({
     }
     loadWorkflows();
   }, []);
-
-  // Load workflow details when a workflow is selected so slot names can be mapped.
-  useEffect(() => {
-    if (assistType !== "workflows" || !config.workflow_id) {
-      setWorkflowDetails(null);
-      setLoadingWorkflowDetails(false);
-      return;
-    }
-
-    let cancelled = false;
-    async function loadWorkflowDetails() {
-      setLoadingWorkflowDetails(true);
-      try {
-        const res = await fetch(`/api/admin/workflows/${encodeURIComponent(config.workflow_id)}`, {
-          cache: "no-store",
-        });
-        const data = await res.json();
-        if (!cancelled) {
-          setWorkflowDetails(data.ok ? data.workflow : null);
-        }
-      } catch (err) {
-        console.error("Failed to load workflow details:", err);
-        if (!cancelled) setWorkflowDetails(null);
-      } finally {
-        if (!cancelled) setLoadingWorkflowDetails(false);
-      }
-    }
-    loadWorkflowDetails();
-    return () => {
-      cancelled = true;
-    };
-  }, [assistType, config.workflow_id]);
 
   // Load forms on mount
   useEffect(() => {
@@ -238,14 +328,6 @@ export default function AgentAssistNodeEditor({
   }
 
   const selectedWorkflow = workflows.find((w) => w.id === config.workflow_id);
-  const selectedWorkflowSlots = useMemo(() => {
-    const stages = workflowDetails?.stages || [];
-    return stages.flatMap((stage) =>
-      (stage.items || [])
-        .filter((item) => item.type === "slot" && item.slot_name)
-        .map((item) => ({ ...item, stageName: stage.name })),
-    );
-  }, [workflowDetails]);
   const selectedWebPageId = getSelectedWebPageId();
   const selectedWebPage = webPages.find((page) => page.id === selectedWebPageId);
   const selectedForm = forms.find((form) => form.id === config.form_id);
@@ -257,7 +339,6 @@ export default function AgentAssistNodeEditor({
     );
   }, [selectedForm]);
   const formDataConfig = config.form_data && typeof config.form_data === "object" ? config.form_data : {};
-  const workflowDataConfig = config.workflow_data && typeof config.workflow_data === "object" ? config.workflow_data : {};
 
   function updateFormDataField(variableName, patch) {
     const current = formDataConfig[variableName] || { source: "none", value: "" };
@@ -266,15 +347,6 @@ export default function AgentAssistNodeEditor({
     if (!nextEntry.source || nextEntry.source === "none") delete nextFormData[variableName];
     else nextFormData[variableName] = nextEntry;
     onChange({ ...config, form_data: nextFormData });
-  }
-
-  function updateWorkflowDataField(slotName, patch) {
-    const current = workflowDataConfig[slotName] || { source: "none", value: "" };
-    const nextEntry = { ...current, ...patch };
-    const nextWorkflowData = { ...workflowDataConfig };
-    if (!nextEntry.source || nextEntry.source === "none") delete nextWorkflowData[slotName];
-    else nextWorkflowData[slotName] = nextEntry;
-    onChange({ ...config, workflow_data: nextWorkflowData });
   }
 
   function handleWorkflowSelect(value) {
@@ -318,6 +390,28 @@ export default function AgentAssistNodeEditor({
       <Separator />
 
       <AssistantInviteSettings config={config} onChange={onChange} />
+      <div className="space-y-3">
+        <div>
+          <Label htmlFor={processIdInput}>{tUi("Offer a process during this call")}</Label>
+          <Input
+            id={processIdInput}
+            className="mt-1"
+            value={config.process_id || ""}
+            placeholder={tUi("Published process ID")}
+            onChange={event => handleChange("process_id", event.target.value)}
+          />
+        </div>
+        {config.process_id && (
+          <div className="flex items-center justify-between gap-2">
+            <Label htmlFor={autoStartInput}>{tUi("Open the first process form automatically")}</Label>
+            <Switch
+              id={autoStartInput}
+              checked={config.process_auto_start === true}
+              onCheckedChange={value => handleChange("process_auto_start", value)}
+            />
+          </div>
+        )}
+      </div>
 
       {/* Assist Type Selection */}
       <div className="space-y-3">
@@ -625,7 +719,7 @@ export default function AgentAssistNodeEditor({
 
           {/* Workflow Selection */}
           <div className="space-y-2">
-            <Label>{tUi("Workflow")}</Label>
+            <Label htmlFor={workflowSelectId}>{tUi("Workflow")}</Label>
             <p className="text-xs text-muted-foreground mb-2">{tUi("Select a workflow to guide agents through this call")}</p>
             {loadingWorkflows ? (
               <Skeleton className="h-10 w-full" />
@@ -634,7 +728,7 @@ export default function AgentAssistNodeEditor({
                 value={config.workflow_id || "none"}
                 onValueChange={handleWorkflowSelect}
               >
-                <SelectTrigger className={selectTriggerClassName}>
+                <SelectTrigger id={workflowSelectId} className={selectTriggerClassName}>
                   <SelectValue placeholder={tUi("Select a workflow...")} />
                 </SelectTrigger>
                 <SelectContent className={selectContentClassName}>
@@ -676,65 +770,12 @@ export default function AgentAssistNodeEditor({
           </div>
 
           {selectedWorkflow && (
-            <div className="space-y-3 rounded-lg border bg-muted/20 p-3">
-              <div>
-                <Label>{tUi("Workflow data prefill")}</Label>
-                <p className="text-xs text-muted-foreground">{tUi("Optional values to pass from call flow client state into matching workflow slot names. Values are stored under ")}<span className="font-mono">{tUi("workflow_data")}</span>{tUi(" and only slots defined by this workflow are applied.")}</p>
-              </div>
-              {loadingWorkflowDetails ? (
-                <Skeleton className="h-20 w-full" />
-              ) : selectedWorkflowSlots.length ? (
-                <div className="space-y-3">
-                  {selectedWorkflowSlots.map((slot) => {
-                    const entry = workflowDataConfig[slot.slot_name] || { source: "none", value: "" };
-                    const source = entry.source || "none";
-                    return (
-                      <div key={slot.id} className="space-y-2 rounded-md border bg-background p-3">
-                        <div className="flex min-w-0 flex-wrap items-center gap-2">
-                          <span className="min-w-0 truncate text-sm font-medium">{slot.label || slot.slot_name}</span>
-                          <Badge variant="outline" className="font-mono text-[10px]">{slot.slot_name}</Badge>
-                          <Badge variant="secondary" className="text-[10px]">{slot.slot_type || tUi("text")}</Badge>
-                          {slot.stageName && <Badge variant="outline" className="text-[10px]">{slot.stageName}</Badge>}
-                        </div>
-                        <div className="flex min-w-0 flex-col gap-1.5 md:flex-row md:items-start">
-                          <Select value={source} onValueChange={(value) => updateWorkflowDataField(slot.slot_name, { source: value, value: value === "none" ? "" : entry.value || "" })}>
-                            <SelectTrigger className="h-9 w-full md:w-[108px] md:shrink-0"><SelectValue /></SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="none">{tUi("None")}</SelectItem>
-                              <SelectItem value="static">{tUi("Static")}</SelectItem>
-                              <SelectItem value="variable">{tUi("Variable")}</SelectItem>
-                            </SelectContent>
-                          </Select>
-                          <div className="min-w-0 flex-1">
-                            {source === "variable" ? (
-                              <VariableInput
-                                value={entry.value || ""}
-                                onChange={(value) => updateWorkflowDataField(slot.slot_name, { source: "variable", value })}
-                                availableVariables={availableVariables}
-                                placeholder={tUi("{{customer_name}} or {{client_state.customer.name}}")}
-                                className="h-9"
-                              />
-                            ) : source === "static" ? (
-                              <Input
-                                type={slot.slot_type === "number" ? "number" : "text"}
-                                value={entry.value ?? ""}
-                                onChange={(e) => updateWorkflowDataField(slot.slot_name, { source: "static", value: e.target.value })}
-                                placeholder={tUi("Value to prefill")}
-                                className="h-9"
-                              />
-                            ) : (
-                              <div className="flex h-9 items-center text-xs text-muted-foreground">{tUi("Leave blank")}</div>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              ) : (
-                <div className="rounded-md border border-dashed p-3 text-xs text-muted-foreground">{tUi("This workflow has no slot items with slot names.")}</div>
-              )}
-            </div>
+            <WorkflowDataPrefill
+              key={selectedWorkflow.id}
+              config={config}
+              onChange={onChange}
+              availableVariables={availableVariables}
+            />
           )}
 
           {/* Auto-start */}
@@ -848,6 +889,33 @@ export default function AgentAssistNodeEditor({
           )}
 
           {/* Auto-send TTS — experimental, gated per user account */}
+          {experimentalFeaturesEnabled && config.enable_translation === true && (
+            <div className="space-y-2">
+              <Label htmlFor="assist-caller-language">{tUi("Caller language")}</Label>
+              <SpeechLanguageSelect id="assist-caller-language" label={tUi("Caller language")} value={callerSetting}
+                modes={[{value:"inherit", label:tUi("Use call flow / STT language")}, {value:"auto", label:tUi("Auto-detect")}]}
+                options={languages.filter(l => !["auto", "multi"].includes(l.code)).map(l => ({value:l.code, label:l.name, flag:l.flag}))}
+                onChange={value => handleChange("caller_language", value)} />
+              {!staticLanguage && <div className="grid gap-2">
+                <Label htmlFor="voice-override-language">{tUi("Voice override language")}</Label>
+                <SpeechLanguageSelect id="voice-override-language" label={tUi("Voice override language")} value={overrideLanguage}
+                  modes={[{value:"", label:tUi("Automatic")}]}
+                  options={languages.filter(l => concreteLanguage(l.code)).map(l => ({
+                    value:l.code, label:l.name + (callerVoices[concreteLanguage(l.code)] ? " ✓" : ""), flag:l.flag,
+                  }))}
+                  onChange={setOverrideLanguage} />
+              </div>}
+              <TranslationVoiceSelector id="caller-translation-voice" label={tUi("Caller translation voice")} language={voiceLanguage}
+                voiceApiKeyRef={config.caller_translation_voice_api_key_refs?.[voiceKey]}
+                onVoiceApiKeyRefChange={ref => handleChange("caller_translation_voice_api_key_refs", {...config.caller_translation_voice_api_key_refs, [voiceKey]:ref})}
+                value={callerVoices[voiceKey]} onChange={voice => {
+                  const next = {...callerVoices};
+                  if (voice) next[voiceKey] = voice; else delete next[voiceKey];
+                  handleChange("caller_translation_voices", next);
+                }} />
+              <p className="text-xs text-muted-foreground">{tUi("The agent language comes from the agent's speech language in their profile. Configure the streaming STT model to support both languages.")}</p>
+            </div>
+          )}
           {experimentalFeaturesEnabled && (
             <div className="flex items-center justify-between">
               <div className="space-y-0.5">

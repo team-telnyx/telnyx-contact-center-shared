@@ -1,3 +1,4 @@
+import { workflowAssistantApiKey } from "@/lib/ai/workflow-assistant-account.mjs";
 import { NextResponse } from "next/server";
 import { withPermission } from "@/lib/authz/guard";
 import { getPostgresPool } from "@/lib/postgres.mjs";
@@ -31,7 +32,8 @@ export const POST = withPermission("workflows:ai", async (request, context, auth
   if (!workflow.ai_assistant_id) return NextResponse.json({ error: "Assign an AI assistant to this workflow before running a voice test." }, { status: 400, headers });
 
   try {
-    const response = await widgetAiRequest(`/ai/assistants/${encodeURIComponent(workflow.ai_assistant_id)}`);
+    const apiKey = await workflowAssistantApiKey(workflow.ai_assistant_id);
+    const response = await widgetAiRequest(`/ai/assistants/${encodeURIComponent(workflow.ai_assistant_id)}`, { apiKey });
     const assistant = response.data || response;
     const token = issueAssistantCallSession({
       userId: String(authz.user.id),

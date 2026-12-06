@@ -31,6 +31,7 @@ async function PUT_handler(request, { params }, authz) {
             const maxSlots = normalizeMaxSlotsPerTurn(wt.max_slots_per_turn);
             return {
               type: "workflow_testing",
+              ...(wt.voice_api_key_ref ? {voice_api_key_ref:wt.voice_api_key_ref} : {}),
               voice: wt.voice || DEFAULT_WORKFLOW_TESTING_VOICE,
               sample_text: wt.sample_text || DEFAULT_WORKFLOW_TESTING_SAMPLE_TEXT,
               persona: normalizePersona(wt.persona),

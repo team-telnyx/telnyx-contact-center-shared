@@ -163,7 +163,8 @@ for(const ambiguous of [false,true])test(`CTI handset SIP evidence binds the fro
  await driveSaga(pool,f.saga.id,{provider:f.provider});await driveSaga(pool,f.saga.id,{provider:f.provider});
  assert.deepEqual(f.provider.calls.map(c=>c.operation),['manual_outbound_phone_dial']);
  const event={eventId:randomUUID(),eventType:'call.initiated',payload:{direction:'outgoing',state:'parked',connection_id:phone,call_control_id:'v3:origin-'+randomUUID(),call_session_id:randomUUID(),to:f.context.nativeOrigination.number}};
- const single=new pool.constructor({...pool.options,max:1,connectionTimeoutMillis:1000});
+ // pg-pool keeps password non-enumerable; spreading options drops CI SCRAM credentials.
+ const single=new pool.constructor({...pool.options,password:pool.options.password,max:1,connectionTimeoutMillis:1000});
  try{
  assert.equal((await applyHandsetOutbound(single,f.provider,event)).workItemId,f.intent.work_item_id);
  assert.equal(f.provider.calls.at(-1).operation,'handset_answer','Backend answers the outgoing SIP leg, not an incoming phone call');

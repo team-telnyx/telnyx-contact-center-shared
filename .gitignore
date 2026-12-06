@@ -13,6 +13,9 @@
 # testing
 /coverage
 
+# Local presentations, recordings and working materials
+/output/
+
 # next.js
 /.next/
 # Local build verification output and caches must not be scanned as source.

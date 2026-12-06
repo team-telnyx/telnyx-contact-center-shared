@@ -4,6 +4,7 @@
  */
 
 import { CALL_FLOW_NOISE_SUPPRESSION_ENGINES } from "./voice.js";
+import { processNodes, processHostNodes, allowedNode } from "../lib/processes/catalog.mjs";
 import { defaultWeekly } from "../lib/schedules/evaluator.mjs";
 
 export const NODE_CATEGORIES = {
@@ -32,7 +33,27 @@ export const NODE_COLORS = {
   [NODE_CATEGORIES.INTEGRATION]: "rgb(20 184 166)", // teal-500
 };
 
+const processEditorNodes = Object.fromEntries(
+  Object.entries({ ...processNodes, ...processHostNodes }).map(
+    ([id, [label, category, outputLabels]]) => [
+      id,
+      {
+        id,
+        label,
+        category,
+        outputLabels,
+        inputs: category === "initiator" ? 0 : 1,
+        outputs: outputLabels.length,
+        color: NODE_COLORS[category],
+        description: label,
+        config: {},
+        customEditor: "ProcessNodeEditor",
+      },
+    ],
+  ),
+);
 export const VOICE_FLOW_NODES = {
+  ...processEditorNodes,
   // INITIATOR NODES
   incoming_call: {
     id: "incoming_call",
@@ -2288,6 +2309,15 @@ export const VOICE_FLOW_NODES = {
   },
 
   // AGENT ASSIST - Configure AI agent assistance for calls
+  ai_decision: {
+    ...processEditorNodes.ai_decision,
+    icon: "IconBrain",
+    description: "Use Telnyx Decision Models to select a queue, priority and skills from the conversation. A configured fallback keeps routing available.",
+    outputEvents: [],
+    outputDescriptions: ["Validated routing decision", "Configured fallback on timeout, missing context or invalid response"],
+    customEditor: "AiDecisionNodeEditor",
+    config: { resultVariable: {type:"string",default:"ai_decision"}, timeout_ms: {type:"number",default:5000}, fallback_priority: {type:"number",default:3} },
+  },
   agent_assist: {
     id: "agent_assist",
     category: NODE_CATEGORIES.AI_INTEGRATION,
@@ -2739,9 +2769,10 @@ export const VOICE_FLOW_NODES = {
 /**
  * Get all nodes grouped by category
  */
-export function getNodesByCategory() {
+export function getNodesByCategory(kind,entry) {
   const grouped = {};
   Object.values(VOICE_FLOW_NODES).forEach((node) => {
+    if (!allowedNode(kind,node.id,entry)) return;
     if (!grouped[node.category]) {
       grouped[node.category] = [];
     }

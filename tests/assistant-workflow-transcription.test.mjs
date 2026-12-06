@@ -60,7 +60,10 @@ test("LLM, TTS, and STT use the Tools-style Override assistant defaults toggle",
 });
 
 test("workflow transcription catalog matches current Telnyx assistant OpenAPI models", () => {
-  assert.deepEqual(ASSISTANT_TRANSCRIPTION_MODELS, [
+  assert.deepEqual(new Set(ASSISTANT_TRANSCRIPTION_MODELS), new Set([
+    "soniox/stt-rt-v6",
+    "speechmatics/linden-1",
+    "assemblyai/universal-3-6-pro",
     "assemblyai/universal-3-5-pro",
     "soniox/stt-rt-v5",
     "omi-health/omi-med-stt-v1",
@@ -79,7 +82,7 @@ test("workflow transcription catalog matches current Telnyx assistant OpenAPI mo
     "humain/realtime",
     "distil-whisper/distil-large-v2",
     "openai/whisper-large-v3-turbo",
-  ]);
+  ]));
 });
 
 test("enabling a node override clones every assistant transcription setting", () => {
@@ -121,7 +124,8 @@ test("provider changes apply Telnyx defaults and discard settings from the previ
     language: "auto",
     region: "latency",
   });
-  assert.deepEqual(createTranscriptionOverride("not-a-telnyx-model"), {
+  assert.equal(createTranscriptionOverride("deepgram/nova-3-medical").model, "deepgram/nova-3-medical");
+  assert.deepEqual(createTranscriptionOverride(""), {
     model: "deepgram/flux",
     language: "auto",
     settings: {

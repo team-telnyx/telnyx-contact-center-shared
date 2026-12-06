@@ -1,4 +1,5 @@
 "use client";
+import {Tabs,TabsList,TabsTrigger} from "@/components/ui/tabs";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
@@ -66,6 +67,9 @@ export default function CallFlowsPage() {
   const tUi = useUiText();
   const router = useRouter();
   const assistantDestination = useAssistantEventDestinationConfirmation();
+  const [kind,setKind]=useState("call");
+  const [processOnly, setProcessOnly] = useState(false);
+  useEffect(()=>{const value=new URLSearchParams(window.location.search).get("kind");if(["app","call","process"].includes(value))setKind(value);},[]);
   const [flows, setFlows] = useState([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -90,6 +94,11 @@ export default function CallFlowsPage() {
         }
 
         // Screen access (admin.automations.call-app-flows) is enforced by the proxy and <ScreenGuard> (RBAC Phase 3).
+        const permissions = data.user.permissions || [];
+        if (permissions.includes("process_definitions:read") && !permissions.includes("call_flows:read") && !permissions.includes("*")) {
+          setProcessOnly(true);
+          setKind("process");
+        }
         setIsAuthorized(true);
       } catch (error) {
         console.error("Error checking authorization:", error);
@@ -109,6 +118,7 @@ export default function CallFlowsPage() {
         page: String(page),
         pageSize: String(pageSize),
       });
+      params.set("kind", kind);
       if (filterName) params.set("name", filterName);
 
       const res = await fetch(`/api/voice/flows?${params}`);
@@ -136,7 +146,7 @@ export default function CallFlowsPage() {
     if (isAuthorized) {
       loadFlows();
     }
-  }, [page, pageSize, filterName, isAuthorized]);
+  }, [page, pageSize, filterName, isAuthorized,kind]);
 
   async function handleCreate() {
     try {
@@ -144,7 +154,8 @@ export default function CallFlowsPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          name: "New Flow",
+          metadata: { flowKind: kind },
+          name: kind==="process"?"New Process":"New Flow",
           description: "",
           nodes: [],
           edges: [],
@@ -344,7 +355,7 @@ export default function CallFlowsPage() {
   const headerActions = <>
     <Can permission="call_flows:import"><Button variant="outline" size="sm" onClick={handleImport}>
       <IconUpload className="h-4 w-4 mr-2" />{tUi("Import")}</Button></Can>
-    <Can permission="call_flows:create"><Button size="sm" onClick={handleCreate}>
+    <Can permission={kind==="process"?"process_definitions:update":"call_flows:create"}><Button size="sm" onClick={handleCreate}>
       <IconPlus className="h-4 w-4 mr-2" />{tUi("Create Flow")}</Button></Can>
   </>;
 
@@ -353,6 +364,7 @@ export default function CallFlowsPage() {
       <AdminPageHeader title={tUi("Call & App Flows")} badges={<Badge variant="secondary">{total}{tUi(" flows")}</Badge>} actions={headerActions} />
       <AutomationsSectionPage activeId="call-app-flows">
         <div className="space-y-4">
+      <Tabs value={kind} onValueChange={v=>{setKind(v);setPage(1);}}><TabsList>{["call","app","process"].map(k=><TabsTrigger key={k} value={k} disabled={processOnly && k !== "process"}>{tUi({call:"Call",app:"App",process:"Process"}[k])}</TabsTrigger>)}</TabsList></Tabs>
       <Card className="w-full">
         <CardContent className="space-y-4 pt-6">
 
@@ -393,24 +405,38 @@ export default function CallFlowsPage() {
                 <TableHeader>
                   <TableRow>
                     <TableHead>{tUi("Name")}</TableHead>
-                    <TableHead>{tUi("Description")}</TableHead>
+                    <TableHead className="w-[min(28%,26rem)] min-w-32">{tUi("Description")}</TableHead>
                     <TableHead>{tUi("Initiator")}</TableHead>
                     <TableHead className="text-center">{tUi("Phone Numbers")}</TableHead>
                     <TableHead className="text-center">{tUi("Nodes")}</TableHead>
                     <TableHead>{tUi("Created")}</TableHead>
-                    <TableHead className="text-right">{tUi("Actions")}</TableHead>
+                    <TableHead className="sticky right-0 z-10 bg-card text-right">{tUi("Actions")}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {flows.map((flow) => (
                     <TableRow key={flow.id}>
-                      <TableCell className="font-medium">{flow.name}</TableCell>
-                      <TableCell className="text-muted-foreground">
-                        {flow.description || "-"}
+                      <TableCell className="max-w-64 font-medium whitespace-normal [overflow-wrap:anywhere]">{flow.name}</TableCell>
+                      <TableCell className="max-w-0 text-muted-foreground">
+                        {flow.description ? (
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <span tabIndex={0} className="block max-w-[26rem] cursor-help truncate">
+                                {flow.description}
+                              </span>
+                            </TooltipTrigger>
+                            <TooltipContent collisionPadding={8} className="max-w-[min(28rem,calc(100vw-1rem))]">
+                              <div className="max-h-[50vh] overflow-auto whitespace-pre-wrap [overflow-wrap:anywhere]">
+                                {flow.description}
+                              </div>
+                            </TooltipContent>
+                          </Tooltip>
+                        ) : "-"}
                       </TableCell>
                       <TableCell>
                         {(() => {
                           // Determine initiator type
+                          if(flow.metadata?.flowKind==="process")return <Badge variant="secondary">{tUi("Process")}</Badge>;
                           const initiatorNode = Array.isArray(flow.nodes)
                             ? flow.nodes.find(
                                 (node) =>
@@ -466,6 +492,7 @@ export default function CallFlowsPage() {
                       </TableCell>
                       <TableCell className="text-center">
                         {(() => {
+                          if (flow.phone_numbers_count === null) return tUi("Unavailable");
                           const phoneNumbers = Array.isArray(flow.phone_numbers)
                             ? flow.phone_numbers
                             : [];
@@ -520,7 +547,7 @@ export default function CallFlowsPage() {
                       <TableCell>
                         {new Date(flow.created_at).toLocaleDateString(tUi.locale)}
                       </TableCell>
-                      <TableCell className="whitespace-nowrap text-right">
+                      <TableCell className="sticky right-0 z-10 bg-card whitespace-nowrap text-right">
                         <div className="inline-flex items-center justify-end gap-2">
                           <button
                             type="button"

@@ -41,6 +41,9 @@ const nextConfig = {
   },
   distDir: process.env.NEXT_DIST_DIR || ".next",
   outputFileTracingIncludes: {
+    "/api/mcp": ["./content/help/**/*.mdx"],
+    "/api/admin/administration-chat": ["./content/help/**/*.mdx"],
+    "/*": ["./lib/wfm/**/*.mjs", "./lib/acd/channel-registry.mjs", "./lib/acd/skills.mjs", "./node_modules/papaparse/**/*"],
     "/api/contact-center/email/*/attachments/*/*": previewTracingIncludes,
     "/api/contact-center/interactions/*/conversation/email-drafts/*/attachments/*": previewTracingIncludes,
     "/api/contact-center/chat/*/attachments/*": previewTracingIncludes,
@@ -50,6 +53,9 @@ const nextConfig = {
   },
   // Configure body size limit for Server Actions (for profile picture uploads)
   experimental: {
+    // One-shot Docker builds never reuse this cache. Avoid writing gigabytes
+    // of compiler state into the production image; keep local caching enabled.
+    turbopackFileSystemCacheForBuild: process.env.CC_BUILD_CACHE !== "0",
     // Docker Desktop can expose many CPUs with a much smaller memory budget.
     // Bound page-generation workers only when the build explicitly opts in.
     ...(buildWorkers ? { cpus: buildWorkers } : {}),
@@ -73,6 +79,8 @@ const nextConfig = {
   async rewrites() {
     return {
       beforeFiles: [
+        { source: "/.well-known/oauth-authorization-server/api/mcp-identity", destination: "/api/mcp-identity/.well-known/openid-configuration" },
+        { source: "/.well-known/openid-configuration/api/mcp-identity", destination: "/api/mcp-identity/.well-known/openid-configuration" },
         {
           source: "/media/:path*",
           destination: "/api/media/:path*",
@@ -87,7 +95,7 @@ const nextConfig = {
   },
   // Server-side externals for Turbopack (Next.js 16+)
   // ws, bufferutil, utf-8-validate are needed for Telnyx WebSocket TTS
-  serverExternalPackages: ["pg", "pgpass", "pg-connection-string", "ws", "alawmulaw", "@google/genai", "bufferutil", "utf-8-validate"],
+  serverExternalPackages: ["oidc-provider", "pg", "pgpass", "pg-connection-string", "ws", "alawmulaw", "@google/genai", "bufferutil", "utf-8-validate"],
   // Turbopack configuration (used when not passing --webpack)
   turbopack: {
     root: process.cwd(),

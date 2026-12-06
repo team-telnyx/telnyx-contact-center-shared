@@ -7,9 +7,11 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
 import { Phone, PhoneIncoming, Clock, MicOff, Pause } from "lucide-react";
 import { IconPhone, IconRobot, IconMessageCircle, IconMail, IconMessage, IconBrandWhatsapp, IconVideo } from "@tabler/icons-react";
+import { activeJourneyId } from "@/lib/contact-center/active-journey-id.mjs";
 import { usesNativeLifecycle } from "@/lib/acd/channel-registry.mjs";
 import { getStatusDisplay } from "@/lib/call-status-utils";
 import AiConversationSheet from "./AiConversationSheet";
+import { CustomerJourneyShortcut } from "./InteractionActionGroup";
 import MessagingInteractionActions from "./MessagingInteractionActions";
 import VoiceInteractionActions from "./VoiceInteractionActions";
 import { matchesInteractionCall, voiceInteractionPhase } from "@/lib/telephony/interaction-controls.mjs";
@@ -146,6 +148,7 @@ function InteractionCard({
   interaction,
   isSelected,
   onSelect,
+  onOpenJourney,
   webrtcState,
   callState,
   onChanged,
@@ -154,6 +157,9 @@ function InteractionCard({
   const duration = useCallDuration(interaction);
   const incoming = useIncomingOffer(interaction, callState);
   if (!interaction) return null;
+  const journeyShortcut = onOpenJourney && activeJourneyId(interaction)
+    ? <CustomerJourneyShortcut onClick={() => onOpenJourney(interaction)} />
+    : null;
   if (interaction.channel === "email") return <InteractionCardFrame interaction={interaction} incoming={incoming} isSelected={isSelected} onSelect={onSelect} label={tUi("Email from {value0}", { value0: interaction.from_name||tUi("Email customer") })}
     className={cn("w-full rounded-lg border-2 bg-card p-2.5 text-left transition-all hover:shadow-lg",isSelected?"border-amber-500 shadow-lg ring-1 ring-amber-500/30":"border-amber-500/60 hover:border-amber-500")}
     >
@@ -165,7 +171,7 @@ function InteractionCard({
         <div className="mt-0.5 truncate text-xs text-muted-foreground">{interaction.attributes?.subject||tUi("Email")}</div>
       </div><span className="shrink-0 rounded border border-amber-500/25 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700 dark:text-amber-300">{incoming ? <IncomingLabel /> : ["ringing", "offered"].includes(interaction.state) ? tUi("Offered") : interaction.state === "wrapup" ? tUi("Wrap-up") : tUi("Active")}</span></div></div>
     </div>
-    <div className="flex items-center justify-between border-t border-amber-500/30 pt-2"><div className="flex items-center gap-1.5"><Clock className="size-3 text-amber-600"/><span className="font-mono text-xs font-semibold text-amber-700 dark:text-amber-300">{formatDuration(duration)}</span>{interaction.state!=="wrapup"&&<span className="text-xs text-amber-500">●</span>}</div><MessagingInteractionActions interaction={interaction} onChanged={onChanged}/></div>
+    <div className="flex items-center justify-between border-t border-amber-500/30 pt-2"><div className="flex items-center gap-1.5"><Clock className="size-3 text-amber-600"/><span className="font-mono text-xs font-semibold text-amber-700 dark:text-amber-300">{formatDuration(duration)}</span>{interaction.state!=="wrapup"&&<span className="text-xs text-amber-500">●</span>}</div><MessagingInteractionActions interaction={interaction} onChanged={onChanged}>{journeyShortcut}</MessagingInteractionActions></div>
   </InteractionCardFrame>;
   if (interaction.channel === "sms") return <InteractionCardFrame interaction={interaction} incoming={incoming} isSelected={isSelected} onSelect={onSelect} label={tUi("SMS from {value0}", { value0: interaction.from_name||interaction.customer_address||tUi("Mobile customer") })}
     className={cn("w-full rounded-lg border-2 bg-card p-2.5 text-left transition-all hover:shadow-lg",isSelected?"border-sky-500 shadow-lg ring-1 ring-sky-500/30":"border-sky-500/60 hover:border-sky-500")}
@@ -178,7 +184,7 @@ function InteractionCard({
         <div className="mt-0.5 truncate text-xs text-muted-foreground">{interaction.attributes?.number_name?tUi("SMS · {value0}", { value0: interaction.attributes.number_name }):interaction.attributes?.business_number?tUi("SMS · {value0}", { value0: interaction.attributes.business_number }):tUi("SMS")}</div>
       </div><span className="shrink-0 rounded border border-sky-500/25 bg-sky-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-sky-700 dark:text-sky-300">{incoming ? <IncomingLabel /> : ["ringing", "offered"].includes(interaction.state) ? tUi("Offered") : interaction.state === "wrapup" ? tUi("Wrap-up") : tUi("Active")}</span></div></div>
     </div>
-    <div className="flex items-center justify-between border-t border-sky-500/30 pt-2"><div className="flex items-center gap-1.5"><Clock className="size-3 text-sky-600"/><span className="font-mono text-xs font-semibold text-sky-700 dark:text-sky-300">{formatDuration(duration)}</span>{interaction.state!=="wrapup"&&<span className="text-xs text-sky-500">●</span>}</div><MessagingInteractionActions interaction={interaction} onChanged={onChanged}/></div>
+    <div className="flex items-center justify-between border-t border-sky-500/30 pt-2"><div className="flex items-center gap-1.5"><Clock className="size-3 text-sky-600"/><span className="font-mono text-xs font-semibold text-sky-700 dark:text-sky-300">{formatDuration(duration)}</span>{interaction.state!=="wrapup"&&<span className="text-xs text-sky-500">●</span>}</div><MessagingInteractionActions interaction={interaction} onChanged={onChanged}>{journeyShortcut}</MessagingInteractionActions></div>
   </InteractionCardFrame>;
   if (interaction.channel === "whatsapp") return <InteractionCardFrame interaction={interaction} incoming={incoming} isSelected={isSelected} onSelect={onSelect} label={tUi("WhatsApp from {value0}", { value0: interaction.from_name||interaction.customer_address||tUi("WhatsApp customer") })}
     className={cn("w-full rounded-lg border-2 bg-card p-2.5 text-left transition-all hover:shadow-lg",isSelected?"border-green-600 shadow-lg ring-1 ring-green-600/30":"border-green-600/60 hover:border-green-600")}
@@ -191,7 +197,7 @@ function InteractionCard({
         <div className="mt-0.5 truncate text-xs text-muted-foreground">{interaction.attributes?.number_name?tUi("WhatsApp · {value0}", { value0: interaction.attributes.number_name }):interaction.attributes?.business_number?tUi("WhatsApp · {value0}", { value0: interaction.attributes.business_number }):tUi("WhatsApp")}</div>
       </div><span className="shrink-0 rounded border border-green-600/25 bg-green-600/10 px-1.5 py-0.5 text-[10px] font-semibold text-green-700 dark:text-green-300">{incoming ? <IncomingLabel /> : ["ringing", "offered"].includes(interaction.state) ? tUi("Offered") : interaction.state === "wrapup" ? tUi("Wrap-up") : tUi("Active")}</span></div></div>
     </div>
-    <div className="flex items-center justify-between border-t border-green-600/30 pt-2"><div className="flex items-center gap-1.5"><Clock className="size-3 text-green-600"/><span className="font-mono text-xs font-semibold text-green-700 dark:text-green-300">{formatDuration(duration)}</span>{interaction.state!=="wrapup"&&<span className="text-xs text-green-600">●</span>}</div><MessagingInteractionActions interaction={interaction} onChanged={onChanged}/></div>
+    <div className="flex items-center justify-between border-t border-green-600/30 pt-2"><div className="flex items-center gap-1.5"><Clock className="size-3 text-green-600"/><span className="font-mono text-xs font-semibold text-green-700 dark:text-green-300">{formatDuration(duration)}</span>{interaction.state!=="wrapup"&&<span className="text-xs text-green-600">●</span>}</div><MessagingInteractionActions interaction={interaction} onChanged={onChanged}>{journeyShortcut}</MessagingInteractionActions></div>
   </InteractionCardFrame>;
   if (interaction.channel === "video") return <InteractionCardFrame interaction={interaction} incoming={incoming} isSelected={isSelected} onSelect={onSelect} label={tUi("Video call with {value0}", { value0: interaction.from_name||tUi("Website visitor") })}
     className={cn("w-full rounded-lg border-2 bg-card p-2.5 text-left transition-all hover:shadow-lg",isSelected?"border-rose-500 shadow-lg ring-1 ring-rose-500/30":"border-rose-500/60 hover:border-rose-500")}
@@ -204,7 +210,7 @@ function InteractionCard({
         <div className="mt-0.5 truncate text-xs text-muted-foreground">{tUi("Web video call")}</div>
       </div><span className="shrink-0 rounded border border-rose-500/25 bg-rose-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-rose-700 dark:text-rose-300">{incoming ? <IncomingLabel /> : ["ringing", "offered"].includes(interaction.state) ? tUi("Offered") : interaction.state === "wrapup" ? tUi("Wrap-up") : tUi("Active")}</span></div></div>
     </div>
-    <div className="flex items-center justify-between border-t border-rose-500/30 pt-2"><div className="flex items-center gap-1.5"><Clock className="size-3 text-rose-600"/><span className="font-mono text-xs font-semibold text-rose-700 dark:text-rose-300">{formatDuration(duration)}</span>{interaction.state!=="wrapup"&&<span className="text-xs text-rose-500">●</span>}</div><MessagingInteractionActions interaction={interaction} onChanged={onChanged}/></div>
+    <div className="flex items-center justify-between border-t border-rose-500/30 pt-2"><div className="flex items-center gap-1.5"><Clock className="size-3 text-rose-600"/><span className="font-mono text-xs font-semibold text-rose-700 dark:text-rose-300">{formatDuration(duration)}</span>{interaction.state!=="wrapup"&&<span className="text-xs text-rose-500">●</span>}</div><MessagingInteractionActions interaction={interaction} onChanged={onChanged}>{journeyShortcut}</MessagingInteractionActions></div>
   </InteractionCardFrame>;
   if (interaction.channel === "chat") return <InteractionCardFrame interaction={interaction} incoming={incoming} isSelected={isSelected} onSelect={onSelect} label={tUi("Chat with {value0}", { value0: interaction.from_name||tUi("Website visitor") })}
     className={cn("w-full rounded-lg border-2 bg-card p-2.5 text-left transition-all hover:shadow-lg",isSelected?"border-teal-500 shadow-lg ring-1 ring-teal-500/30":"border-teal-500/60 hover:border-teal-500")}
@@ -217,7 +223,7 @@ function InteractionCard({
         <div className="mt-0.5 truncate text-xs text-muted-foreground">{interaction.attributes?.handoff?tUi("AI handoff · Web chat"):tUi("Web chat")}</div>
       </div><span className="shrink-0 rounded border border-teal-500/25 bg-teal-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-teal-700 dark:text-teal-300">{incoming ? <IncomingLabel /> : ["ringing", "offered"].includes(interaction.state) ? tUi("Offered") : interaction.state === "wrapup" ? tUi("Wrap-up") : tUi("Active")}</span></div></div>
     </div>
-    <div className="flex items-center justify-between border-t border-teal-500/30 pt-2"><div className="flex items-center gap-1.5"><Clock className="size-3 text-teal-600"/><span className="font-mono text-xs font-semibold text-teal-700 dark:text-teal-300">{formatDuration(duration)}</span>{interaction.state!=="wrapup"&&<span className="text-xs text-teal-500">●</span>}</div><MessagingInteractionActions interaction={interaction} onChanged={onChanged}/></div>
+    <div className="flex items-center justify-between border-t border-teal-500/30 pt-2"><div className="flex items-center gap-1.5"><Clock className="size-3 text-teal-600"/><span className="font-mono text-xs font-semibold text-teal-700 dark:text-teal-300">{formatDuration(duration)}</span>{interaction.state!=="wrapup"&&<span className="text-xs text-teal-500">●</span>}</div><MessagingInteractionActions interaction={interaction} onChanged={onChanged}>{journeyShortcut}</MessagingInteractionActions></div>
   </InteractionCardFrame>;
 
   // Get WebRTC status if available
@@ -390,7 +396,7 @@ function InteractionCard({
             <span className="text-orange-500 text-xs">●</span>
           )}
         </div>
-        <VoiceInteractionActions interaction={interaction} callState={callState}/>
+        <VoiceInteractionActions interaction={interaction} callState={callState}>{journeyShortcut}</VoiceInteractionActions>
       </div>
     </InteractionCardFrame>
   );
@@ -400,6 +406,7 @@ export function InteractionsList({
   interactions,
   selectedId,
   onSelect,
+  onOpenJourney,
   webrtcCallState,
   currentUsername,
   onChanged,
@@ -463,6 +470,7 @@ export function InteractionsList({
                   interaction={interaction}
                   isSelected={selectedId === interaction.id}
                   onSelect={onSelect}
+                  onOpenJourney={onOpenJourney}
                   webrtcState={webrtcState}
                   callState={webrtcCallState}
                   onChanged={onChanged}

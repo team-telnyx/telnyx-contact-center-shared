@@ -1,3 +1,4 @@
+import {decodeCallMedia} from "../lib/speech/streaming-pcm.mjs";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
@@ -418,4 +419,15 @@ test("provider STT socket ALSO reconnects after a mid-call abnormal closure (cod
   // deadOnArrival still logged (useful diagnostic distinction between the
   // two failure modes) but no longer gates whether reconnect happens.
   assert.match(source, /deadOnArrival,\s*\n\s*shouldReconnect,\s*\n\s*willReconnect,/);
+});
+
+test("standalone PCM models convert the actual G.711 leg codec to 16 kHz linear PCM", () => {
+  const config = telnyxSttConfigForMediaCodec({input_format:"linear16", sample_rate:16000}, "PCMA", 8000);
+  assert.equal(config.input_format, "linear16");
+  assert.equal(config.media_sample_rate, 8000);
+  assert.equal(config.sample_rate, 16000);
+  const bytes = Buffer.from([0xd5, 0x55]);
+  const pcm = decodeCallMedia(bytes, config.stream_codec, config.media_sample_rate, config.sample_rate);
+  assert.deepEqual([0,2,4,6].map(index => pcm.readInt16LE(index)), [8,0,-8,-8]);
+  assert.equal(decodeCallMedia(Buffer.from([255]), "PCMU", 8000, 16000).readInt16LE(0), 0);
 });

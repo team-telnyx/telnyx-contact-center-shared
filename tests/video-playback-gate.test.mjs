@@ -40,14 +40,23 @@ test("an empty room has a bounded admission timeout", async t => {
   await new Promise(resolve => setImmediate(resolve));
   t.mock.timers.tick(45000); await pending;
 });
-test("avatar media acknowledgement follows downstream playback and is not sent after teardown", async () => {
-  const client = new TelnyxAvatarClient(); const sent = [];
-  client.pc = { connectionState: "connected" }; client.stream = { getTracks: () => [{ readyState: "live" }, { readyState: "live" }] };
-  client.video = { play: async () => {}, readyState: 2 }; client.send = message => sent.push(message.type);
-  let release; client.beforeMediaReady = () => new Promise(resolve => { release = resolve; });
-  const pending = client.acknowledgeMedia(); await new Promise(resolve => setImmediate(resolve));
-  assert.deepEqual(sent, []); release(); await pending; assert.deepEqual(sent, ["avatar.media.ready"]);
-  client.mediaReady = false;
-  const stopped = client.acknowledgeMedia(); await new Promise(resolve => setImmediate(resolve));
-  client.generation++; release(); await stopped; assert.equal(sent.length, 1);
+test("the complete WebRTC offer waits for downstream playback and is cancelled on teardown", async t => {
+  const globals = {
+    MediaStream: class {}, RTCRtpSender: { getCapabilities: () => ({ codecs: [] }) },
+    RTCPeerConnection: class {
+      iceGatheringState = "complete";
+      addTransceiver() { return {}; }
+      async createOffer() { return { type: "offer", sdp: "v=0\r\na=candidate:1 1 udp 1 127.0.0.1 1234 typ relay\r\n" }; }
+      async setLocalDescription(offer) { this.localDescription = offer; }
+    },
+  };
+  for (const [name, value] of Object.entries(globals)) { const previous = globalThis[name]; globalThis[name] = value; t.after(() => { if (previous) globalThis[name] = previous; else delete globalThis[name]; }); }
+  for (const cancelled of [false, true]) {
+    const client = new TelnyxAvatarClient(); client.transport = "webrtc"; client.avatarEnabled = true;
+    client.microphone = { getAudioTracks: () => [{}] };
+    let release; const sent = []; client.beforeConnect = () => new Promise(resolve => { release = resolve; }); client.send = message => sent.push(message.type);
+    const pending = client.prepareWebRtc({ ice_servers: [] }, client.generation); await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(sent, []); if (cancelled) client.generation++; release(); await pending; clearTimeout(client.connectionTimer);
+    assert.deepEqual(sent, cancelled ? [] : ["webrtc.offer"]);
+  }
 });

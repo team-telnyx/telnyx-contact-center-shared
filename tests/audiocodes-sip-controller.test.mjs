@@ -7,6 +7,17 @@ const request=(method,n=1,body='')=>({start:`${method} sip:phone@test SIP/2.0`,h
 const answer=(m,code=200,body='')=>({...structuredClone(m),start:`SIP/2.0 ${code} OK`,headers:m.headers.map(([k,v])=>[k,k==='To'?v+';tag=phone':k==='Contact'?'<sip:phone@test>':v]),body});
 const sdp='v=0\r\no=peer 1 2 IN IP4 127.0.0.1\r\ns=call\r\nc=IN IP4 127.0.0.1\r\nt=0 0\r\nm=audio 4000 RTP/AVP 0\r\na=sendrecv\r\n';
 
+test('SIP observations distinguish locally initiated hold from remote hold',()=>{
+ const sent=[];const s=new SipPhoneSession({phone:{id:'p'},host:'127.0.0.1',port:5070,toPhone:m=>sent.push(structuredClone(m)),toProvider:m=>sent.push(structuredClone(m))});
+ const invite=request('INVITE',1,sdp);s.observe('provider',invite);s.observe('phone',answer(invite,200,sdp));s.observe('provider',request('ACK',1));
+ const remote=request('INVITE',2,withDirection(sdp,'sendonly',3));remote.headers=remote.headers.map(([k,v])=>[k,k==='To'?`${v};tag=phone`:v]);
+ s.observe('provider',remote);s.observe('phone',answer(remote,200,withDirection(sdp,'recvonly',3)));s.observe('provider',request('ACK',2));
+ assert.equal(s.snapshot().call[0].CallState,'held');assert.equal(s.snapshot().call[0].LocalHeld,false);
+ const local=request('INVITE',20,withDirection(sdp,'sendonly',4));local.headers=local.headers.map(([k,v])=>[k,k==='From'?'<sip:phone@test>;tag=phone':k==='To'?'<sip:remote@test>;tag=remote':v]);
+ s.observe('phone',local);s.observe('provider',answer(sent.at(-1),200,withDirection(sdp,'recvonly',4)));
+ assert.equal(s.snapshot().call[0].LocalHeld,true);s.close();
+});
+
 test('a post-restart registrar probe cannot conceal a missing registration binding',()=>{
  const phone=[],provider=[];const s=new SipPhoneSession({phone:{id:'p'},host:'127.0.0.1',port:5070,toPhone:m=>phone.push(m),toProvider:m=>provider.push(m)});
  const options=request('OPTIONS',11);options.headers.push(['Via','SIP/2.0/TCP phone;branch=z9hG4bK-probe']);

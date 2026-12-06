@@ -12,6 +12,8 @@ import { getPostgresPool } from "@/lib/postgres.mjs";
 import { syncWorkflowInsights, deleteWorkflowInsights } from "@/lib/telnyx-insights";
 import { agentAssistRuntimePayload, workflowLogger } from "@/lib/agent-assist/logging.mjs";
 
+import { validateTurnAnalysis, TurnAnalysisConfigError } from "@/lib/agent-assist/turn-analysis-config.mjs";
+import { validateLinkedDictionary } from "@/lib/agent-assist/turn-analysis-settings.mjs";
 import { withPermission } from "@/lib/authz/guard";
 function normalizeWorkflowDataActionButtons(buttons) {
   if (!Array.isArray(buttons)) return [];
@@ -158,6 +160,18 @@ async function PUT_handler(request, { params }) {
     if (is_active !== undefined) {
       updates.push(`is_active = $${paramIndex++}`);
       values.push(is_active);
+    }
+    if (body.turn_analysis !== undefined) {
+      let config;
+      try {
+        config = validateTurnAnalysis(body.turn_analysis);
+        await validateLinkedDictionary(pool, id, config);
+      } catch (error) {
+        if (!(error instanceof TurnAnalysisConfigError)) throw error;
+        return NextResponse.json({ error: error.message }, { status: 400 });
+      }
+      updates.push(`turn_analysis = $${paramIndex++}::jsonb`);
+      values.push(JSON.stringify(config));
     }
     if (data_action_buttons !== undefined) {
       updates.push(`data_action_buttons = $${paramIndex++}`);

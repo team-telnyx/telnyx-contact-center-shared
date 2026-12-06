@@ -181,7 +181,7 @@ async function PUT_handler(request, { params }) {
       if (!selection.resolved) {
         await client.query(
           `UPDATE aa_workflow_item_status
-           SET status = 'completed',
+           SET status = 'completed', is_correction = FALSE,
                completed_at = NOW(),
                completed_by = 'agent',
                extracted_value = $1,

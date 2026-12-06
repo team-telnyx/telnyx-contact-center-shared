@@ -30,7 +30,7 @@ export default function ConferenceAiControls({ ai, config, role, agentConnected,
   const visionControls = controls && (role !== "agent" || vision?.agentControls);
   const status = tUi(ai?.desiredState === "muted" ? "Visible, muted" : ai?.state === "connected" ? "Active" : ai?.state === "audio_only" ? "Audio only" : ai?.state === "failed" ? "Unavailable" : ai?.state === "stopped" ? "Stopped" : "Connecting…");
   const paletteStyle = videoToolbarPalette(palette);
-  const sourceStatus = tUi(ai?.vision?.uploadStage ? "Analyzing uploaded image…" : ai?.vision?.transitioning ? "Changing Vision source…" : effective ? "Vision source" : "Vision paused");
+  const sourceStatus = tUi(ai?.vision?.uploadStage === "awaiting_speech" ? "Image ready. Ask your question aloud." : ai?.vision?.uploadStage ? "Analyzing uploaded image…" : ai?.vision?.transitioning ? "Changing Vision source…" : effective ? "Vision source" : "Vision paused");
   const separator = <span aria-hidden="true" className="my-1 w-px self-stretch bg-border" />;
   const imageDisabled = busy || ai?.desiredState !== "active" || ai?.vision?.transitioning || Boolean(ai?.vision?.uploadStage);
   async function action(body) {
@@ -92,7 +92,7 @@ export default function ConferenceAiControls({ ai, config, role, agentConnected,
         </Popover>
       </>}
       {visionControls && <>
-        {vision.mode === "live" && <ToolbarButton label={tUi("Analyze current frame")} disabled={!effective || imageDisabled} onClick={() => action({ action: "analyze" })}><IconFocus2 /></ToolbarButton>}
+        {vision.mode === "live" && ai?.vision?.textInput !== false && <ToolbarButton label={tUi("Analyze current frame")} disabled={!effective || imageDisabled} onClick={() => action({ action: "analyze" })}><IconFocus2 /></ToolbarButton>}
         <ToolbarButton label={tUi("Send image to Vision")} disabled={imageDisabled} onClick={() => imageInput.current?.click()}><IconPhotoUp /></ToolbarButton>
         <input ref={imageInput} className="hidden" type="file" accept="image/jpeg,image/png,image/webp" disabled={imageDisabled} onChange={e => { upload(e.target.files?.[0]); e.target.value = ""; }} />
       </>}

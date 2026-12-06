@@ -81,3 +81,58 @@ test("set_variable evaluation failure reaches its catch block with the flow id",
   assert.deepEqual(events[0][4], { error: "expression exploded" });
   assert.equal(events[0][7], "flow-1");
 });
+
+test("missing generated lookup filters and HTTP inputs take the error exit before sending a request", async () => {
+  for (const [type, inputTemplate, config] of [
+    ["data_action", "database0", { dataSource: "contacts", action: "list", queryParams: { email: "" } }],
+    ["data_action", "database3", { dataSource: "kb_articles", action: "list", queryParams: { q: "{{request_payload.subject}}" } }],
+    ["http_request_action", "http2", { method: "GET", queryParams: { case_id: " " } }],
+    ["http_request_action", "form3", { method: "POST", bodyType: "params", bodyParams: { subject: "Test" } }],
+  ]) {
+    const { engine, events } = await loadEngine();
+    const node = nodeOf(type, config);
+    node.data.inputTemplate = inputTemplate;
+    const result = await engine.executeFlowNode(node, "call-1", {}, executionState);
+    assert.equal(result.success, false);
+    assert.equal(result.output, 1);
+    assert.match(result.error, /Missing request input/);
+    assert.equal(events.at(-1).at(-1), executionState.flowId);
+  }
+});
+
+test("free-form Copilot requests never silently drop a filter or send an empty input", async () => {
+  for (const queryParams of [
+    {}, { page: "1", pageSize: "50" }, { email: " " }, { email: "{{form_payload.email}}" },
+    { company: "QA", email: "" }, { unused_filter: "anything" },
+  ]) {
+    const { engine } = await loadEngine();
+    const node = nodeOf("data_action", { dataSource: "contacts", action: "list", queryParams });
+    node.data.copilot = true;
+    const result = await engine.executeFlowNode(node, "call-1", {}, executionState);
+    assert.equal(result.output, 1);
+    assert.match(result.error, /Missing request input: queryParams/);
+  }
+  const { engine } = await loadEngine();
+  const node = nodeOf("http_request_action", { method: "GET", queryParams: { case_id: "" } });
+  node.data.copilot = true;
+  assert.equal((await engine.executeFlowNode(node, "call-1", {}, executionState)).output, 1);
+});
+
+test("generated writes reject blank fields, missing template keys and unresolved record IDs before I/O", async () => {
+  for (const [action, fields, recordId, expected] of [
+    ["create", { first_name: "Alex", email_address_1: "{{form_payload.email}}" }, "", "fields.email_address_1"],
+    ["create", { first_name: "Alex" }, "", "fields.email_address_1"],
+    ["create", { first_name: "", email_address_1: "alex@example.invalid" }, "", "fields.first_name"],
+    ["update", { phone: "  " }, "contact", "fields.phone"],
+    ["update", { phone: "1234" }, "{{form_payload.id}}", "recordId"],
+    ["read", {}, "", "recordId"],
+  ]) {
+    const { engine } = await loadEngine();
+    const node = nodeOf("data_action", { dataSource: "contacts", action, fields, recordId });
+    node.data.copilot = true;
+    if (action === "create") node.data.inputTemplate = "form0";
+    const result = await engine.executeFlowNode(node, "call-1", {}, executionState);
+    assert.equal(result.output, 1);
+    assert.equal(result.error, "Missing request input: " + expected);
+  }
+});

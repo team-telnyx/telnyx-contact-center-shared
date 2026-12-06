@@ -11,6 +11,8 @@
  * Without step parameter, deletes everything at once (legacy mode).
  */
 
+import { workflowAssistantApiKey } from "@/lib/ai/workflow-assistant-account.mjs";
+import { withInsightsApiKey } from "@/lib/ai/insights-account-context.mjs";
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/app/api/auth/[...nextauth]/route";
@@ -101,14 +103,6 @@ async function DELETE_handler(request, { params }) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const apiKey = process.env.TELNYX_API_KEY;
-    if (!apiKey) {
-      return NextResponse.json(
-        { error: "Missing TELNYX_API_KEY" },
-        { status: 500 }
-      );
-    }
-
     const { id: workflowId } = await params;
     const { searchParams } = new URL(request.url);
     const step = searchParams.get("step");
@@ -136,13 +130,16 @@ async function DELETE_handler(request, { params }) {
       );
     }
 
+    const apiKey = await workflowAssistantApiKey(workflow.ai_assistant_id, {db: pool, allowInsightFallback: true});
+    if (!apiKey) return NextResponse.json({error: "Missing TELNYX_API_KEY"}, {status: 500});
+
     // Step-by-step deletion mode
     if (step) {
-      return handleStepDeletion(step, workflow, workflowId, apiKey, pool);
+      return withInsightsApiKey(apiKey, () => handleStepDeletion(step, workflow, workflowId, apiKey, pool));
     }
 
     // Legacy mode: delete everything at once
-    return handleFullDeletion(workflow, workflowId, apiKey, pool);
+    return withInsightsApiKey(apiKey, () => handleFullDeletion(workflow, workflowId, apiKey, pool));
 
   } catch (err) {
     workflowLogger.error("admin_workflow_error", { ...agentAssistRuntimePayload({ workflowId: typeof workflowId !== "undefined" ? workflowId : undefined, stageId: typeof stageId !== "undefined" ? stageId : undefined, itemId: typeof itemId !== "undefined" ? itemId : undefined, error: typeof error !== "undefined" ? error : typeof err !== "undefined" ? err : typeof syncErr !== "undefined" ? syncErr : undefined }) });

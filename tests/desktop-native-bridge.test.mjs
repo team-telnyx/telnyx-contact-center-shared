@@ -83,3 +83,51 @@ test('native status reports allowlisted network diagnostics without driver secre
   assert.equal((await c.command({phoneId:'p',action:'status'})).networkError,undefined);
  }finally{await c.stop();}
 });
+
+test('Yealink confirmed commands reuse bounded health and return callback state immediately',async()=>{
+ const phone={id:'y',vendor:'yealink',ip_address:'127.0.0.1',event_token:'a'.repeat(64)};let reads=0,url;
+ const driver={status:async()=>{reads++;return{ok:true,registration:'registered'};},hold:async()=>{await fetch(url+'&event=held&id=4');return{ok:true};},resume:async()=>{await fetch(url+'&event=resumed&id=4');return{ok:true};}};
+ const c=await startNativeController({getPhones:async()=>[phone],host:'127.0.0.1',port:0,drivers:{yealink:driver}});
+ url=`http://127.0.0.1:${c.eventPort}/phone-events/y?token=${phone.event_token}`;
+ try{
+  await c.refresh();await fetch(url+'&event=incoming&id=4');await fetch(url+'&event=connected&id=4');
+  assert.equal(nativePhoneState(await c.command({phoneId:'y',action:'hold',callRef:'4'})).isHeld,true);
+  assert.equal(nativePhoneState(await c.command({phoneId:'y',action:'resume',callRef:'4'})).status,'active');
+  assert.equal(nativePhoneState(await c.command({phoneId:'y',action:'status'})).status,'active');
+  assert.equal(reads,1,'No extra web-login/registration scrape for confirmed call controls');
+ }finally{await c.stop();}
+});
+test('Poly post-command snapshot and change events use call-only reads, preserving registration',async()=>{
+ const phone={id:'p',vendor:'polycom'};const reads=[],events=[];let held=false,fail=false;
+ const driver={status:async(_p,options)=>{reads.push(options.includeRegistration);return fail?{ok:false}:{ok:true,call:[{Ref:'42',CallState:held?'held':'active'}],...(options.includeRegistration?{registration:'registered'}:{})};},hold:async()=>{held=true;return{ok:true};},resume:async()=>{held=false;fail=true;return{ok:true};}};
+ const c=await startNativeController({getPhones:async()=>[phone],host:'127.0.0.1',port:0,drivers:{polycom:driver},onEvent:e=>events.push(e)});
+ try{
+  await c.refresh();
+  const result=await c.command({phoneId:'p',action:'hold',callRef:'42'});
+  assert.equal(nativePhoneState(result).isHeld,true);assert.equal(result.registration,'registered');
+  assert.deepEqual(reads,[true,false]);assert.equal(events.filter(e=>e.name==='native_state_changed').length,2);
+  await c.command({phoneId:'p',action:'status'});assert.equal(reads.length,2,'Push-triggered status reuses the just-read snapshot');
+  const accepted=await c.command({phoneId:'p',action:'resume',callRef:'42'});
+  assert.deepEqual(accepted,{ok:true},'A failed post-read must not invite retrying an accepted mutation');
+ }finally{await c.stop();}
+});
+test('a slow phone does not block observations from other phones or accumulate background reads',async()=>{
+ let release,slowReads=0,fastReads=0;const pending=new Promise(r=>{release=r;});
+ const phones=[{id:'slow',vendor:'polycom'},{id:'fast',vendor:'polycom'}];
+ const c=await startNativeController({getPhones:async()=>phones,host:'127.0.0.1',port:0,drivers:{polycom:{status:async p=>{if(p.id==='slow'){slowReads++;await pending;}else fastReads++;return{ok:true,call:[{Ref:p.id,CallState:'active'}]};}}}});
+ try{
+  const poll=c.refresh();await new Promise(r=>setTimeout(r,1200));
+  assert.equal(slowReads,1);assert.ok(fastReads>=2,'Fast phone must keep observing while another device is stalled');
+  release();await poll;
+ }finally{release();await c.stop();}
+});
+
+test('a changed device identity cannot reuse another handset call observation',async()=>{
+ let phone={id:'p',vendor:'polycom',ip_address:'127.0.0.1'},actions=0;
+ const c=await startNativeController({getPhones:async()=>[phone],host:'127.0.0.1',port:0,drivers:{polycom:{status:async()=>({ok:true,call:[{Ref:'42',CallState:'active'}]}),hold:async()=>{actions++;return{ok:true};}}}});
+ try{
+  await c.refresh();phone={...phone,ip_address:'127.0.0.2'};
+  assert.equal((await c.command({phoneId:'p',action:'hold',callRef:'42'})).ok,false);
+  assert.equal(actions,0);
+ }finally{await c.stop();}
+});

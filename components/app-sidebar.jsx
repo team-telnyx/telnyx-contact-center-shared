@@ -87,7 +87,7 @@ export function AppSidebar({ hideNav, className, ...props }) {
             </SidebarMenu>
           </SidebarHeader>
 
-          <SidebarContent className="scrollbar-none p-3">
+          <SidebarContent className="overflow-hidden p-3">
             {!hideNav &&
               (loading ? (
                 <div className="flex flex-col gap-3">

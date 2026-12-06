@@ -5,11 +5,11 @@
  * Also checks for pending AI handoff data and applies it to the session.
  */
 
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 import { getPostgresPool } from "@/lib/postgres.mjs";
-import { applyPendingAiHandoff, broadcastAiHandoffToAgent, recalculateCurrentStage } from "@/lib/agent-assist/ai-handoff-processor";
+import { applyPendingAiHandoff, broadcastAiHandoffToAgent, recalculateCurrentStage, enrichPreparedHandoff } from "@/lib/agent-assist/ai-handoff-processor";
 import { buildWorkflowPrefillFromClientState } from "@/lib/agent-assist/workflow-prefill";
 import { runAndPersistSlotMcpBindings } from "@/lib/agent-assist/slot-mcp-execute";
 import { agentAssistRuntimePayload, handoffLogger, workflowLogger } from "@/lib/agent-assist/logging.mjs";
@@ -115,7 +115,7 @@ async function POST_handler(request) {
 
     // Verify workflow exists and is active
     const { rows: [workflow] } = await pool.query(
-      `SELECT id, name, is_active FROM aa_workflows WHERE id = $1`,
+      `SELECT id, name, is_active, turn_analysis FROM aa_workflows WHERE id = $1`,
       [workflowId]
     );
 
@@ -179,10 +179,13 @@ async function POST_handler(request) {
       // If the previous session was 'completed', fully reset progress.
       const { rows: [workflowSession] } = await client.query(
         `INSERT INTO aa_workflow_sessions 
-         (work_item_id, workflow_id, current_stage_id, status, started_at, slots_filled, completion_percentage)
-         VALUES ($1, $2, $3, 'in_progress', NOW(), $4::jsonb, 0)
+         (work_item_id, workflow_id, current_stage_id, status, started_at, slots_filled, completion_percentage, adaptive_assist)
+         VALUES ($1, $2, $3, 'in_progress', NOW(), $4::jsonb, 0, $5)
          ON CONFLICT (work_item_id) WHERE work_item_id IS NOT NULL DO UPDATE
            SET workflow_id = EXCLUDED.workflow_id,
+               adaptive_assist = CASE WHEN aa_workflow_sessions.status = 'completed'
+                 OR aa_workflow_sessions.workflow_id <> EXCLUDED.workflow_id
+                 THEN EXCLUDED.adaptive_assist ELSE aa_workflow_sessions.adaptive_assist END,
                current_stage_id = EXCLUDED.current_stage_id,
                status = CASE WHEN aa_workflow_sessions.status = 'completed' THEN 'in_progress' ELSE aa_workflow_sessions.status END,
                started_at = CASE WHEN aa_workflow_sessions.status = 'completed' THEN NOW() ELSE aa_workflow_sessions.started_at END,
@@ -206,7 +209,7 @@ async function POST_handler(request) {
                mcp_runs = CASE WHEN aa_workflow_sessions.status = 'completed' THEN '{}'::jsonb ELSE COALESCE(aa_workflow_sessions.mcp_runs, '{}'::jsonb) END,
                mcp_candidates = CASE WHEN aa_workflow_sessions.status = 'completed' THEN '{}'::jsonb ELSE COALESCE(aa_workflow_sessions.mcp_candidates, '{}'::jsonb) END
          RETURNING *`,
-        [interaction.work_item_id, workflowId, firstStage?.id || null, JSON.stringify(workflowPrefill.slotsFilled)]
+        [interaction.work_item_id, workflowId, firstStage?.id || null, JSON.stringify(workflowPrefill.slotsFilled), workflow.turn_analysis?.adaptive_assist === true]
       );
 
       // If restarting a completed session, reset all item statuses back to pending
@@ -228,7 +231,7 @@ async function POST_handler(request) {
         await client.query(
           `UPDATE aa_workflow_item_status SET status = 'pending', completed_at = NULL,
            completed_by = NULL, extracted_value = NULL, confidence_score = NULL,
-           source_transcript = NULL, is_manual_edit = FALSE, derived_from_slot = NULL,
+           is_correction = FALSE, source_transcript = NULL, is_manual_edit = FALSE, derived_from_slot = NULL,
            updated_at = NOW()
            WHERE session_id = $1`,
           [workflowSession.id]
@@ -262,6 +265,7 @@ async function POST_handler(request) {
              VALUES ($1, $2, 'completed', $3, NULL, NOW(), 'call_flow', $4)
              ON CONFLICT (session_id, item_id)
              DO UPDATE SET
+               is_correction = CASE WHEN aa_workflow_item_status.completed_by = 'agent' THEN aa_workflow_item_status.is_correction ELSE FALSE END,
                status = CASE WHEN aa_workflow_item_status.completed_by = 'agent' THEN aa_workflow_item_status.status ELSE 'completed' END,
                extracted_value = CASE WHEN aa_workflow_item_status.completed_by = 'agent' THEN aa_workflow_item_status.extracted_value ELSE $3 END,
                confidence_score = CASE WHEN aa_workflow_item_status.completed_by = 'agent' THEN aa_workflow_item_status.confidence_score ELSE NULL END,
@@ -315,6 +319,10 @@ async function POST_handler(request) {
             
             // Broadcast AI handoff data to agent
             await broadcastAiHandoffToAgent(interaction, workflowSession.id, aiHandoffData);
+            after(async () => {
+              try { await enrichPreparedHandoff(interactionId, workflowSession.id); }
+              catch (error) { handoffLogger.warn('prepared_handoff_enrichment_failed', agentAssistRuntimePayload({interactionId, sessionId: workflowSession.id, provider: 'telnyx', error})); }
+            });
           }
         } catch (aiErr) {
           handoffLogger.warn("workflow_start", agentAssistRuntimePayload({ error: typeof error !== "undefined" ? error : typeof err !== "undefined" ? err : typeof parseError !== "undefined" ? parseError : typeof aiErr !== "undefined" ? aiErr : undefined, sessionId: typeof sessionId !== "undefined" ? sessionId : typeof workflowSession !== "undefined" ? workflowSession?.id : undefined, interactionId: typeof interactionId !== "undefined" ? interactionId : undefined, workflowId: typeof workflowId !== "undefined" ? workflowId : typeof workflow !== "undefined" ? workflow?.id : undefined, itemId: typeof itemId !== "undefined" ? itemId : typeof id !== "undefined" ? id : undefined, slotName: typeof slotName !== "undefined" ? slotName : typeof name !== "undefined" ? name : undefined, language: typeof language !== "undefined" ? language : typeof targetLanguage !== "undefined" ? targetLanguage : undefined, provider: typeof provider !== "undefined" ? provider : "telnyx", reason: typeof reason !== "undefined" ? reason : undefined, status: typeof status !== "undefined" ? status : undefined, statusCode: typeof response !== "undefined" ? response?.status : undefined }));
@@ -379,6 +387,7 @@ async function getWorkflowSessionState(pool, sessionId) {
     `SELECT s.*, 
             w.name as workflow_name, 
             w.category as workflow_category,
+            CASE WHEN w.turn_analysis->>'intent_source'='slot' THEN w.turn_analysis->>'slot_item_id' END AS intent_item_id,
             w.data_action_buttons,
             i.agent_username,
             u.first_name as agent_first_name,

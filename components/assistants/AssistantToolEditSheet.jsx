@@ -46,6 +46,7 @@ import WebhookTestSheet from "@/components/assistants/tools/WebhookTestSheet";
 import WebhookToolEditor from "@/components/assistants/tools/WebhookToolEditor";
 import HangupToolEditor from "@/components/assistants/tools/HangupToolEditor";
 import TransferToolEditor from "@/components/assistants/tools/TransferToolEditor";
+import { transferSettingsForSave } from "@/lib/ai/transfer-sip.mjs";
 import HandoffToolEditor from "@/components/assistants/tools/HandoffToolEditor";
 import SendMessageToolEditor from "@/components/assistants/tools/SendMessageToolEditor";
 import InviteToolEditor from "@/components/assistants/tools/InviteToolEditor";
@@ -376,7 +377,7 @@ export default function AssistantToolEditSheet({
                   type="button"
                   disabled={Boolean(validationError)}
                   onClick={() => {
-                    onSave(draft);
+                    onSave(type === "transfer" ? { ...draft, transfer: transferSettingsForSave(draft.transfer) } : draft);
                     onOpenChange(false);
                   }}
                 >{tUi("Save")}</Button>

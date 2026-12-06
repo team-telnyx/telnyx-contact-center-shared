@@ -1,0 +1,12 @@
+---
+title: Return Process Result
+description: Send a result from a Call or App Flow to an open process wait.
+audiences: [admin, owner]
+keywords: [process automation, return process result]
+owner: contact-center
+lastReviewed: 2026-11-30
+---
+
+Select the target process and one of the events it accepts from this flow. Set **Wait ID variable** to the parent flow variable path holding the wait ID, then map the result fields. The wait must allow the sending flow's integration identity and expect the same event type.
+
+Connect **Accepted** to continue the sending flow after the event is accepted. Connect **Failed** to handle a rejected event, such as a result that does not match the wait's schema.

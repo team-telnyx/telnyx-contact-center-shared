@@ -1,0 +1,12 @@
+---
+title: Inference
+description: Run model instructions on selected data and map a validated response.
+audiences: [admin, owner]
+keywords: [process automation, telnyx inference]
+owner: contact-center
+lastReviewed: 2026-11-30
+---
+
+Select a text-generation model, write instructions, and map the input fields the model needs. Define the expected result schema and map its properties to fields used downstream.
+
+For a helpdesk handover, request an object with a `summary` string and map it to the handover field. Connect **Completed** to the review stage and **Failed** to a stage where an agent can prepare the summary. In a process, select **Run inference** to test a saved stage with sample data. The JSON preview includes the input, result, mapped fields and usage. Use the copy button to copy the full response.

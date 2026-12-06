@@ -7,4 +7,4 @@ createRoot(document.getElementById('root')).render(<>
   <div className="m-8 flex max-w-md flex-wrap gap-4"><button onClick={simulateTransientAudio}>Transient audio interfaces</button><button onClick={simulateNewHeadset}>Connect new test headset</button><button onClick={simulateActiveCall}>Start simulated call</button><button onClick={endSimulatedCall}>End simulated call</button></div>
   <div className="fixed right-4 top-4 flex items-center gap-3 rounded-full border bg-background px-4 py-2"><span className="text-sm">WebRTC</span><HeadsetStatusBadge/></div>
 </>);
-void initialize();
+window.testHeadsets.ready = initialize();

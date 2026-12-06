@@ -13,7 +13,7 @@ import CobrowseAgentModal from "./CobrowseAgentModal";
 const actions={answer:{label:"Answer",icon:Phone,tone:"positive"},reject:{label:"Reject",icon:PhoneOff,tone:"negative"},
   transfer:{label:"Transfer call",icon:ArrowRightLeft},hangup:{label:"Hang up",icon:PhoneOff,tone:"negative"},cancel:{label:"Cancel call",icon:PhoneOff,tone:"negative"}};
 
-export default function VoiceInteractionActions({interaction,callState}){
+export default function VoiceInteractionActions({interaction,callState,children}){
   const tUi = useUiText();
   const [pending,setPending]=useState(null),inFlight=useRef(false);
   const [cobrowseOpen,setCobrowseOpen]=useState(false);
@@ -32,6 +32,7 @@ export default function VoiceInteractionActions({interaction,callState}){
 
   const unavailable=callState?.consultInProgress&&matched?"Use the phone panel to manage the ongoing consultation.":!matched?"Waiting for this call to connect to the phone.":undefined;
   return <><InteractionActionGroup label={tUi("Voice interaction controls")}>
+      {children}
     <VoiceTakeoverAction interaction={interaction}/>
     {available.map(action=><InteractionActionButton key={action} {...actions[action]} label={tUi(actions[action].label)}
     description={tUi(unavailable)} disabled={Boolean(busy||unavailable)} busy={busy===action} onClick={()=>void run(action)}/>)}

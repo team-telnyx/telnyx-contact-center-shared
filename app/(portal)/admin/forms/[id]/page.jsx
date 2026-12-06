@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { FormEditor } from "@/components/forms/FormEditor";
-import { createDefaultForm } from "@/lib/forms/form-schema";
+import { createBlankForm } from "@/lib/forms/form-schema";
 import { getPostgresPool } from "@/lib/postgres.mjs";
 
 function serializeForm(row) {
@@ -16,7 +16,7 @@ function serializeForm(row) {
 }
 
 async function getForm(id) {
-  if (id === "new") return createDefaultForm({ name: "New agent form" });
+  if (id === "new") return createBlankForm();
   const pool = getPostgresPool();
   if (!pool) return null;
   const { rows } = await pool.query(`SELECT * FROM form_definitions WHERE id = $1`, [id]);

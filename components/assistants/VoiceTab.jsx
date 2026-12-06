@@ -11,6 +11,7 @@ export default function VoiceTab({ values, setValues, section }) {
   return (
     <div className={section === "interruptions" ? "grid items-start gap-5 lg:grid-cols-2" : ""}>
       <TtsVoicePicker
+        assistantModel={values.external_llm ? "" : values.model}
         section={section}
         callAudioExtras={<AssistantToolAudioSettings value={assistantVoiceSettings(values)?.tool_call_audio} backgroundAudio={values.background_audio} onChange={tool_call_audio => setValues(current => withAssistantVoiceSettings(current, compatibleVoiceAudio({ ...assistantVoiceSettings(current), tool_call_audio })))} />}
         value={{

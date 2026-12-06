@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { profileTranslationVoiceUpdate } from "@/lib/agent-assist/translation-voices.mjs";
 import { PgDb } from "@/lib/pgdb";
 import { getPostgresPool } from "@/lib/postgres.mjs";
 import { readAgentStatusPresentation, setManualAgentStatus } from "@/lib/acd/agent-state.mjs";
@@ -76,6 +77,8 @@ async function GET_handler(request, _context, authz) {
       agent_state_version: agentStatus.version,
       voice_enabled: voicePolicy?.enabled !== false,
       language: user.language,
+      translation_voice_api_key_ref: user.translation_voice_api_key_ref || null,
+      translation_voice: user.translation_voice || null,
       ui_locale: normalizeUiLocale(user.ui_locale),
       profile_picture_uri: user.profile_picture_uri,
       setup_completed: user.setup_completed,
@@ -163,6 +166,11 @@ async function PUT_handler(request, _context, authz) {
     }
     if (typeof payload.language === "string") {
       update.language = payload.language.trim();
+    }
+    const ref = payload.translationVoiceApiKeyRef ?? payload.translation_voice_api_key_ref;
+    if (ref !== undefined || update.language || Object.hasOwn(payload, "translationVoice") || Object.hasOwn(payload, "translation_voice")) {
+      Object.assign(update, await profileTranslationVoiceUpdate(user, update.language,
+        Object.hasOwn(payload, "translationVoice") ? payload.translationVoice : payload.translation_voice, ref, authz.can("secrets:read")));
     }
     if (typeof payload.profilePictureUri === "string") {
       update.profilePictureUri = payload.profilePictureUri.trim();

@@ -3,6 +3,7 @@ import { operationalStatusLabel } from "@/lib/i18n/interaction-labels.mjs";
 import { statusLabel, statusDescription } from "@/lib/i18n/status-labels.mjs";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
+import {ProcessMonitor} from "@/components/processes/ProcessMonitor";
 import MultichannelDashboard from "@/components/contact-center/MultichannelDashboard";
 import MonitoringFilters from "@/components/contact-center/MonitoringFilters";
 import LiveInteractionsView from "@/components/contact-center/LiveInteractionsView";
@@ -87,6 +88,8 @@ import {
   DEFAULT_STATUS_ICON,
 } from "@/config/status-icons";
 import InteractionPreviewAction from "@/components/contact-center/InteractionPreviewAction";
+import LiveCopilotPanel from "@/components/contact-center/live-copilot/LiveCopilotPanel";
+import { useAuth } from "@/components/auth-provider";
 import InteractionSla from "@/components/contact-center/InteractionSla";
 import { InteractionChannel } from "@/components/contact-center/InteractionChannel";
 import {
@@ -331,6 +334,7 @@ function OverviewMetricCard({ icon: Icon, label, value, detail, progress = 0, ch
     slate: "from-slate-500/15 to-zinc-500/5 text-slate-700 dark:text-slate-200",
     emerald: "from-emerald-500/15 to-teal-500/5 text-emerald-700 dark:text-emerald-300",
     sky: "from-sky-500/15 to-blue-500/5 text-sky-700 dark:text-sky-300",
+    amber: "from-amber-500/15 to-orange-500/5 text-amber-700 dark:text-amber-300",
     violet: "from-violet-500/15 to-fuchsia-500/5 text-violet-700 dark:text-violet-300",
   };
 
@@ -467,6 +471,11 @@ function MonitorPageContent({channel,onChannelChange}) {
   const [availableStatuses, setAvailableStatuses] = useState([]);
   const [highlightedCells, setHighlightedCells] = useState(new Set());
   const [activeTab, setActiveTab] = useState("overview");
+  const { can, canScreen } = useAuth();
+  const [selection, setSelection] = useState(null);
+  const copilot = ["agents","queues","interactions"].includes(activeTab) && can("monitor:read") && can("copilot:use") &&
+    canScreen("supervisor.ai-copilot") && canScreen("supervisor.monitor."+activeTab)
+      ? { id: selection?.id, select: setSelection } : null;
   const [expandedQueueId, setExpandedQueueId] = useState(null);
   const [queueCallsMap, setQueueCallsMap] = useState({});
   const [loadingQueueCalls, setLoadingQueueCalls] = useState(new Set());
@@ -1542,6 +1551,7 @@ function MonitorPageContent({channel,onChannelChange}) {
   queueViewMetrics.pressure = pct(queueViewMetrics.waiting, Math.max(queueViewMetrics.waiting + queueViewMetrics.active, 1));
 
   const selectMonitorSection = (value) => {
+    if (value !== activeTab) setSelection(null);
     setActiveTab(value);
     // Clear expanded queue when switching tabs to ensure proper view rendering
     if (expandedQueueId) {
@@ -1623,7 +1633,7 @@ function MonitorPageContent({channel,onChannelChange}) {
                   <TableHead>{tUi("Handling elapsed")}</TableHead>
                   <TableHead>{tUi("Waiting Reason")}</TableHead>
                   <TableHead>{tUi("SLA")}</TableHead>
-                  <TableHead>{tUi("Actions")}</TableHead>
+                  <TableHead className="sticky right-0 bg-card">{tUi("Actions")}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -1699,8 +1709,8 @@ function MonitorPageContent({channel,onChannelChange}) {
                       <TableCell>
                         <InteractionSla sla={call.sla} />
                       </TableCell>
-                      <TableCell>
-                        <InteractionPreviewAction interaction={call} />
+                      <TableCell className="sticky right-0 bg-card">
+                        <InteractionPreviewAction interaction={call} copilot={copilot} />
                       </TableCell>
                     </TableRow>
                   );
@@ -1721,11 +1731,14 @@ function MonitorPageContent({channel,onChannelChange}) {
     <SupervisorPageShell>
         <main className={SECTION_RAIL_PAGE_GRID_CLASS} style={{ gridTemplateColumns: `${SECTION_RAIL_WIDTH} minmax(0,1fr)` }}>
           <SectionRail items={MONITOR_RAIL_ITEMS} activeId={activeTab} onSelect={selectMonitorSection} ariaLabel={tUi("Supervisor monitor sections")} screenGroup="supervisor.monitor" />
-          <section className="h-full min-h-0 overflow-hidden" aria-label={tUi("Monitoring content")}>
+          <div className="flex min-h-0 min-w-0 flex-col gap-3 overflow-hidden lg:flex-row">
+          <section className="min-h-0 min-w-0 flex-1 overflow-hidden" aria-label={tUi("Monitoring content")}>
             {activeTab === "dashboard" ? (
               <div className="h-full overflow-y-auto"><MultichannelDashboard /></div>
             ) : activeTab === "interactions" ? (
-              <LiveInteractionsView channel={channel} onChannelChange={onChannelChange} />
+              <LiveInteractionsView channel={channel} onChannelChange={onChannelChange} copilot={copilot} />
+            ) : activeTab === "processes" ? (
+              <ProcessMonitor MetricCard={OverviewMetricCard} />
             ) : activeTab === "operations" ? (
               <div className="h-full overflow-y-auto"><AcdOperationsPanel /></div>
             ) : (
@@ -2197,7 +2210,7 @@ function MonitorPageContent({channel,onChannelChange}) {
                                                   <TableHead>{tUi("Priority")}</TableHead>
                                                   <TableHead>{tUi("Handling elapsed")}</TableHead>
                                                   <TableHead>{tUi("SLA")}</TableHead>
-                                                  <TableHead>{tUi("Actions")}</TableHead>
+                                                  <TableHead className="sticky right-0 bg-card">{tUi("Actions")}</TableHead>
                                                 </TableRow>
                                               </TableHeader>
                                               <TableBody>
@@ -2305,8 +2318,8 @@ function MonitorPageContent({channel,onChannelChange}) {
                                                       <TableCell>
                                                         <InteractionSla sla={call.sla} />
                                                       </TableCell>
-                                                      <TableCell>
-                                                        <InteractionPreviewAction interaction={call} />
+                                                      <TableCell className="sticky right-0 bg-card">
+                                                        <InteractionPreviewAction interaction={call} copilot={copilot} />
                                                       </TableCell>
                                                     </TableRow>
                                                   );
@@ -2482,6 +2495,9 @@ function MonitorPageContent({channel,onChannelChange}) {
               </div>
             )}
           </section>
+          {copilot && selection && <LiveCopilotPanel key={activeTab + ":" + selection.id}
+            interaction={selection} section={activeTab} onClose={() => setSelection(null)} />}
+          </div>
         </main>
 
       {/* Status Change Dialog */}

@@ -1091,7 +1091,7 @@ function NodeTtsOverride({ node, values, onUpdateNode }) {
         <p className="text-xs text-muted-foreground">{tUi("Uses the assistant voice")}{values?.voice ? tUi(" ({value0})", { value0: values.voice }) : ""}.
         </p>
       ) : (
-        <div className="[&_.grid]:grid-cols-1"><TtsVoicePicker compact hideNoiseSuppression section="voice"
+        <div className="[&_.grid]:grid-cols-1"><TtsVoicePicker assistantModel={node.external_llm ? "" : node.model || (values.external_llm ? "" : values.model)} compact hideNoiseSuppression section="voice"
           value={assistantForEditor({ voice_settings: node.voice_settings })}
           onChange={patch => {
             const draft = assistantForEditor({ voice_settings: node.voice_settings });
