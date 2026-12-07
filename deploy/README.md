@@ -242,6 +242,33 @@ Runs (or resumes) the full interactive deployment wizard. See
 and [Non-interactive mode](#non-interactive-mode-ci-demos-re-install)
 for scripted/CI runs.
 
+#### Reinstalling the same environment
+
+Keep `deploy/.cc-state.json`, `deploy/.cc-telnyx-secrets.json` and the runtime
+configuration. Run `./deploy/cc up` with the same deployment name, target and
+cloud scope. For Docker Compose on a VM, select **Local**. The wizard matches
+`POSTGRES_VOLUME_NAME` in `docker/production/.env` to the deployment name
+and keeps the database password. Restore the matching file from backup if
+the volume survived but the credentials are missing. For cloud deployments,
+retain the Terraform state and access to the provider's secrets.
+
+The same owner email keeps its original bootstrap password. Changing the
+password in the portal takes precedence. A reinstall cannot recover a lost
+login or repair a database password that was already out of sync.
+
+The wizard checks the saved number against Telnyx inventory. Without a saved
+number, it checks the deployment's default flow and asks you to choose if
+several numbers are assigned. A reinstall of an unnumbered deployment stays
+unnumbered. To add a number later, run `./deploy/cc telnyx`.
+
+- Use `./deploy/cc up --reuse-number +14155550123` with your own E.164 number
+  to keep an owned number after a clean install. It must be unassigned or
+  already attached to this deployment. The wizard will never buy a replacement.
+- Use `./deploy/cc up --no-number` to skip purchases even on a first install.
+- If an order was interrupted, verify its status in Telnyx before retrying.
+  The wizard records the requested number before placing the order and
+  stops if it cannot verify ownership. Keep the state file during recovery.
+
 ### `cc doctor`
 
 ```bash
@@ -604,14 +631,13 @@ up exactly where it left off.
 9. **Preflight** — every check appropriate to the target (see each
    target's section above for the extra cloud-specific checks). Any `fail`
    blocks continuing; `warn` lets you proceed.
-10. **Telnyx bootstrap** — creates/repairs (find-by-name upsert, always
-    idempotent): outbound voice profile, WebRTC SIP voice app, SIP
-    connection, Default Call Flow voice app, and searches/purchases an
-    inbound phone number for the given country.
-11. **Provision infra** — Local: `docker compose up --build`. Cloud:
-    `terraform apply`, then build + ship + deploy the app image onto the
-    new infrastructure. This is the only step that creates billable cloud
-    resources or a real Telnyx phone number purchase.
+10. **Telnyx bootstrap** creates or repairs the outbound voice profile,
+    WebRTC voice app, SIP connection and Default Call Flow voice app. The
+    wizard reuses a verified number. A first installation can order one
+    here, before the application build starts.
+11. **Provision infra** runs `docker compose up --build` locally. Cloud
+    deployments run `terraform apply`, then build and ship the app image
+    to the provisioned infrastructure.
 12. **Summary** — prints the app URL, owner login, generated password (if
     auto-generated — also saved to `deploy/.cc-credentials.txt`, chmod
     600), inbound number, cloud resource identifiers, DNS instructions (if

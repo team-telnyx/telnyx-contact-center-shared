@@ -12,16 +12,16 @@ import { readSecretsCache, mergeSecretsCache } from './telnyx-secrets-cache.mjs'
 import { runPreflight, findFreePortInRange, checkExistingPostgres, checkPostgresDatabaseExists } from './preflight.mjs';
 import { composeUp } from './compose.mjs';
 import { waitForHealthy } from './health.mjs';
-import { runTelnyxBootstrap, pickPhoneNumber } from './telnyx-bootstrap-orchestrator.mjs';
+import { runTelnyxBootstrap, pickPhoneNumber, findDeploymentNumber } from './telnyx-bootstrap-orchestrator.mjs';
 import { startQuickTunnel, isProcessAlive } from './tunnel.mjs';
 import {
-  checkAwsCloudPreflight, writeAwsTfvars, resolveAlbCertificate, provisionAwsInfra,
+  readAwsEnvSecret, checkAwsCloudPreflight, writeAwsTfvars, resolveAlbCertificate, provisionAwsInfra,
 } from './aws-cloud.mjs';
 import {
-  checkGcpCloudPreflight, writeGcpTfvars, provisionGcpInfra, waitForManagedCertificate,
+  readGcpEnvSecret, checkGcpCloudPreflight, writeGcpTfvars, provisionGcpInfra, waitForManagedCertificate,
 } from './gcp-cloud.mjs';
 import {
-  checkAzureCloudPreflight, writeAzureTfvars, provisionAzureInfra, provisionAzureKeyVaultOnly,
+  readAzureEnvSecret, checkAzureCloudPreflight, writeAzureTfvars, provisionAzureInfra, provisionAzureKeyVaultOnly,
 } from './azure-cloud.mjs';
 import { resolveAdminSshCidrs } from './aws-instance-connect-cidrs.mjs';
 import { AZURE_POPULAR_REGIONS, resolveValidAzureRegions } from './azure-regions.mjs';
@@ -107,7 +107,7 @@ export function nonInteractiveIo(answers, { log = (...args) => console.log(...ar
   }
   function matchSecret(question) {
     const q = question.toLowerCase();
-    if (q.includes('password')) return answers.ownerPassword ?? '';
+    if (q.includes('owner admin password')) return answers.ownerPassword === 'auto' ? '' : (answers.ownerPassword ?? '');
     if (q.includes('telnyx api key')) return answers.telnyxApiKey;
     if (q.includes('postgres password')) return answers.existingPostgresPassword;
     return undefined;
@@ -146,6 +146,10 @@ export function nonInteractiveIo(answers, { log = (...args) => console.log(...ar
     },
     select: async (title, options) => {
       const t = title.toLowerCase();
+      if (t.includes('how do you want to proceed')) return 'fresh';
+      if (t.includes('which existing number')) {
+        throw new Error('Multiple numbers are assigned to the default flow. Specify --reuse-number with the intended E.164 number.');
+      }
       if (t.includes('where do you want to deploy')) {
         if (!answers.target) throw new Error('--non-interactive requires "target" in the answers file');
         return answers.target;
@@ -655,7 +659,73 @@ export async function runAwsDnsStep({
   };
 }
 
-export async function runParamsStep({ state, io }) {
+function matchesDeployment(a, b) {
+  return a.target === b.target && a.deploymentName === b.deploymentName &&
+    a.region === b.region && ['gcpProjectId', 'azureSubscriptionId', 'awsTopology']
+      .every(key => a.infra?.[key] === b.infra?.[key]);
+}
+
+async function readLocalEnvText(deployDir) {
+  try {
+    return await readFile(join(deployDir, '..', 'docker', 'production', '.env'), 'utf8');
+  } catch (err) {
+    if (err.code !== 'ENOENT') throw err;
+    return '';
+  }
+}
+
+function savedOwnerPassword(env, email) {
+  return email && env.DEFAULT_OWNER_EMAIL?.toLowerCase() === email.toLowerCase()
+    ? env.DEFAULT_OWNER_PASSWORD : undefined;
+}
+
+// The wizard may run with a different domain (Quick Tunnel), different key,
+// or without .cc-state.json. The named volume identifies a local deployment.
+// Never persist the recovered secrets in wizard state.
+export async function readDeploymentEnv({ state, deployDir, execImpl }) {
+  if (state.target === 'local') {
+    const env = parseEnvValues(await readLocalEnvText(deployDir));
+    if (env.POSTGRES_VOLUME_NAME !== state.deploymentName) return {};
+    if (!env.DEFAULT_OWNER_EMAIL || !env.DEFAULT_OWNER_PASSWORD ||
+        (env.POSTGRES_MODE !== 'existing' && !env.POSTGRES_PASSWORD)) {
+      throw new Error('Incomplete credentials for the existing deployment. Restore docker/production/.env before retrying.');
+    }
+    return env;
+  }
+  if (!state.infra?.appEnvSecretName) return {};
+  const readSecret = { aws: readAwsEnvSecret, azure: readAzureEnvSecret, gcp: readGcpEnvSecret }[state.target];
+  const env = await readSecret({ state, execImpl });
+  if (!env.DEFAULT_OWNER_EMAIL || !env.DEFAULT_OWNER_PASSWORD) {
+    throw new Error('The saved app secret is incomplete. Restore the owner settings before reinstalling.');
+  }
+  return env;
+}
+
+export function recoverSettings(state, env) {
+  if (!Object.keys(env).length) return state;
+  const prior = state.telnyx;
+  const recorded = prior.phoneNumber || prior.pendingPhoneNumber;
+  if ((recorded && env.TELNYX_MAIN_FROM_NUMBER && recorded !== env.TELNYX_MAIN_FROM_NUMBER) ||
+      (prior.phoneNumberId && env.TELNYX_MAIN_FROM_NUMBER_ID && prior.phoneNumberId !== env.TELNYX_MAIN_FROM_NUMBER_ID)) {
+    throw new Error('The saved main numbers in the deployment state and environment differ. Verify the assignment before retrying.');
+  }
+  const telnyx = {
+    ...prior,
+    phoneNumber: prior.phoneNumber || env.TELNYX_MAIN_FROM_NUMBER || null,
+    phoneNumberId: prior.phoneNumberId || env.TELNYX_MAIN_FROM_NUMBER_ID || null,
+    defaultFlowVoiceAppId: prior.defaultFlowVoiceAppId || env.TELNYX_DEFAULT_FLOW_VOICE_APP_ID || null,
+    voiceAppId: prior.voiceAppId || env.TELNYX_CALL_CONTROL_ID || null,
+  };
+  if (state.target !== 'local') return { ...state, telnyx };
+  if (env.POSTGRES_MODE === 'existing') {
+    const postgres = { mode: 'existing', host: env.POSTGRES_HOST, port: Number(env.POSTGRES_PORT),
+      user: env.POSTGRES_USER, database: env.POSTGRES_DB };
+    return { ...state, telnyx, postgres };
+  }
+  return { ...state, telnyx, postgresHostPort: Number(env.POSTGRES_HOST_PORT) || state.postgresHostPort };
+}
+
+export async function runParamsStep({ state, io, recover = async () => ({}) }) {
   const deploymentName = slugify(await io.ask('Deployment name (used to name Telnyx & cloud resources)', 'cc-main'));
   let domain;
   if (state.target === 'aws' || state.target === 'gcp' || state.target === 'azure') {
@@ -691,7 +761,8 @@ export async function runParamsStep({ state, io }) {
     }
   }
   const ownerEmail = await io.ask('Owner admin email', '');
-  const ownerPassword = await io.askSecret('Owner admin password (leave blank to auto-generate)');
+  const saved = await recover({ ...state, deploymentName, ownerEmail });
+  const ownerPassword = savedOwnerPassword(saved, ownerEmail) || await io.askSecret('Owner admin password (leave blank to auto-generate)');
   const telnyxApiKey = await io.askSecret('Telnyx API key');
 
   const baseUrl = resolveBaseUrl(domain, state.target);
@@ -870,6 +941,28 @@ export async function runPortConflictStep({
   return { state: markStep(state, 'port-conflict', 'skipped'), aborted: true };
 }
 
+// Recreating our own Compose services does not require stopping them first.
+// Only discount ports explicitly published by services in this checkout.
+export async function unclaimedPorts({ deployDir, state, execImpl }) {
+  const dir = join(deployDir, '..', 'docker', 'production');
+  const { stdout } = await execImpl('docker', ['ps', '--filter',
+    'label=com.docker.compose.project.working_dir=' + dir, '--format',
+    '{{.Label "com.docker.compose.service"}} {{.Ports}}']);
+  const expected = new Map([[3000, 'app'], [3001, 'app'], [state.postgresHostPort || 5432, 'postgres']]);
+  for (const line of stdout.split('\n')) {
+    const service = line.split(' ')[0];
+    for (const match of line.matchAll(/:(\d+)(?:-(\d+))?->(\d+)(?:-(\d+))?\/tcp/g)) {
+      const [, first, last = first, target, end = target] = match;
+      if (last - first !== end - target) continue;
+      for (const [port, owner] of expected) {
+        if (service !== owner || port < Number(first) || port > Number(last)) continue;
+        if (Number(target) + (port - first) === (service === 'postgres' ? 5432 : port)) expected.delete(port);
+      }
+    }
+  }
+  return [...expected.keys()];
+}
+
 export async function runPreflightStep({ state, io, answers, execImpl, fetchImpl, ports }) {
   io.log(`Preflight checks — target: ${state.target}${state.size ? ` (${state.size}, ${state.nodes} node${state.nodes === 1 ? '' : 's'})` : ''}`);
   io.log('');
@@ -906,6 +999,7 @@ export async function runPreflightStep({ state, io, answers, execImpl, fetchImpl
   const { results, canContinue, hasWarn } = await runPreflight({
     target: state.target,
     apiKey: answers?.telnyxApiKey,
+    checkPurchaseBalance: answers.checkPurchaseBalance,
     execImpl,
     fetchImpl,
     existingPostgres,
@@ -938,6 +1032,7 @@ export async function runPreflightStep({ state, io, answers, execImpl, fetchImpl
       const rerun = await runPreflight({
         target: state.target,
         apiKey: answers?.telnyxApiKey,
+        checkPurchaseBalance: answers.checkPurchaseBalance,
         execImpl,
         fetchImpl,
         existingPostgres: state.postgres?.mode === 'existing',
@@ -1129,6 +1224,14 @@ export async function runLocalProvisionStep({
   extraEnvUpdates = {},
 }) {
   const sampleEnvText = await readFile(sampleEnvPath, 'utf8');
+  const previousEnv = await readLocalEnvText(deployDir);
+  const existingStickyValues = parseEnvValues(previousEnv);
+  const volume = slugify(state.deploymentName || 'main');
+  const saved = existingStickyValues.POSTGRES_VOLUME_NAME === volume ? existingStickyValues : {};
+  const db = state.postgres;
+  const sameExternal = saved.POSTGRES_MODE === 'existing' && db?.mode === 'existing' &&
+    saved.POSTGRES_HOST === db.host && Number(saved.POSTGRES_PORT) === Number(db.port) &&
+    saved.POSTGRES_DB === db.database && saved.POSTGRES_USER === db.user;
   // Inject the deployment slug as the Postgres volume name so each deployment
   // gets its own named Docker volume (cc-postgres-<slug>). On a brand-new host
   // this is a no-op (the volume is empty either way) but on a host that has
@@ -1146,27 +1249,14 @@ export async function runLocalProvisionStep({
   // use` even though preflight had just confirmed the conflict-free port.
   const provisionAnswers = {
     ...answers,
-    postgresVolumeName: slugify(state.deploymentName || 'main'),
+    ownerPassword: savedOwnerPassword(saved, answers.ownerEmail) || answers.ownerPassword,
+    bundledPostgresPassword: saved.POSTGRES_MODE !== 'existing' ? saved.POSTGRES_PASSWORD : undefined,
+    postgresVolumeName: volume,
     postgresHostPort: answers.postgresHostPort ?? state.postgresHostPort ?? null,
   };
-  // If the user picked existing-Postgres in a previous run (and that
-  // resolution is sticky in state.postgres.*), reconstruct the
-  // existingPostgres block from state for envgen. The password is intentionally
-  // NOT persisted in state (it's secret), so on resume the user has to
-  // re-supply it via answers.existingPostgres.password if it differs from the
-  // current value — that's the same UX as the Telnyx API key.
-  const effectiveExistingPostgres =
-    state.postgres?.mode === 'existing'
-      ? {
-          host: state.postgres.host,
-          port: state.postgres.port,
-          user: state.postgres.user,
-          database: state.postgres.database,
-          // Password precedence: fresh answer (set during this run) > state
-          // (set if we ever choose to persist it later; currently never set)
-          password: answers.existingPostgres?.password || state.postgres.password || '',
-        }
-      : null;
+  const effectiveExistingPostgres = db?.mode === 'existing'
+    ? { ...db, password: answers.existingPostgres?.password ?? (sameExternal ? saved.POSTGRES_PASSWORD : '') }
+    : null;
   const { content: baseContent, generatedSecrets } = generateEnvFile({
     sampleEnvText,
     answers: provisionAnswers,
@@ -1191,14 +1281,6 @@ export async function runLocalProvisionStep({
   //      cache file, or a cache miss).
   // See PR review on #1153 and telnyx-secrets-cache.mjs.
   const secretsCache = await readSecretsCache(deployDir);
-  let existingStickyValues = {};
-  try {
-    const existingEnvText = await readFile(envPath, 'utf8');
-    existingStickyValues = parseEnvValues(existingEnvText);
-  } catch {
-    // No .env yet (first-ever run) — nothing to recover from here; the
-    // secrets cache above is still checked.
-  }
   const stickyRecovered = {};
   for (const key of STICKY_ONE_TIME_ENV_KEYS) {
     const hasFreshValue = Object.prototype.hasOwnProperty.call(extraEnvUpdates, key) && extraEnvUpdates[key];
@@ -1214,10 +1296,22 @@ export async function runLocalProvisionStep({
   // and restarting after a second .env write (which also didn't actually
   // work — `docker compose restart` doesn't reload env_file).
   const mergedEnvUpdates = { ...stickyRecovered, ...extraEnvUpdates };
-  const content = Object.keys(mergedEnvUpdates).length > 0
+  let content = Object.keys(mergedEnvUpdates).length > 0
     ? applyEnvUpdates(baseContent, mergedEnvUpdates).content
     : baseContent;
-  await writeFile(envPath, content, 'utf8');
+  // Keep Compose quoting and interpolation semantics for hand-edited passwords.
+  const keep = new Set();
+  if (savedOwnerPassword(saved, answers.ownerEmail)) keep.add('DEFAULT_OWNER_PASSWORD');
+  if (effectiveExistingPostgres ? sameExternal && answers.existingPostgres?.password == null : provisionAnswers.bundledPostgresPassword) {
+    keep.add('POSTGRES_PASSWORD');
+  }
+  const original = new Map();
+  for (const line of previousEnv.split(/\r?\n/)) {
+    const key = line.split('=', 1)[0];
+    if (keep.has(key)) original.set(key, line);
+  }
+  content = content.replace(/^(DEFAULT_OWNER_PASSWORD|POSTGRES_PASSWORD)=.*$/gm, (line, key) => original.get(key) ?? line);
+  await writeFile(envPath, content, { encoding: 'utf8', mode: 0o600 });
 
   // Surface auto-generated secrets (currently the owner password) both
   // on-screen and in a deploy/.cc-credentials.txt file with restrictive
@@ -1275,6 +1369,66 @@ export async function runLocalProvisionStep({
   return { state: next, aborted: false, health, envPath, generatedSecrets, answers };
 }
 
+// Resolve existing inventory before the paid picker for every target.
+export async function provisionTelephony({
+  state, io, answers, deployDir, fetchImpl, buyNumber, pickedNumber, countryCode,
+}) {
+  const recorded = state.telnyx.phoneNumber || state.telnyx.pendingPhoneNumber;
+  if (answers.reuseNumber && recorded && recorded !== answers.reuseNumber) {
+    throw new Error('The requested number differs from the saved number. Review the deployment before changing numbers.');
+  }
+  const existing = await findDeploymentNumber({
+    fetchImpl, apiKey: answers.telnyxApiKey, deploymentName: state.deploymentName,
+    telnyx: { ...state.telnyx, phoneNumber: answers.reuseNumber || state.telnyx.phoneNumber }, io,
+  });
+  let picked = existing || pickedNumber;
+  if (existing) {
+    io.log('  ✔ Reusing existing phone number ' + existing.phone_number);
+  } else if (answers.reinstall || !buyNumber) {
+    io.log('  ℹ No new number will be ordered. Use cc telnyx to add a number later.');
+    picked = null;
+  } else if (!picked) {
+    let pickResult;
+    try {
+      pickResult = await pickPhoneNumber({
+        fetchImpl,
+        apiKey: answers?.telnyxApiKey,
+        countryCode,
+        log: (...args) => io.log(args.join(' ')),
+      });
+    } catch (err) {
+      if (err.code === 'INSUFFICIENT_BALANCE') {
+        io.log('');
+        io.log(`  ✖ ${err.message}`);
+        io.log('');
+        state = markStep(state, 'telnyx', 'pending');
+        await saveState(deployDir, state);
+        return { state, aborted: true, reason: 'INSUFFICIENT_BALANCE' };
+      }
+      throw err;
+    }
+    const { candidates } = pickResult;
+    if (candidates.length === 0) {
+      io.log('  ⚠ No phone numbers available for the requested country — continuing without a number (you can run ./deploy/cc telnyx later).');
+    } else {
+      const options = candidates.map((n) => {
+        const cost = n?.cost_information?.monthly_cost || '?';
+        return {
+          label: `${n.phone_number}  $${cost}/mo`,
+          value: { phone_number: n.phone_number, monthly_cost: cost },
+          description: n.region_information?.region_name || n.locality || '',
+        };
+      });
+      const choice = await io.select(
+        `Pick a ${countryCode} phone number to assign to this deployment`,
+        options,
+      );
+      picked = { phone_number: choice.phone_number };
+    }
+  }
+  return runTelnyxBootstrapStep({ state, io, answers, deployDir, fetchImpl, pickedNumber: picked });
+}
+
 /**
  * Step 6 — Telnyx bootstrap (Local target). Runs BEFORE the Docker
  * provision step now (see runWizard) — creates the voice app, WebRTC SIP
@@ -1311,6 +1465,11 @@ export async function runTelnyxBootstrapStep({
     deploymentName: state.deploymentName,
     baseUrl: answers.baseUrl,
     pickedNumber,
+    // Persist intent before the paid request. A timeout after acceptance
+    // must lead to an ownership check, never a second order.
+    beforeOrder: async (pendingPhoneNumber) => saveState(deployDir, {
+      ...state, telnyx: { ...state.telnyx, pendingPhoneNumber },
+    }),
     log: (...args) => io.log(args.join(' ')),
   });
 
@@ -1339,6 +1498,7 @@ export async function runTelnyxBootstrapStep({
         outboundVoiceProfileId: result.outboundVoiceProfileId,
         sipConnectionId: result.sipConnectionId,
         defaultFlowVoiceAppId: result.defaultFlowVoiceAppId,
+        pendingPhoneNumber: null,
         phoneNumber: result.phoneNumber,
         phoneNumberId: result.phoneNumberId,
         messagingProfileId: null,
@@ -2117,55 +2277,10 @@ export async function runAzureWizardTail({
     io.log(`  ✔ TLS certificate — ${state.infra.azureTlsCertSource} (resumed)`);
   }
 
-  let picked = pickedNumber;
-  if (state.telnyx?.phoneNumber) {
-    picked = { id: state.telnyx.phoneNumberId, phone_number: state.telnyx.phoneNumber };
-    io.log(`  ✔ Phone number — reusing ${state.telnyx.phoneNumber} from a previous run.`);
-  } else if (buyNumber && !picked) {
-    let pickResult;
-    try {
-      pickResult = await pickPhoneNumber({
-        fetchImpl,
-        apiKey: answers?.telnyxApiKey,
-        countryCode,
-        log: (...args) => io.log(args.join(' ')),
-      });
-    } catch (err) {
-      if (err.code === 'INSUFFICIENT_BALANCE') {
-        io.log('');
-        io.log(`  ✖ ${err.message}`);
-        io.log('');
-        state = markStep(state, 'telnyx', 'pending');
-        await saveState(deployDir, state);
-        return { state, aborted: true, reason: 'INSUFFICIENT_BALANCE' };
-      }
-      throw err;
-    }
-    const { candidates } = pickResult;
-    if (candidates.length === 0) {
-      io.log('  ⚠ No phone numbers available for the requested country — continuing without a number (you can run ./deploy/cc telnyx later).');
-    } else {
-      const options = candidates.map((n) => {
-        const cost = n?.cost_information?.monthly_cost || '?';
-        return {
-          label: `${n.phone_number}  $${cost}/mo`,
-          value: { phone_number: n.phone_number, monthly_cost: cost },
-          description: n.region_information?.region_name || n.locality || '',
-        };
-      });
-      const choice = await io.select(
-        `Pick a ${countryCode} phone number to assign to this deployment`,
-        options,
-      );
-      picked = { phone_number: choice.phone_number };
-    }
-  } else if (!buyNumber) {
-    io.log('  ℹ Skipping number purchase (buyNumber=false) — you can assign one later via ./deploy/cc telnyx.');
-  }
-
-  const telnyxRes = await runTelnyxBootstrapStep({
-    state, io, answers, deployDir, fetchImpl, pickedNumber: picked,
+  const telnyxRes = await provisionTelephony({
+    state, io, answers, deployDir, fetchImpl, buyNumber, pickedNumber, countryCode,
   });
+  if (telnyxRes.aborted) return telnyxRes;
   state = telnyxRes.state;
   await saveState(deployDir, state);
 
@@ -2385,55 +2500,10 @@ export async function runGcpWizardTail({
     io.log(`  ✔ Cloud DNS — ${state.infra.gcpDnsManaged ? `managed automatically (zone "${state.infra.gcpDnsZoneName}")` : 'not managed by Terraform (point DNS manually)'} (resumed)`);
   }
 
-  let picked = pickedNumber;
-  if (state.telnyx?.phoneNumber) {
-    picked = { id: state.telnyx.phoneNumberId, phone_number: state.telnyx.phoneNumber };
-    io.log(`  ✔ Phone number — reusing ${state.telnyx.phoneNumber} from a previous run.`);
-  } else if (buyNumber && !picked) {
-    let pickResult;
-    try {
-      pickResult = await pickPhoneNumber({
-        fetchImpl,
-        apiKey: answers.telnyxApiKey,
-        countryCode,
-        log: (...args) => io.log(args.join(' ')),
-      });
-    } catch (err) {
-      if (err.code === 'INSUFFICIENT_BALANCE') {
-        io.log('');
-        io.log(`  ✖ ${err.message}`);
-        io.log('');
-        state = markStep(state, 'telnyx', 'pending');
-        await saveState(deployDir, state);
-        return { state, aborted: true, reason: 'INSUFFICIENT_BALANCE' };
-      }
-      throw err;
-    }
-    const { candidates } = pickResult;
-    if (candidates.length === 0) {
-      io.log('  ⚠ No phone numbers available for the requested country — continuing without a number (you can run ./deploy/cc telnyx later).');
-    } else {
-      const options = candidates.map((n) => {
-        const cost = n?.cost_information?.monthly_cost || '?';
-        return {
-          label: `${n.phone_number}  $${cost}/mo`,
-          value: { phone_number: n.phone_number, monthly_cost: cost },
-          description: n.region_information?.region_name || n.locality || '',
-        };
-      });
-      const choice = await io.select(
-        `Pick a ${countryCode} phone number to assign to this deployment`,
-        options,
-      );
-      picked = { phone_number: choice.phone_number };
-    }
-  } else if (!buyNumber) {
-    io.log('  ℹ Skipping number purchase (buyNumber=false) — you can assign one later via ./deploy/cc telnyx.');
-  }
-
-  const telnyxRes = await runTelnyxBootstrapStep({
-    state, io, answers, deployDir, fetchImpl, pickedNumber: picked,
+  const telnyxRes = await provisionTelephony({
+    state, io, answers, deployDir, fetchImpl, buyNumber, pickedNumber, countryCode,
   });
+  if (telnyxRes.aborted) return telnyxRes;
   state = telnyxRes.state;
   await saveState(deployDir, state);
 
@@ -2541,27 +2611,10 @@ export function printGcpSummary({ state, answers, io, generatedSecrets = {} }) {
 }
 
 /**
- * Runs the full Local-target wizard end to end (Phase 2 scope: includes
- * Telnyx bootstrap with phone number purchase, plus Default Call Flow
- * seeding). Cloud targets currently stop after preflight (provisioning ships
- * in Phase 3/4); for cloud, the wizard still records `state.deploymentName`
- * so `./deploy/cc telnyx` can be invoked later to do the bootstrap on the
- * running VM.
- *
- * Resume behavior: if `deploy/.cc-state.json` shows a deployment that started
- * (consent given) but never finished (summary step not done), the wizard asks
- * the user up front whether to continue from where it left off or start a
- * fresh deployment. Answering "continue" causes already-`done`/`skipped`
- * steps (target/size/region/params) to be skipped entirely — their values are
- * read back from `.cc-state.json` instead of being asked again. Secrets are
- * never persisted to state, so `ownerPassword` (only needed if the provision
- * step hasn't run yet) and `telnyxApiKey` (needed by preflight/telnyx/callFlow
- * regardless of resume point) are always re-collected — same UX as before.
- * The Telnyx bootstrap step itself doesn't need step-level skip logic: every
- * resource upsert in telnyx-bootstrap.mjs is find-by-name-first, so re-running
- * it on a resume finds already-created resources instead of duplicating them
- * (that idempotency is what actually satisfies "don't re-create the voice app,
- * only create what's missing" — the resume prompt is the UX layer on top).
+ * Run or resume a deployment. Starting over re-asks the configuration
+ * questions, but the same deployment retains its credentials and number.
+ * Only identifiers go into wizard state. Read passwords from the matching
+ * runtime environment and ask for the Telnyx key on every run.
  */
 export async function runWizard({
   deployDir,
@@ -2580,6 +2633,7 @@ export async function runWizard({
   buyNumber = true,
   pickedNumber = null,
   countryCode = 'US',
+  reuseNumber = null,
   // Injectable for tests — avoids spawning a real `cloudflared` process /
   // touching the network when no domain is given. Defaults to the real
   // implementation for actual `cc up` runs.
@@ -2592,7 +2646,8 @@ export async function runWizard({
   // sleep; tests override this to make otherwise multi-second polling loops instant.
   sleep,
 } = {}) {
-  let state = await loadState(deployDir);
+  const previous = await loadState(deployDir);
+  let state = previous;
 
   // --- Resume detection --------------------------------------------------
   // Ask BEFORE the intro step so the user isn't shown the "here's what we'll
@@ -2611,13 +2666,15 @@ export async function runWizard({
       { value: 'continue', label: `Continue from where it left off (skip completed steps: ${ORDERED_STEPS.filter((s) => isStepDone(state, s)).join(', ') || 'none yet'})` },
       { value: 'fresh', label: 'Start a fresh deployment (re-ask everything; existing Telnyx resources are still reused by name, not duplicated)' },
     ]);
-    if (choice === 'fresh') {
-      state = defaultState();
-    } else {
-      resuming = true;
-    }
+    resuming = choice === 'continue';
   }
 
+  // A completed wizard is also a potential reinstall. Do not carry IDs
+  // into a different target or overwrite the last good state mid-prompt.
+  if (!resuming) state = defaultState();
+  const saveProgress = async () => {
+    if (resuming || !previous.deploymentName) await saveState(deployDir, state);
+  };
   const skip = (stepName) => resuming && isStepDone(state, stepName);
 
   if (skip('consent')) {
@@ -2626,7 +2683,7 @@ export async function runWizard({
     const intro = await runIntroStep({ state, io });
     state = intro.state;
     if (intro.aborted) return { state, aborted: true };
-    await saveState(deployDir, state);
+    await saveProgress();
   }
 
   if (skip('target')) {
@@ -2634,7 +2691,7 @@ export async function runWizard({
   } else {
     const targetRes = await runTargetStep({ state, io });
     state = targetRes.state;
-    await saveState(deployDir, state);
+    await saveProgress();
   }
 
   if (skip('size')) {
@@ -2642,7 +2699,7 @@ export async function runWizard({
   } else {
     const sizeRes = await runSizeStep({ state, io });
     state = sizeRes.state;
-    await saveState(deployDir, state);
+    await saveProgress();
   }
 
   if (skip('region')) {
@@ -2652,7 +2709,7 @@ export async function runWizard({
       state, io, fetchImpl, execImpl,
     });
     state = regionRes.state;
-    await saveState(deployDir, state);
+    await saveProgress();
   }
 
   // AWS/GCP/Azure only, opt-in. Tied to the same resume point as `params`
@@ -2662,38 +2719,76 @@ export async function runWizard({
   if ((state.target === 'aws' || state.target === 'gcp' || state.target === 'azure') && !skip('params')) {
     const portainerRes = await runAwsPortainerStep({ state, io });
     state = portainerRes.state;
-    await saveState(deployDir, state);
+    await saveProgress();
   }
 
   let answers;
+  let saved;
+  let matched;
+  const recover = async (params) => {
+    matched = matchesDeployment(previous, params);
+    saved = await readDeploymentEnv({ state: matched ? previous : params, deployDir, execImpl });
+    return saved;
+  };
   if (skip('params')) {
-    io.log(`✔ Deployment params — "${state.deploymentName}" (resumed; re-collecting secrets below)`);
-    // Non-secret fields come back from state; secrets are never persisted so
-    // they're re-collected here regardless of resume point. ownerPassword is
-    // only actually consumed by the provision step (writing .env) — skip
-    // asking for it if that step already completed (the .env already has a
-    // password, generated or user-supplied, and rewriting it would orphan the
-    // owner's real login).
-    const ownerPassword = isStepDone(state, 'provision')
-      ? ''
-      : await io.askSecret('Owner admin password (leave blank to auto-generate)');
-    const telnyxApiKey = await io.askSecret('Telnyx API key');
-    const baseUrl = resolveBaseUrl(state.domain, state.target);
+    await recover(state);
+    const ownerPassword = savedOwnerPassword(saved, state.ownerEmail) ||
+      (isStepDone(state, 'provision') ? '' : await io.askSecret('Owner admin password (leave blank to auto-generate)'));
     answers = {
-      deploymentName: state.deploymentName,
-      domain: state.domain,
-      ownerEmail: state.ownerEmail,
-      ownerPassword,
-      telnyxApiKey,
-      baseUrl,
+      deploymentName: state.deploymentName, domain: state.domain, ownerEmail: state.ownerEmail,
+      ownerPassword, telnyxApiKey: await io.askSecret('Telnyx API key'),
+      baseUrl: resolveBaseUrl(state.domain, state.target),
     };
   } else {
-    const paramsRes = await runParamsStep({ state, io });
+    const paramsRes = await runParamsStep({ state, io, recover });
     state = paramsRes.state;
     answers = paramsRes.answers;
-    await saveState(deployDir, state);
+  }
+  if (matched && !resuming) {
+    state = {
+      ...state, telnyx: previous.telnyx, postgres: previous.postgres,
+      postgresHostPort: previous.postgresHostPort, tunnel: previous.tunnel,
+      // Keep resource IDs available to status/update/destroy even if a retry
+      // stops at preflight. Domain-specific choices must be resolved again
+      // when the hostname changes.
+      infra: {
+        ...previous.infra, gcpZone: state.infra.gcpZone,
+        ...(previous.domain !== state.domain ? {
+          albEnabled: null, acm: state.infra.acm, dnsManaged: false, dnsZoneId: null,
+          lbEnabled: null, gcpDnsManaged: null, gcpDnsZoneName: null,
+          azureDnsManaged: null, azureDnsZoneName: null, azureDnsZoneResourceGroup: null,
+          azureTlsCertSource: null, azureTlsCertSourceName: null,
+        } : {}),
+      },
+    };
+  }
+  state = recoverSettings(state, saved);
+  if (state.postgres?.mode === 'existing' && saved.POSTGRES_PASSWORD == null) {
+    answers.existingPostgres = { password: await io.askSecret('Postgres password') };
+  }
+  // Only persist a requested number once it has been verified on the account.
+  answers.reuseNumber = reuseNumber;
+  answers.reinstall = Boolean(Object.keys(saved).length || (matched && isStepDone(previous, 'telnyx')));
+  answers.checkPurchaseBalance = buyNumber && !answers.reinstall && !reuseNumber &&
+    !state.telnyx.phoneNumber && !state.telnyx.pendingPhoneNumber;
+  if (savedOwnerPassword(saved, answers.ownerEmail)) {
+    io.log('  ✔ Keeping the saved owner credentials. Use the portal to change an existing login.');
   }
 
+  if (state.target === 'local' && state.postgres?.mode !== 'existing') {
+    const docker = execImpl || execFileAsync;
+    if (!saved.POSTGRES_PASSWORD) {
+      const name = 'cc-postgres-' + state.deploymentName;
+      const { stdout } = await docker('docker', ['volume', 'ls', '--quiet', '--filter', 'name=^' + name + '$']);
+      if (stdout.trim().split(/\s+/).includes(name)) {
+        throw new Error('The existing PostgreSQL volume has no matching saved password. Restore docker/production/.env before retrying. No number was ordered.');
+      }
+    }
+    if (answers.reinstall && ports == null) {
+      ports = await unclaimedPorts({ deployDir, state, execImpl: docker });
+    }
+  }
+  await saveState(deployDir, state);
   const preflightRes = await runPreflightStep({ state, io, answers, execImpl, fetchImpl, ports });
   state = preflightRes.state;
   // Merge in any answers the preflight step enriched via port-conflict (postgresMode,
@@ -2750,86 +2845,10 @@ export async function runWizard({
   if (tunnelRes.answers) answers = tunnelRes.answers;
   await saveState(deployDir, state);
 
-  // Step 6b — Telnyx bootstrap. Always runs (creates voice app + SIP conn +
-  // owner credential + outbound profile) even if buyNumber is false. The
-  // purchase is gated behind an explicit user pick from the candidate list.
-  // Buying a number is MANDATORY for the wizard to succeed — the user needs
-  // an inbound number to receive the first call and verify the deploy. The
-  // only escape hatches are:
-  //   - `pickedNumber` supplied from the answers file (unattended mode)
-  //   - `buyNumber=false` for power users who already have a number assigned
-  //     out-of-band (skip the search/pick flow entirely)
-  // On resume, a number that was already purchased+assigned in a prior run is
-  // detected by purchaseAndAssignNumber's own idempotency check (owned +
-  // assigned to this voice app => outcome 'found', no new purchase) — so it's
-  // safe to re-offer the picker here even after a partial success; picking
-  // the same number again is a no-op, not a double charge.
-  let picked = pickedNumber;
-  if (state.telnyx?.phoneNumber) {
-    // Already have a number from a previous run (resume) — reuse it instead
-    // of prompting again. This is the concrete fix for "don't re-buy a number
-    // I already have"; the wizard just re-confirms/re-assigns idempotently.
-    picked = { id: state.telnyx.phoneNumberId, phone_number: state.telnyx.phoneNumber };
-    io.log(`  ✔ Phone number — reusing ${state.telnyx.phoneNumber} from a previous run.`);
-  } else if (buyNumber && !picked) {
-    let pickResult;
-    try {
-      pickResult = await pickPhoneNumber({
-        fetchImpl,
-        apiKey: answers.telnyxApiKey,
-        countryCode,
-        log: (...args) => io.log(args.join(' ')),
-      });
-    } catch (err) {
-      if (err.code === 'INSUFFICIENT_BALANCE') {
-        // Hard-fail with a targeted message — the user needs to fund their
-        // Telnyx account before continuing. The wizard aborts cleanly so they
-        // can resume (state.consent is preserved).
-        io.log('');
-        io.log(`  ✖ ${err.message}`);
-        io.log('');
-        state = markStep(state, 'telnyx', 'pending');
-        await saveState(deployDir, state);
-        return { state, aborted: true, reason: 'INSUFFICIENT_BALANCE' };
-      }
-      throw err;
-    }
-    const { candidates } = pickResult;
-    if (candidates.length === 0) {
-      io.log('  ⚠ No phone numbers available for the requested country — continuing without a number (you can run ./deploy/cc telnyx later).');
-    } else {
-      // Render the full candidate list as an io.select so the user MUST pick
-      // one (no auto-buy of top-1). Options are formatted as
-      // `+E.164  $X.XX/mo` — /v2/available_phone_numbers results have no `id`
-      // field (only phone_number, cost_information, region_information,
-      // etc.), so the E.164 string itself is the only stable identifier we
-      // can carry through to the purchase call.
-      const options = candidates.map((n) => {
-        const cost = n?.cost_information?.monthly_cost || '?';
-        return {
-          label: `${n.phone_number}  $${cost}/mo`,
-          value: { phone_number: n.phone_number, monthly_cost: cost },
-          description: n.region_information?.region_name || n.locality || '',
-        };
-      });
-      const choice = await io.select(
-        `Pick a ${countryCode} phone number to assign to this deployment`,
-        options,
-      );
-      picked = { phone_number: choice.phone_number };
-    }
-  } else if (!buyNumber) {
-    io.log('  ℠ Skipping number purchase (buyNumber=false) — you can assign one later via ./deploy/cc telnyx.');
-  }
-
-  const telnyxRes = await runTelnyxBootstrapStep({
-    state,
-    io,
-    answers,
-    deployDir,
-    fetchImpl,
-    pickedNumber: picked,
+  const telnyxRes = await provisionTelephony({
+    state, io, answers, deployDir, fetchImpl, buyNumber, pickedNumber, countryCode,
   });
+  if (telnyxRes.aborted) return telnyxRes;
   state = telnyxRes.state;
   await saveState(deployDir, state);
 
@@ -2906,55 +2925,10 @@ export async function runAwsWizardTail({
   // public domain (required — see plan §4c/§4d, cloud targets always need a
   // real domain for Telnyx webhooks; there's no cloudflared-quick-tunnel
   // fallback for cloud like there is for Local).
-  let picked = pickedNumber;
-  if (state.telnyx?.phoneNumber) {
-    picked = { id: state.telnyx.phoneNumberId, phone_number: state.telnyx.phoneNumber };
-    io.log(`  ✔ Phone number — reusing ${state.telnyx.phoneNumber} from a previous run.`);
-  } else if (buyNumber && !picked) {
-    let pickResult;
-    try {
-      pickResult = await pickPhoneNumber({
-        fetchImpl,
-        apiKey: answers?.telnyxApiKey,
-        countryCode,
-        log: (...args) => io.log(args.join(' ')),
-      });
-    } catch (err) {
-      if (err.code === 'INSUFFICIENT_BALANCE') {
-        io.log('');
-        io.log(`  ✖ ${err.message}`);
-        io.log('');
-        state = markStep(state, 'telnyx', 'pending');
-        await saveState(deployDir, state);
-        return { state, aborted: true, reason: 'INSUFFICIENT_BALANCE' };
-      }
-      throw err;
-    }
-    const { candidates } = pickResult;
-    if (candidates.length === 0) {
-      io.log('  ⚠ No phone numbers available for the requested country — continuing without a number (you can run ./deploy/cc telnyx later).');
-    } else {
-      const options = candidates.map((n) => {
-        const cost = n?.cost_information?.monthly_cost || '?';
-        return {
-          label: `${n.phone_number}  $${cost}/mo`,
-          value: { phone_number: n.phone_number, monthly_cost: cost },
-          description: n.region_information?.region_name || n.locality || '',
-        };
-      });
-      const choice = await io.select(
-        `Pick a ${countryCode} phone number to assign to this deployment`,
-        options,
-      );
-      picked = { phone_number: choice.phone_number };
-    }
-  } else if (!buyNumber) {
-    io.log('  ℠ Skipping number purchase (buyNumber=false) — you can assign one later via ./deploy/cc telnyx.');
-  }
-
-  const telnyxRes = await runTelnyxBootstrapStep({
-    state, io, answers, deployDir, fetchImpl, pickedNumber: picked,
+  const telnyxRes = await provisionTelephony({
+    state, io, answers, deployDir, fetchImpl, buyNumber, pickedNumber, countryCode,
   });
+  if (telnyxRes.aborted) return telnyxRes;
   state = telnyxRes.state;
   await saveState(deployDir, state);
 

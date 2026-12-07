@@ -5,9 +5,8 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { execFile as execFileCb } from 'node:child_process';
 import { promisify } from 'node:util';
 import {
-  runWizard, nonInteractiveIo, defaultIo, runTelnyxBootstrapStep, resolveBaseUrl,
+  runWizard, nonInteractiveIo, defaultIo, provisionTelephony, readDeploymentEnv, recoverSettings, resolveBaseUrl,
 } from './lib/wizard.mjs';
-import { pickPhoneNumber } from './lib/telnyx-bootstrap-orchestrator.mjs';
 import { loadState, saveState } from './lib/state.mjs';
 import { runPreflight } from './lib/preflight.mjs';
 import { composeUp, composeDown, composeLogs, composePs } from './lib/compose.mjs';
@@ -42,6 +41,10 @@ function parseArgs(argv) {
     else if (arg === '-f' || arg === '--follow') flags.follow = true;
     else if (arg === '--volumes' || arg === '-v') flags.volumes = true;
     else if (arg === '--no-number') flags.noNumber = true;
+    else if (arg === '--reuse-number' || arg.startsWith('--reuse-number=')) {
+      flags.reuseNumber = arg === '--reuse-number' ? rest[++i] : arg.slice('--reuse-number='.length);
+      if (!/^\+[1-9]\d{6,14}$/.test(flags.reuseNumber)) throw new Error('--reuse-number requires a full E.164 phone number.');
+    }
     else if (arg === '--country') { flags.country = rest[i + 1]; i += 1; }
     else positionals.push(arg);
   }
@@ -50,6 +53,7 @@ function parseArgs(argv) {
 
 async function cmdUp({ flags }) {
   let io = defaultIo();
+  let buyNumber = !flags.noNumber;
   if (flags.nonInteractive) {
     if (!flags.config) {
       console.error('Error: --non-interactive requires --config <answers.json>');
@@ -59,8 +63,12 @@ async function cmdUp({ flags }) {
     const raw = await readFile(flags.config, 'utf8');
     const answers = JSON.parse(raw);
     io = nonInteractiveIo(answers);
+    buyNumber = buyNumber && answers.buyNumber === true;
   }
-  const result = await runWizard({ deployDir: DEPLOY_DIR, sampleEnvPath: SAMPLE_ENV_PATH, io, execImpl: execFileAsync });
+  const result = await runWizard({
+    deployDir: DEPLOY_DIR, sampleEnvPath: SAMPLE_ENV_PATH, io, execImpl: execFileAsync,
+    buyNumber, countryCode: flags.country || 'US', reuseNumber: flags.reuseNumber,
+  });
   if (result.aborted) process.exitCode = 1;
 }
 
@@ -583,48 +591,13 @@ async function cmdTelnyx({ flags }) {
     }
   }
 
-  // Resolve which number to pass through: reuse an already-assigned one
-  // (idempotent re-confirm/re-assign, never a second purchase), let the
-  // operator pick a fresh one, or skip entirely with --no-number.
-  let picked = null;
-  if (state.telnyx?.phoneNumber) {
-    picked = { id: state.telnyx.phoneNumberId, phone_number: state.telnyx.phoneNumber };
-    io.log(`  ✔ Phone number — reusing ${state.telnyx.phoneNumber} from a previous run.`);
-  } else if (!flags.noNumber) {
-    const countryCode = flags.country || 'US';
-    let pickResult;
-    try {
-      pickResult = await pickPhoneNumber({ apiKey, countryCode, log: (...args) => io.log(args.join(' ')) });
-    } catch (err) {
-      if (err.code === 'INSUFFICIENT_BALANCE') {
-        console.error(`\n✖ ${err.message}`);
-        process.exitCode = 1;
-        return;
-      }
-      throw err;
-    }
-    const { candidates } = pickResult;
-    if (candidates.length === 0) {
-      io.log('  ⚠ No phone numbers available for the requested country — continuing without a number (re-run later, or pass --country).');
-    } else {
-      const options = candidates.map((n) => {
-        const cost = n?.cost_information?.monthly_cost || '?';
-        return {
-          label: `${n.phone_number}  $${cost}/mo`,
-          value: { phone_number: n.phone_number, monthly_cost: cost },
-          description: n.region_information?.region_name || n.locality || '',
-        };
-      });
-      const choice = await io.select(`Pick a ${countryCode} phone number to assign to this deployment`, options);
-      picked = { phone_number: choice.phone_number };
-    }
-  } else {
-    io.log('  ℹ Skipping number purchase (--no-number).');
-  }
-
-  const telnyxRes = await runTelnyxBootstrapStep({
-    state, io, answers: { telnyxApiKey: apiKey, baseUrl }, deployDir: DEPLOY_DIR, fetchImpl: fetch, pickedNumber: picked,
+  const saved = await readDeploymentEnv({ state, deployDir: DEPLOY_DIR });
+  state = recoverSettings(state, saved);
+  const telnyxRes = await provisionTelephony({
+    state, io, answers: { telnyxApiKey: apiKey, baseUrl, reuseNumber: flags.reuseNumber }, deployDir: DEPLOY_DIR, fetchImpl: fetch,
+    buyNumber: !flags.noNumber, countryCode: flags.country || 'US',
   });
+  if (telnyxRes.aborted) { process.exitCode = 1; return; }
   state = telnyxRes.state;
   await saveState(DEPLOY_DIR, state);
 
@@ -778,6 +751,8 @@ function printHelp() {
 
 Commands:
   up          Run the interactive deployment wizard (or resume an interrupted run)
+              --reuse-number <+E.164>  Use an owned number without placing an order
+              --no-number              Skip new number purchases
               --non-interactive --config <answers.json>   Skip prompts, use an answers file
   doctor      Run preflight checks only, no changes
   status      Show current deployment status
@@ -789,6 +764,7 @@ Commands:
               deployment (voice app, SIP connection, outbound profile,
               Default Call Flow voice app, phone number) and rebuild + reship
               the app if anything changed. Idempotent — safe to re-run.
+              --reuse-number <+E.164>  Use an owned number without placing an order
               --no-number         Skip the phone number search/purchase flow
               --country <ISO2>    Country code for number search (default US)
   destroy     Tear down infra (double-confirmed)

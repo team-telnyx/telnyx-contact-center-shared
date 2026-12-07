@@ -63,6 +63,8 @@ export function defaultState() {
       defaultFlowVoiceAppId: null,
       phoneNumber: null,
       phoneNumberId: null,
+      // Written before POST /number_orders until ownership and assignment are verified.
+      pendingPhoneNumber: null,
       messagingProfileId: null,
       // Per-file outcome map from ensureMediaFiles (deploy/cli/lib/telnyx-media.mjs)
       // — { spring_field: { outcome, ... }, roa_haru: {...}, 'sweet-dreams': {...} }.

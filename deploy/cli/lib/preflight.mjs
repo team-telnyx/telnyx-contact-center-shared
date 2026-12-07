@@ -112,7 +112,7 @@ export async function checkPorts(ports = LOCAL_PORTS) {
   const results = await Promise.all(ports.map((p) => isPortFree(p)));
   const busy = ports.filter((_, i) => !results[i]);
   if (busy.length === 0) {
-    return { key: 'ports', status: 'ok', label: 'Ports', detail: `${ports.join('/')} free` };
+    return { key: 'ports', status: 'ok', label: 'Ports', detail: ports.length ? `${ports.join('/')} free` : 'No additional ports required' };
   }
   // Aggregate hints per busy port so 5432 gets its own guidance.
   const hints = busy.map((p) => hintForBusyPort(p));
@@ -206,7 +206,7 @@ export async function checkTelnyxApiKey({ apiKey, fetchImpl = fetch, basePath = 
     };
   }
   try {
-    const res = await fetchImpl(`${basePath}/v2/available_phone_numbers?filter[limit]=1`, {
+    const res = await fetchImpl(`${basePath}/v2/call_control_applications?page[size]=1`, {
       headers: { Authorization: `Bearer ${apiKey}` },
     });
     if (res.status === 401 || res.status === 403) {
@@ -354,6 +354,7 @@ export async function runPreflight({
   apiKey,
   ports,
   existingPostgres = false,
+  checkPurchaseBalance = true,
   // True when the Local target has no public domain configured — the wizard
   // will auto-start a cloudflared quick tunnel, so cloudflared itself becomes
   // a hard requirement (not merely a nice-to-have) for this run.
@@ -374,7 +375,7 @@ export async function runPreflight({
   };
   const results = [];
   for (const key of wanted) {
-    if (!runners[key]) continue;
+    if (!runners[key] || (key === 'telnyx-balance' && !checkPurchaseBalance)) continue;
     results.push(await runners[key]());
   }
   const hasFail = results.some((r) => r.status === 'fail');

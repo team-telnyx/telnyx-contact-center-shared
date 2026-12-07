@@ -2,6 +2,8 @@ import assert from 'node:assert';
 import { describe, it } from 'node:test';
 import {
   runTelnyxBootstrap,
+  findDeploymentNumber,
+  purchaseAndAssignNumber,
   pickPhoneNumber,
   nameForDeployment,
 } from '../lib/telnyx-bootstrap-orchestrator.mjs';
@@ -344,5 +346,54 @@ describe('telnyx-bootstrap-orchestrator.mjs', () => {
       const patchBody = JSON.parse(patchCall.body);
       assert.strictEqual(patchBody.connection_id, result.defaultFlowVoiceAppId);
     });
+  });
+});
+
+describe('reinstall phone inventory', () => {
+  const options = { apiKey: 'test', deploymentName: 'demo' };
+  const first = { id: 'one', phone_number: '+14155550121', connection_id: 'flow' };
+  const second = { id: 'two', phone_number: '+14155550122', connection_id: 'flow' };
+
+  it('recovers only numbers on the exact default flow across multiple pages', async () => {
+    const fetchImpl = async (url, init) => {
+      assert.equal(init.method || 'GET', 'GET');
+      const u = new URL(url);
+      const page = Number(u.searchParams.get('page[number]'));
+      const apps = u.pathname === '/v2/call_control_applications';
+      if (!apps) {
+        assert.equal(u.pathname, '/v2/phone_numbers');
+        assert.equal(u.searchParams.get('filter[connection_id]'), 'flow');
+      }
+      const data = apps
+        ? [{ id: page === 1 ? 'foreign' : 'flow', application_name: page === 1 ? 'demo-default-flow-old' : 'demo-default-flow' }]
+        : page === 1 ? [first, { ...second, connection_id: 'foreign' }] : [second];
+      return Response.json({ data, meta: { page_number: page, total_pages: 2 } });
+    };
+    const io = { select: async (_, choices) => {
+      assert.deepEqual(choices.map(c => c.label), [first.phone_number, second.phone_number]);
+      return choices[1].value;
+    } };
+    const result = await findDeploymentNumber({ ...options, fetchImpl, io });
+    assert.deepEqual(result, { id: second.id, phone_number: second.phone_number, reuseOnly: true });
+  });
+
+  it('stops if inventory is incomplete or only a stale resource ID remains', async () => {
+    for (const response of [{}, { data: [], meta: { total_pages: 2 } }]) {
+      await assert.rejects(findDeploymentNumber({ ...options, fetchImpl: async () => Response.json(response) }), /inventory/);
+    }
+    await assert.rejects(findDeploymentNumber({ ...options, telnyx: { phoneNumberId: 'stale' } }), /E.164/);
+  });
+
+  it('never orders or reassigns if ownership or routing changes after selection', async () => {
+    for (const data of [[], [{ ...first, id: 'replacement' }], [{ ...first, connection_id: 'other' }]]) {
+      const fetchImpl = async (url, init) => {
+        assert.equal(init.method || 'GET', 'GET');
+        assert.equal(new URL(url).searchParams.get('filter[phone_number][eq]'), first.phone_number);
+        return Response.json({ data });
+      };
+      await assert.rejects(purchaseAndAssignNumber({
+        ...options, fetchImpl, reuseOnly: true, phoneNumber: first.phone_number, expectedId: first.id, voiceAppId: 'flow',
+      }), /No number was ordered or reassigned/);
+    }
   });
 });

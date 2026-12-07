@@ -8,6 +8,7 @@ import { EventEmitter } from 'node:events';
 import forge from 'node-forge';
 import {
   runIntroStep,
+  nonInteractiveIo, readDeploymentEnv, unclaimedPorts,
   runTargetStep,
   runSizeStep,
   runRegionStep,
@@ -20,6 +21,7 @@ import {
   runWizard,
   ORDERED_STEPS,
 } from '../lib/wizard.mjs';
+import { parseEnvValues } from '../lib/envgen.mjs';
 import { defaultState, loadState, saveState } from '../lib/state.mjs';
 
 // Bind-and-close helper used by the runLocalProvisionStep + runPreflightStep
@@ -753,6 +755,228 @@ describe('wizard.mjs — runWizard (full local flow, mocked exec/fetch)', () => 
   afterEach(async () => {
     await rm(repoRoot, { recursive: true, force: true });
   });
+
+  function reinstallFixture() {
+    const api = makeTelnyxMock();
+    const calls = [];
+    const logs = [];
+    const envPath = join(repoRoot, 'docker', 'production', '.env');
+    const run = (overrides = {}, options = {}) => {
+      const io = nonInteractiveIo({
+        target: 'local', deploymentName: 'test-reinstall', domain: 'cc.example.com',
+        ownerEmail: 'owner@example.com', telnyxApiKey: 'KEY_TEST_VALID', ...overrides,
+      }, { log: m => logs.push(m) });
+      return runWizard({
+        io, deployDir, ports: [],
+        sampleEnvPath: join(dirname(fileURLToPath(import.meta.url)), '../../../docker/production/sample.env'),
+        execImpl: async (_, args) => ({ stdout: args[0] === 'compose' ? 'Docker Compose version v2.99.0' : 'Docker version 27.0.0' }),
+        fetchImpl: async (url, init) => {
+          if (new URL(url).hostname !== 'api.telnyx.com') return Response.json({ status: 'healthy' });
+          calls.push((init?.method || 'GET') + ' ' + new URL(url).pathname);
+          return api.fetchImpl(url, init);
+        },
+        pickedNumber: { phone_number: '+14155550134' }, ...options,
+      });
+    };
+    return { api, calls, logs, envPath, run, env: async () => parseEnvValues(await readFile(envPath, 'utf8')) };
+  }
+
+  it('reinstalls a completed deployment without rotating either password, reprinting the owner secret or ordering a number', async () => {
+    const f = reinstallFixture();
+    assert.equal((await f.run()).aborted, false);
+    const initial = await f.env();
+    const credentials = await readFile(join(deployDir, '.cc-credentials.txt'), 'utf8');
+    assert.ok(initial.POSTGRES_PASSWORD && initial.DEFAULT_OWNER_PASSWORD);
+    assert.equal(f.calls.filter(c => c === 'POST /v2/number_orders').length, 1);
+    f.calls.length = f.logs.length = 0;
+    const result = await f.run({ ownerEmail: 'OWNER@example.com', ownerPassword: 'NotARotation', domain: 'new.example.com' },
+      { pickedNumber: { phone_number: '+14155550199' } });
+    assert.equal(result.aborted, false);
+    const next = await f.env();
+    for (const key of ['POSTGRES_PASSWORD', 'DEFAULT_OWNER_PASSWORD', 'TELNYX_MAIN_FROM_NUMBER', 'TELNYX_MAIN_FROM_NUMBER_ID']) {
+      assert.equal(next[key], initial[key]);
+    }
+    assert.equal(next.NEXT_PUBLIC_BASE_URL, 'https://new.example.com');
+    assert.equal(await readFile(join(deployDir, '.cc-credentials.txt'), 'utf8'), credentials);
+    const serialized = JSON.stringify(await loadState(deployDir)) + f.logs.join('\n');
+    for (const secret of [initial.POSTGRES_PASSWORD, initial.DEFAULT_OWNER_PASSWORD, 'NotARotation']) {
+      assert.equal(serialized.includes(secret), false);
+    }
+    assert.ok(!f.calls.some(c => /available_phone_numbers|number_orders|PATCH \/v2\/phone_numbers/.test(c)));
+  });
+
+  it('recovers a manual owner password and main number from the matching volume without wizard state', async () => {
+    const f = reinstallFixture();
+    const password = 'secret #with "quotes" and \\slashes';
+    await f.run({ ownerPassword: password });
+    const first = await f.env();
+    await rm(join(deployDir, '.cc-state.json'));
+    f.api.state.phoneNumbers.push({ id: 'extra', phone_number: '+14155550198', connection_id: first.TELNYX_DEFAULT_FLOW_VOICE_APP_ID });
+    f.calls.length = 0;
+    await f.run({}, { pickedNumber: null });
+    const saved = await f.env();
+    assert.equal(saved.DEFAULT_OWNER_PASSWORD, password);
+    assert.equal(saved.POSTGRES_PASSWORD, first.POSTGRES_PASSWORD);
+    assert.equal(saved.TELNYX_MAIN_FROM_NUMBER_ID, 'pn-1');
+    assert.ok(!f.calls.some(c => /number_orders|available_phone_numbers/.test(c)));
+  });
+
+  it('keeps literal Compose password assignments and external database wiring', async () => {
+    const f = reinstallFixture();
+    const raw = [
+      'POSTGRES_VOLUME_NAME=test-reinstall', 'POSTGRES_MODE=existing', 'POSTGRES_HOST=other-db',
+      'POSTGRES_DB=external', 'POSTGRES_USER=external-user', 'POSTGRES_PORT=5437',
+      'DEFAULT_OWNER_EMAIL=owner@example.com', "DEFAULT_OWNER_PASSWORD='original $abc #123'",
+      "POSTGRES_PASSWORD='db $xyz #456'",
+    ];
+    await writeFile(f.envPath, raw.join('\r\n') + '\r\n');
+    const result = await f.run();
+    assert.equal(result.aborted, false);
+    const env = await readFile(f.envPath, 'utf8');
+    for (const line of raw) assert.ok(env.split('\n').includes(line), line);
+    assert.ok(!JSON.stringify(result.state).includes('db $xyz'));
+    assert.ok(!f.calls.some(c => /number_orders|available_phone_numbers/.test(c)));
+  });
+
+  it('does not invent a new password when the original owner secret is missing', async () => {
+    const f = reinstallFixture();
+    await f.run();
+    const incomplete = (await readFile(f.envPath, 'utf8')).replace(/^DEFAULT_OWNER_PASSWORD=.*$/m, 'DEFAULT_OWNER_PASSWORD=');
+    await writeFile(f.envPath, incomplete);
+    f.calls.length = 0;
+    await assert.rejects(f.run(), /Incomplete credentials/);
+    assert.equal(f.calls.length, 0);
+    assert.equal(await readFile(f.envPath, 'utf8'), incomplete);
+  });
+
+  it('preserves secrets after a failed build and a fresh retry with the same name', async () => {
+    const f = reinstallFixture();
+    const result = await f.run({}, { execImpl: async (_, args) => {
+      if (args.includes('up')) throw new Error('build interrupted');
+      return { stdout: args[0] === 'compose' ? 'Docker Compose version v2.99.0' : 'Docker version 27.0.0' };
+    } });
+    assert.equal(result.aborted, true);
+    const first = await f.env();
+    assert.equal((await f.run({}, { pickedNumber: null })).aborted, false);
+    const second = await f.env();
+    assert.equal(first.POSTGRES_PASSWORD, second.POSTGRES_PASSWORD);
+    assert.equal(first.DEFAULT_OWNER_PASSWORD, second.DEFAULT_OWNER_PASSWORD);
+    assert.equal(f.calls.filter(c => c === 'POST /v2/number_orders').length, 1);
+  });
+
+  it('does not transfer a password to another owner or carry credentials and the number to a different deployment', async () => {
+    const f = reinstallFixture();
+    await f.run();
+    const original = await f.env();
+    await f.run({ ownerEmail: 'other@example.com', ownerPassword: 'new-owner-secret' });
+    const changed = await f.env();
+    assert.equal(changed.DEFAULT_OWNER_PASSWORD, 'new-owner-secret');
+    assert.equal(changed.POSTGRES_PASSWORD, original.POSTGRES_PASSWORD);
+    await f.run({ deploymentName: 'separate', ownerEmail: 'other@example.com' }, { buyNumber: false, pickedNumber: null });
+    const other = await f.env();
+    assert.notEqual(other.POSTGRES_PASSWORD, original.POSTGRES_PASSWORD);
+    assert.notEqual(other.DEFAULT_OWNER_PASSWORD, changed.DEFAULT_OWNER_PASSWORD);
+    assert.equal(other.TELNYX_MAIN_FROM_NUMBER, '');
+    assert.equal((await loadState(deployDir)).telnyx.phoneNumber, null);
+  });
+
+  it('blocks reordering a missing saved number, even with another candidate supplied', async () => {
+    const f = reinstallFixture();
+    await f.run();
+    const original = await readFile(f.envPath, 'utf8');
+    f.api.state.phoneNumbers.length = f.calls.length = 0;
+    await assert.rejects(f.run({}, { pickedNumber: { phone_number: '+14155550199' } }), /Cannot verify/);
+    assert.equal(await readFile(f.envPath, 'utf8'), original);
+    assert.ok(!f.calls.some(c => /POST|PATCH|available_phone_numbers/.test(c)));
+  });
+
+  it('persists order intent before a timeout and recovers the unassigned purchase on retry', async () => {
+    const f = reinstallFixture();
+    const real = f.api.fetchImpl;
+    f.api.fetchImpl = async (url, init) => {
+      const response = await real(url, init);
+      if (new URL(url).pathname === '/v2/number_orders') {
+        assert.equal((await loadState(deployDir)).telnyx.pendingPhoneNumber, '+14155550134');
+        throw new Error('timeout after acceptance');
+      }
+      return response;
+    };
+    await assert.rejects(f.run(), /timeout after acceptance/);
+    f.api.fetchImpl = real;
+    const result = await f.run({}, { pickedNumber: null });
+    assert.equal(result.aborted, false);
+    assert.equal(result.state.telnyx.pendingPhoneNumber, null);
+    assert.equal(result.state.telnyx.phoneNumberId, 'pn-1');
+    assert.equal(f.calls.filter(c => c === 'POST /v2/number_orders').length, 1);
+  });
+
+  it('uses a retained, unassigned number on a clean install and never buys a replacement', async () => {
+    const f = reinstallFixture();
+    const owned = { id: 'retained', phone_number: '+14155550135', connection_id: null };
+    f.api.state.phoneNumbers.push(owned);
+    await f.run({}, { reuseNumber: owned.phone_number });
+    assert.equal((await f.env()).TELNYX_MAIN_FROM_NUMBER_ID, 'retained');
+    assert.ok(owned.connection_id);
+    assert.ok(!f.calls.some(c => /number_orders|available_phone_numbers/.test(c)));
+  });
+
+  it('requires an explicit choice when only the flow with multiple numbers survives', async () => {
+    const f = reinstallFixture();
+    f.api.state.voiceApps.push({ id: 'restored', application_name: 'test-reinstall-default-flow' });
+    f.api.state.phoneNumbers.push(
+      { id: 'one', phone_number: '+14155550135', connection_id: 'restored' },
+      { id: 'two', phone_number: '+14155550136', connection_id: 'restored' },
+    );
+    await assert.rejects(f.run(), /--reuse-number/);
+    assert.ok(!f.calls.some(c => /POST|PATCH|available_phone_numbers/.test(c)));
+    const result = await f.run({ ownerPassword: 'auto' }, { reuseNumber: '+14155550136' });
+    assert.equal(result.state.telnyx.phoneNumberId, 'two');
+    assert.ok((await f.env()).DEFAULT_OWNER_PASSWORD.length >= 8);
+    await assert.rejects(f.run({}, { reuseNumber: '+14155550135' }), /differs from the saved number/);
+    assert.ok(!f.calls.some(c => /number_orders|available_phone_numbers/.test(c)));
+  });
+
+  it('fails before provisioning when a matching volume survived but its environment was lost', async () => {
+    const f = reinstallFixture();
+    await assert.rejects(f.run({}, { execImpl: async () => ({ stdout: 'cc-postgres-test-reinstall\n' }) }), /Restore docker/);
+    assert.equal(f.calls.length, 0);
+  });
+
+  it('a completed deployment without a number stays unnumbered on reinstall', async () => {
+    const f = reinstallFixture();
+    await f.run({}, { buyNumber: false, pickedNumber: null });
+    await f.run();
+    assert.ok(!f.calls.some(c => /number_orders|available_phone_numbers/.test(c)));
+  });
+
+  it('discounts only matching published Compose service ports in this checkout', async () => {
+    const ports = await unclaimedPorts({ deployDir, state: { postgresHostPort: 5435 }, execImpl: async (_, args) => {
+      assert.ok(args.includes('label=com.docker.compose.project.working_dir=' + join(repoRoot, 'docker', 'production')));
+      return { stdout: 'app 0.0.0.0:3000->3000/tcp\nother 0.0.0.0:3001->3001/tcp\npostgres 127.0.0.1:5435->5432/tcp\n' };
+    } });
+    assert.deepEqual(ports, [3001]);
+  });
+
+  it('recognizes Docker port ranges published by the existing app', async () => {
+    const ports = await unclaimedPorts({ deployDir, state: {}, execImpl: async () => ({
+      stdout: 'app 0.0.0.0:3000-3001->3000-3001/tcp, [::]:3000-3001->3000-3001/tcp\n',
+    }) });
+    assert.deepEqual(ports, [5432]);
+  });
+
+  for (const [target, bin] of [['aws', 'aws'], ['gcp', 'gcloud'], ['azure', 'az']]) {
+    it('reads the existing ' + target + ' app secret without writing or recording passwords in state', async () => {
+      const state = { target, region: 'test-region', infra: { appEnvSecretName: 'saved-app', keyVaultName: 'vault', gcpProjectId: 'project' } };
+      const saved = await readDeploymentEnv({ state, execImpl: async (cmd, args) => {
+        assert.equal(cmd, bin);
+        assert.ok(args.includes('saved-app'));
+        assert.ok(args.some(a => ['show', 'access', 'get-secret-value'].includes(a)));
+        return { stdout: 'DEFAULT_OWNER_EMAIL=test@example.org\nDEFAULT_OWNER_PASSWORD=original\nPOSTGRES_PASSWORD=db-original\n' };
+      } });
+      assert.equal(saved.DEFAULT_OWNER_PASSWORD, 'original');
+      assert.ok(!JSON.stringify(state).includes('original'));
+    });
+  }
 
   it('declining consent stops immediately without touching docker or the network', async () => {
     const { io } = fakeIo({ confirms: [false] });
