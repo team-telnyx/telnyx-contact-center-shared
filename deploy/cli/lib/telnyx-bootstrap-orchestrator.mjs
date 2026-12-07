@@ -20,6 +20,7 @@
 //     App + WebRTC SIP conn + owner credential + 1 number).
 
 import {
+  findVoiceApp,
   upsertVoiceApp,
   upsertOutboundVoiceProfile,
   upsertWebrtcCredentialConnection,
@@ -327,6 +328,44 @@ export async function pickPhoneNumber({
   return { candidates: sorted, balance, canAfford, pendingConfirmation: true };
 }
 
+// A saved number is a reference to existing inventory, never a purchase request.
+// Also recover by the exact flow name when the local state file has been lost.
+export async function findDeploymentNumber({
+  fetchImpl = fetch, basePath, apiKey, deploymentName, telnyx = {}, io,
+}) {
+  const client = { fetchImpl, basePath, apiKey };
+  const saved = telnyx.phoneNumber || telnyx.pendingPhoneNumber;
+  if (telnyx.phoneNumberId && !saved) {
+    throw new Error('The saved phone number ID has no matching E.164 number. Verify it and specify --reuse-number.');
+  }
+  if (saved) {
+    const [owned] = await listOwnedPhoneNumbers({ ...client, phoneNumber: saved });
+    if (!owned?.id || (telnyx.phoneNumberId && telnyx.phoneNumberId !== owned.id)) {
+      throw new Error('Cannot verify the saved phone number on this Telnyx account. Check ownership and pending orders. No number was ordered.');
+    }
+    if (owned.connection_id && ![telnyx.defaultFlowVoiceAppId, telnyx.voiceAppId].includes(owned.connection_id)) {
+      const flow = await findVoiceApp({ ...client, name: nameForDeployment({ deploymentName, suffix: 'default-flow' }) });
+      if (owned.connection_id !== flow?.id) throw new Error('The saved number is assigned to a different application. Check the assignment before retrying.');
+    }
+    return { id: owned.id, phone_number: saved, reuseOnly: true };
+  }
+  const flow = await findVoiceApp({ ...client, name: nameForDeployment({ deploymentName, suffix: 'default-flow' }) });
+  if (!flow) return null;
+  if (!flow.id || (telnyx.defaultFlowVoiceAppId && flow.id !== telnyx.defaultFlowVoiceAppId)) {
+    throw new Error('The default flow does not match the saved deployment. Check the Telnyx account.');
+  }
+  const assigned = await listOwnedPhoneNumbers({ ...client, assignedToVoiceAppId: flow.id, limit: 100 });
+  if (!assigned.length) return null;
+  const chosen = assigned.length === 1 ? assigned[0] : await io.select(
+    'Which existing number on the default flow should be the main number?',
+    assigned.map(({ id, phone_number }) => ({ label: phone_number, value: { id, phone_number } })),
+  );
+  if (!chosen?.id || !chosen.phone_number || !assigned.some(n => n.id === chosen.id && n.phone_number === chosen.phone_number)) {
+    throw new Error('Choose an existing number assigned to the default flow. No number was ordered.');
+  }
+  return { id: chosen.id, phone_number: chosen.phone_number, reuseOnly: true };
+}
+
 /**
  * Step E (after user confirms): purchase and assign to the voice app.
  * Idempotent: if the number is already owned by the account AND already
@@ -338,12 +377,21 @@ export async function purchaseAndAssignNumber({
   apiKey,
   phoneNumber,
   voiceAppId,
+  reuseOnly = false,
+  expectedId,
+  previousVoiceAppId,
+  beforeOrder,
   log = () => {},
 }) {
   if (!phoneNumber) throw new Error('purchaseAndAssignNumber requires { phoneNumber }');
   // Check whether we already own this number first (resume safety).
-  const owned = await listOwnedPhoneNumbers({ fetchImpl, basePath, apiKey, limit: 100 });
+  const owned = await listOwnedPhoneNumbers({ fetchImpl, basePath, apiKey, phoneNumber, limit: 100 });
   const existing = owned.find((p) => p.phone_number === phoneNumber);
+
+  if (reuseOnly && (!existing?.id || existing.id !== expectedId ||
+    (existing.connection_id && ![voiceAppId, previousVoiceAppId].includes(existing.connection_id)))) {
+    throw new Error('The saved number or its assignment changed. No number was ordered or reassigned.');
+  }
 
   if (existing && existing.connection_id === voiceAppId) {
     log(`  ✔ Phone number            ${existing.phone_number}  already owned + assigned to this voice app (id ${existing.id})`);
@@ -366,6 +414,7 @@ export async function purchaseAndAssignNumber({
     };
   }
 
+  await beforeOrder?.(phoneNumber);
   const purchase = await purchasePhoneNumber({ fetchImpl, basePath, apiKey, phoneNumber });
   log(`  ${outcomeIcon('created')} Phone number            ${purchase.phoneNumber}  (order ${purchase.orderId}, id ${purchase.phoneNumberId})  purchased`);
   const assign = await assignPhoneNumberToVoiceApp({
@@ -396,6 +445,7 @@ export async function runTelnyxBootstrap({
   apiKey,
   deploymentName,
   baseUrl,
+  beforeOrder,
   pickedNumber = null, // { id, phone_number } for unattended runs
   countryCode = 'US',
   locality,
@@ -429,6 +479,10 @@ export async function runTelnyxBootstrap({
     number = await purchaseAndAssignNumber({
       fetchImpl, basePath, apiKey,
       phoneNumber: pickedNumber.phone_number,
+      reuseOnly: pickedNumber.reuseOnly,
+      expectedId: pickedNumber.id,
+      previousVoiceAppId: core.voiceApp.id,
+      beforeOrder,
       voiceAppId: core.defaultFlowVoiceApp.id,
       log,
     });

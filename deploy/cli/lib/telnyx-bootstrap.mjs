@@ -46,20 +46,36 @@ async function telnyxFetch(fetchImpl, url, init = {}) {
   throw new Error(`Telnyx API ${res.status} on ${init.method || 'GET'} ${url}: ${detail || 'unknown error'}`);
 }
 
+// Never interpret a failed or incomplete inventory read as permission to buy.
+async function* listPages(fetchImpl, url, apiKey) {
+  for (let page = 1; ; page++) {
+    url.searchParams.set('page[number]', String(page));
+    const response = await telnyxFetch(fetchImpl, url.toString(), { headers: authHeaders(apiKey) });
+    const { data, meta } = await response.json();
+    if (!Array.isArray(data)) throw new Error('Invalid Telnyx inventory response for ' + url.pathname);
+    const pages = Number(meta?.total_pages ?? 1);
+    if (!Number.isSafeInteger(pages) || pages < 0 || (page < pages && !data.length) ||
+        (meta?.page_number != null && Number(meta.page_number) !== page)) {
+      throw new Error('Incomplete Telnyx inventory for ' + url.pathname);
+    }
+    yield data;
+    if (page >= pages) return;
+  }
+}
+
 async function findByName(fetchImpl, basePath, apiKey, listPath, name, opts = {}) {
-  // Different Telnyx resources name their unique-ish field differently
-  // (application_name / connection_name / name). Rather than guessing a
-  // server-side filter shape that may or may not be honored, just list the
-  // collection and filter client-side — listing is paginated (page[size]=100)
-  // and for a single account / single deployment we never have more than a
-  // handful of voice apps, OVP, or credential connections to scan.
   const { matchField = 'name', pageSize = 100 } = opts;
-  const url = new URL(`${basePath}${listPath}`);
+  const url = new URL(basePath + listPath);
   url.searchParams.set('page[size]', String(pageSize));
-  const res = await telnyxFetch(fetchImpl, url.toString(), { headers: authHeaders(apiKey) });
-  const data = await res.json().catch(() => ({}));
-  const items = Array.isArray(data?.data) ? data.data : [];
-  return items.find((item) => item?.[matchField] === name || item?.name === name || item?.application_name === name || item?.connection_name === name) || null;
+  for await (const items of listPages(fetchImpl, url, apiKey)) {
+    const found = items.find((item) => item?.[matchField] === name || item?.name === name || item?.application_name === name || item?.connection_name === name);
+    if (found) return found;
+  }
+  return null;
+}
+
+export function findVoiceApp({ fetchImpl = fetch, basePath = DEFAULT_BASE_PATH, apiKey, name }) {
+  return findByName(fetchImpl, basePath, apiKey, '/v2/call_control_applications', name, { matchField: 'application_name' });
 }
 
 // ----- Voice API (Call Control) application ---------------------------------
@@ -80,7 +96,7 @@ export async function upsertVoiceApp({
   if (!name) throw new Error('upsertVoiceApp requires { name }');
   if (!webhookUrl) throw new Error('upsertVoiceApp requires { webhookUrl }');
 
-  const existing = await findByName(fetchImpl, basePath, apiKey, '/v2/call_control_applications', name, { matchField: 'application_name' });
+  const existing = await findVoiceApp({ fetchImpl, basePath, apiKey, name });
   const inbound = { codecs: ['G711A', 'G711U'] };
   if (sipSubdomain) {
     inbound.sip_subdomain = sipSubdomain;
@@ -566,18 +582,24 @@ export async function listOwnedPhoneNumbers({
   basePath = DEFAULT_BASE_PATH,
   apiKey,
   assignedToVoiceAppId = null,
+  phoneNumber = null,
   limit = 50,
 } = {}) {
-  const url = new URL(`${basePath}/v2/phone_numbers`);
+  const url = new URL(basePath + '/v2/phone_numbers');
   url.searchParams.set('page[size]', String(limit));
-  const res = await telnyxFetch(fetchImpl, url.toString(), { headers: authHeaders(apiKey) });
-  const data = await res.json().catch(() => ({}));
-  const all = Array.isArray(data?.data) ? data.data : [];
-  // Client-side filter so the wizard can show "numbers already assigned to my
-  // voice app" without a brittle filter[connection_id] shape.
-  return assignedToVoiceAppId
-    ? all.filter((p) => p.connection_id === assignedToVoiceAppId)
-    : all;
+  if (phoneNumber) url.searchParams.set('filter[phone_number][eq]', phoneNumber);
+  if (assignedToVoiceAppId) url.searchParams.set('filter[connection_id]', assignedToVoiceAppId);
+  const results = [];
+  for await (const items of listPages(fetchImpl, url, apiKey)) {
+    // Verify exact matches even on accounts where a server filter is ignored.
+    for (const item of items) {
+      if (phoneNumber && item.phone_number !== phoneNumber) continue;
+      if (assignedToVoiceAppId && item.connection_id !== assignedToVoiceAppId) continue;
+      results.push(item);
+      if (phoneNumber) return results;
+    }
+  }
+  return results;
 }
 
 // ----- Deletion helpers (used by `cc destroy` on AWS targets) ---------------

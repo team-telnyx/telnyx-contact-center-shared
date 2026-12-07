@@ -517,32 +517,7 @@ export async function waitForManagedCertificate({
   };
 }
 
-/**
- * `cc update` for GCP: rebuilds the app image from the CURRENT working tree
- * and reships it to the already-provisioned instance, reusing every
- * identifier `provisionGcpInfra` already recorded in `state.infra`
- * (instanceName, gcpZone, storageBucket, appEnvSecretName). Mirrors
- * redeployAwsApp's aws-cloud.mjs counterpart exactly in shape and the same
- * "never touch Terraform, never touch the Secrets Manager write" rules —
- * see that function's docstring for the full rationale (infra changes are
- * a `cc destroy` + `cc up` job, not this one; the Secret Manager secret
- * already holds the correct runtime config from the last deploy and this
- * command has no new information to add to it).
- *
- * Requires `state.infra.instanceName`/`storageBucket`/`appEnvSecretName` to
- * already be populated (i.e. a prior successful `cc up`) — throws a clear
- * error rather than silently no-op'ing if `cc update` is run before any
- * infra exists.
- */
-/**
- * GCP counterpart to aws-cloud.mjs's updateAwsEnvSecret — read-merge-write
- * against the app/env Secret Manager secret so `cc telnyx` can land fresh
- * Telnyx resource ids/secrets without clobbering anything else already
- * there. See updateAwsEnvSecret's docstring for the full rationale (same
- * read-merge-write contract, same reason `cc update`'s redeployGcpApp never
- * does this on its own).
- */
-export async function updateGcpEnvSecret({ state, envUpdates = {}, execImpl = execFileAsync } = {}) {
+export async function readGcpEnvSecret({ state, execImpl = execFileAsync } = {}) {
   if (!state.infra?.appEnvSecretName) {
     throw new Error('No GCP app/env secret recorded for this deployment yet — run `cc up` first.');
   }
@@ -552,7 +527,20 @@ export async function updateGcpEnvSecret({ state, envUpdates = {}, execImpl = ex
     '--secret', toSecretId(state.infra.appEnvSecretName),
     '--project', projectId,
   ]);
-  const currentEnv = parseEnvValues(envRaw);
+  return parseEnvValues(envRaw);
+}
+
+/**
+ * GCP counterpart to aws-cloud.mjs's updateAwsEnvSecret — read-merge-write
+ * against the app/env Secret Manager secret so `cc telnyx` can land fresh
+ * Telnyx resource ids/secrets without clobbering anything else already
+ * there. See updateAwsEnvSecret's docstring for the full rationale (same
+ * read-merge-write contract, same reason `cc update`'s redeployGcpApp never
+ * does this on its own).
+ */
+export async function updateGcpEnvSecret({ state, envUpdates = {}, execImpl = execFileAsync } = {}) {
+  const projectId = state.infra?.gcpProjectId;
+  const currentEnv = await readGcpEnvSecret({ state, execImpl });
   const merged = { ...currentEnv, ...envUpdates };
   const envText = Object.entries(merged).map(([k, v]) => `${k}=${v ?? ''}`).join('\n');
   // Same temp-file-as-stdin workaround as provisionGcpInfra's env write —
@@ -572,6 +560,23 @@ export async function updateGcpEnvSecret({ state, envUpdates = {}, execImpl = ex
   return merged;
 }
 
+/**
+ * `cc update` for GCP: rebuilds the app image from the CURRENT working tree
+ * and reships it to the already-provisioned instance, reusing every
+ * identifier `provisionGcpInfra` already recorded in `state.infra`
+ * (instanceName, gcpZone, storageBucket, appEnvSecretName). Mirrors
+ * redeployAwsApp's aws-cloud.mjs counterpart exactly in shape and the same
+ * "never touch Terraform, never touch the Secrets Manager write" rules —
+ * see that function's docstring for the full rationale (infra changes are
+ * a `cc destroy` + `cc up` job, not this one; the Secret Manager secret
+ * already holds the correct runtime config from the last deploy and this
+ * command has no new information to add to it).
+ *
+ * Requires `state.infra.instanceName`/`storageBucket`/`appEnvSecretName` to
+ * already be populated (i.e. a prior successful `cc up`) — throws a clear
+ * error rather than silently no-op'ing if `cc update` is run before any
+ * infra exists.
+ */
 export async function redeployGcpApp({
   state, io, deployDir, execImpl = execFileAsync, sleep,
 } = {}) {
@@ -587,12 +592,7 @@ export async function redeployGcpApp({
   const readEnvStep = io.step('Reading current runtime config from Secret Manager...');
   let currentEnv = {};
   try {
-    const { stdout: envRaw } = await execImpl('gcloud', [
-      'secrets', 'versions', 'access', 'latest',
-      '--secret', toSecretId(state.infra.appEnvSecretName),
-      '--project', projectId,
-    ]);
-    currentEnv = parseEnvValues(envRaw);
+    currentEnv = await readGcpEnvSecret({ state, execImpl });
     readEnvStep.succeed('Runtime config read');
   } catch (err) {
     readEnvStep.fail(`Could not read current app/env secret: ${err.message}`);

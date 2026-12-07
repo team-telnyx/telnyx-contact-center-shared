@@ -35,12 +35,14 @@ export function parseSampleEnvKeys(sampleEnvText) {
  */
 export function parseEnvValues(envText) {
   const values = {};
-  for (const line of String(envText || '').split('\n')) {
+  for (const line of String(envText || '').split(/\r?\n/)) {
     const match = line.match(KEY_LINE_RE);
     if (!match) continue;
     let [, key, rawValue] = match;
     if (rawValue.length >= 2 && rawValue.startsWith('"') && rawValue.endsWith('"')) {
-      rawValue = rawValue.slice(1, -1).replace(/\\"/g, '"');
+      rawValue = rawValue.slice(1, -1).replace(/\\(["\\])/g, '$1');
+    } else if (rawValue.length >= 2 && rawValue.startsWith("'") && rawValue.endsWith("'")) {
+      rawValue = rawValue.slice(1, -1);
     }
     values[key] = rawValue;
   }
@@ -154,7 +156,9 @@ export function buildEnvValues({ sampleKeys, answers, target = 'local', postgres
     POSTGRES_PORT: existing ? String(existing.port || 5432) : '5432',
     POSTGRES_DB: existing?.database || 'contact_center',
     POSTGRES_USER: existing?.user || 'contact_center',
-    POSTGRES_PASSWORD: existing?.password || randomBase64Secret(24).replace(/[+/=]/g, ''),
+    POSTGRES_PASSWORD: existing
+      ? (existing.password ?? '')
+      : (answers.bundledPostgresPassword || randomBase64Secret(24).replace(/[+/=]/g, '')),
     // Compose-mode wiring: read by the wizard + compose.yaml. Bundled = default
     // (container starts). Existing = wizard/user added `no-with-pg` to COMPOSE_PROFILES
     // so the bundled container is suppressed and the app talks to existing.host:port.

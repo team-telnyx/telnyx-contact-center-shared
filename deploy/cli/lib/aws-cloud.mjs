@@ -448,6 +448,50 @@ export async function provisionAwsInfra({
   return { state: nextState, aborted: false, outputs };
 }
 
+export async function readAwsEnvSecret({ state, execImpl = execFileAsync } = {}) {
+  if (!state.infra?.appEnvSecretName) {
+    throw new Error('No AWS app/env secret recorded for this deployment yet — run `cc up` first.');
+  }
+  const { stdout: envRaw } = await execImpl('aws', [
+    'secretsmanager', 'get-secret-value',
+    '--region', state.region,
+    '--secret-id', state.infra.appEnvSecretName,
+    '--query', 'SecretString',
+    '--output', 'text',
+  ]);
+  return parseEnvValues(envRaw);
+}
+
+/**
+ * Merges fresh Telnyx resource ids/secrets into this deployment's app/env
+ * Secrets Manager secret WITHOUT touching anything else already in it — the
+ * cloud-target equivalent of envgen.mjs's applyEnvUpdates (Local target's
+ * in-place .env patch). Used by `cc telnyx` (standalone Telnyx bootstrap
+ * re-run): unlike `cc update`'s redeployAwsApp, which deliberately never
+ * rewrites this secret (see its own docstring — a plain redeploy has no new
+ * information to add), `cc telnyx` runs the Telnyx bootstrap orchestrator
+ * again and DOES have new information (a just-created/repaired voice app,
+ * SIP connection, or phone number) that has to land in the secret before the
+ * next rebuild bakes it into the image / the running container picks it up.
+ *
+ * Read-merge-write instead of a blind overwrite so any value an operator (or
+ * a different tool) changed by hand since the last `cc up`/`cc update` — a
+ * rotated TELNYX_AI_API_KEY, a hand-tuned feature flag — survives this call
+ * untouched; only the keys actually present in `envUpdates` change.
+ */
+export async function updateAwsEnvSecret({ state, envUpdates = {}, execImpl = execFileAsync } = {}) {
+  const currentEnv = await readAwsEnvSecret({ state, execImpl });
+  const merged = { ...currentEnv, ...envUpdates };
+  const envText = Object.entries(merged).map(([k, v]) => `${k}=${v ?? ''}`).join('\n');
+  await execImpl('aws', [
+    'secretsmanager', 'put-secret-value',
+    '--region', state.region,
+    '--secret-id', state.infra.appEnvSecretName,
+    '--secret-string', envText,
+  ]);
+  return merged;
+}
+
 /**
  * `cc update` for AWS: rebuilds the app image from the CURRENT working tree
  * and reships it to the already-provisioned node(s), reusing every
@@ -473,46 +517,6 @@ export async function provisionAwsInfra({
  * error rather than silently no-op'ing if `cc update` is run before any
  * infra exists.
  */
-/**
- * Merges fresh Telnyx resource ids/secrets into this deployment's app/env
- * Secrets Manager secret WITHOUT touching anything else already in it — the
- * cloud-target equivalent of envgen.mjs's applyEnvUpdates (Local target's
- * in-place .env patch). Used by `cc telnyx` (standalone Telnyx bootstrap
- * re-run): unlike `cc update`'s redeployAwsApp, which deliberately never
- * rewrites this secret (see its own docstring — a plain redeploy has no new
- * information to add), `cc telnyx` runs the Telnyx bootstrap orchestrator
- * again and DOES have new information (a just-created/repaired voice app,
- * SIP connection, or phone number) that has to land in the secret before the
- * next rebuild bakes it into the image / the running container picks it up.
- *
- * Read-merge-write instead of a blind overwrite so any value an operator (or
- * a different tool) changed by hand since the last `cc up`/`cc update` — a
- * rotated TELNYX_AI_API_KEY, a hand-tuned feature flag — survives this call
- * untouched; only the keys actually present in `envUpdates` change.
- */
-export async function updateAwsEnvSecret({ state, envUpdates = {}, execImpl = execFileAsync } = {}) {
-  if (!state.infra?.appEnvSecretName) {
-    throw new Error('No AWS app/env secret recorded for this deployment yet — run `cc up` first.');
-  }
-  const { stdout: envRaw } = await execImpl('aws', [
-    'secretsmanager', 'get-secret-value',
-    '--region', state.region,
-    '--secret-id', state.infra.appEnvSecretName,
-    '--query', 'SecretString',
-    '--output', 'text',
-  ]);
-  const currentEnv = parseEnvValues(envRaw);
-  const merged = { ...currentEnv, ...envUpdates };
-  const envText = Object.entries(merged).map(([k, v]) => `${k}=${v ?? ''}`).join('\n');
-  await execImpl('aws', [
-    'secretsmanager', 'put-secret-value',
-    '--region', state.region,
-    '--secret-id', state.infra.appEnvSecretName,
-    '--secret-string', envText,
-  ]);
-  return merged;
-}
-
 export async function redeployAwsApp({
   state, io, deployDir, execImpl = execFileAsync, sleep,
 } = {}) {
@@ -533,14 +537,7 @@ export async function redeployAwsApp({
   const readEnvStep = io.step('Reading current runtime config from Secrets Manager...');
   let currentEnv = {};
   try {
-    const { stdout: envRaw } = await execImpl('aws', [
-      'secretsmanager', 'get-secret-value',
-      '--region', state.region,
-      '--secret-id', state.infra.appEnvSecretName,
-      '--query', 'SecretString',
-      '--output', 'text',
-    ]);
-    currentEnv = parseEnvValues(envRaw);
+    currentEnv = await readAwsEnvSecret({ state, execImpl });
     readEnvStep.succeed('Runtime config read');
   } catch (err) {
     readEnvStep.fail(`Could not read current app/env secret: ${err.message}`);

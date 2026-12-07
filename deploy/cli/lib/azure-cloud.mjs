@@ -600,17 +600,7 @@ export async function provisionAzureInfra({
   return { state: nextState, aborted: false, outputs };
 }
 
-/**
- * `cc update` for Azure: rebuilds the app image from the CURRENT working
- * tree and reships it to the already-provisioned VM, reusing every
- * identifier `provisionAzureInfra` already recorded in `state.infra`
- * (vmName, azureResourceGroup, storageAccount, storageContainer,
- * keyVaultName, appEnvSecretName). Mirrors redeployAwsApp's/
- * redeployGcpApp's counterparts exactly in shape and the same "never touch
- * Terraform, never touch the Key Vault write" rules — see those
- * docstrings for the full rationale.
- */
-export async function updateAzureEnvSecret({ state, envUpdates = {}, execImpl = execFileAsync } = {}) {
+export async function readAzureEnvSecret({ state, execImpl = execFileAsync } = {}) {
   if (!state.infra?.appEnvSecretName || !state.infra?.keyVaultName) {
     throw new Error('No Azure app/env secret recorded for this deployment yet — run `cc up` first.');
   }
@@ -620,7 +610,11 @@ export async function updateAzureEnvSecret({ state, envUpdates = {}, execImpl = 
     '--name', state.infra.appEnvSecretName,
     '--query', 'value', '-o', 'tsv',
   ]);
-  const currentEnv = parseEnvValues(envRaw);
+  return parseEnvValues(envRaw);
+}
+
+export async function updateAzureEnvSecret({ state, envUpdates = {}, execImpl = execFileAsync } = {}) {
+  const currentEnv = await readAzureEnvSecret({ state, execImpl });
   const merged = { ...currentEnv, ...envUpdates };
   const envText = Object.entries(merged).map(([k, v]) => `${k}=${v ?? ''}`).join('\n');
   await execImpl('az', [
@@ -632,6 +626,16 @@ export async function updateAzureEnvSecret({ state, envUpdates = {}, execImpl = 
   return merged;
 }
 
+/**
+ * `cc update` for Azure: rebuilds the app image from the CURRENT working
+ * tree and reships it to the already-provisioned VM, reusing every
+ * identifier `provisionAzureInfra` already recorded in `state.infra`
+ * (vmName, azureResourceGroup, storageAccount, storageContainer,
+ * keyVaultName, appEnvSecretName). Mirrors redeployAwsApp's/
+ * redeployGcpApp's counterparts exactly in shape and the same "never touch
+ * Terraform, never touch the Key Vault write" rules — see those
+ * docstrings for the full rationale.
+ */
 export async function redeployAzureApp({
   state, io, deployDir, execImpl = execFileAsync, sleep,
 } = {}) {
@@ -642,13 +646,7 @@ export async function redeployAzureApp({
   const readEnvStep = io.step('Reading current runtime config from Key Vault...');
   let currentEnv = {};
   try {
-    const { stdout: envRaw } = await execImpl('az', [
-      'keyvault', 'secret', 'show',
-      '--vault-name', state.infra.keyVaultName,
-      '--name', state.infra.appEnvSecretName,
-      '--query', 'value', '-o', 'tsv',
-    ]);
-    currentEnv = parseEnvValues(envRaw);
+    currentEnv = await readAzureEnvSecret({ state, execImpl });
     readEnvStep.succeed('Runtime config read');
   } catch (err) {
     readEnvStep.fail(`Could not read current app/env secret: ${err.message}`);
