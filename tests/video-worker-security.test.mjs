@@ -30,7 +30,12 @@ test("video worker derives fixed loopback URLs and sends data separately from th
   assert.equal(args.relayUrl, "ws://127.0.0.1:43123/conversation");
   assert.equal("state" in args, false);
   assert.equal("extra" in args, false);
-  assert.ok(!fn.toString().includes(name));
+  await startWorkerPage(page, port, { ...config, name: "Other participant" });
+  const [secondFn, secondOrigin, secondArgs] = page.calls[1];
+  assert.equal(secondFn.toString(), fn.toString());
+  assert.equal(secondOrigin, expected);
+  assert.equal(secondArgs.relayUrl, args.relayUrl);
+  assert.equal(secondArgs.name, "Other participant");
 });
 
 test("bad ports, failed loads and redirects cannot receive credentials", async () => {
