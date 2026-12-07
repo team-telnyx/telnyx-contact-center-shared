@@ -154,7 +154,7 @@
     "utf-8-validate": "^6.0.6",
     "wavesurfer.js": "^8.0.2",
     "word-extractor": "1.0.4",
-    "ws": "^8.22.0",
+    "ws": "^8.23.1",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
     "yauzl": "3.4.0",
     "zod": "^4.6.6",

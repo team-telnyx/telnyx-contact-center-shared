@@ -15745,7 +15745,7 @@ __metadata:
     utf-8-validate: "npm:^6.0.6"
     wavesurfer.js: "npm:^8.0.2"
     word-extractor: "npm:1.0.4"
-    ws: "npm:^8.22.0"
+    ws: "npm:^8.23.1"
     xlsx: "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
     yauzl: "npm:3.4.0"
     zod: "npm:^4.6.6"
@@ -16641,7 +16641,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"ws@npm:^8.18.0, ws@npm:^8.21.3, ws@npm:^8.22.0":
+"ws@npm:^8.18.0, ws@npm:^8.21.3, ws@npm:^8.23.1":
   version: 8.23.1
   resolution: "ws@npm:8.23.1"
   peerDependencies:
