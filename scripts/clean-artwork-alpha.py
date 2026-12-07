@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Clean generated cutout edges without regenerating or resampling the product.
 
-Requires Pillow, NumPy and SciPy. Writes to a separate output directory by default:
+Requires PyPNG, NumPy and SciPy. Writes to a separate output directory by default:
   python scripts/clean-artwork-alpha.py INPUT_DIRECTORY OUTPUT_DIRECTORY --report audit.json
 Only PNG files are processed. Inspect the outputs before replacing project assets.
 """
@@ -12,8 +12,34 @@ import json
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+import png
 from scipy import ndimage as ndi
+
+
+def read_png(path):
+    # Only decode PNG pixels. No general-purpose format or font loaders.
+    with path.open("rb") as source:
+        reader = png.Reader(file=source)
+        reader.preamble()
+        if reader.width * reader.height > 16_777_216:
+            raise ValueError("Artwork exceeds the 16-megapixel limit")
+        width, height, rows, _ = reader.asRGBA8()
+        data = np.empty((height, width * 4), dtype=np.uint8)
+        count = 0
+        for count, row in enumerate(rows, start=1):
+            if count > height or len(row) != width * 4:
+                raise ValueError("Invalid PNG scanline")
+            data[count - 1] = row
+        if count != height:
+            raise ValueError("Incomplete PNG image")
+        return data.reshape(height, width, 4)
+
+
+def write_png(path, pixels):
+    height, width, _ = pixels.shape
+    with path.open("wb") as output:
+        png.Writer(width, height, greyscale=False, alpha=True, compression=9).write(
+            output, pixels.reshape(height, width * 4))
 
 
 def clean_alpha(rgba):
@@ -88,10 +114,10 @@ def main():
     for index, source in enumerate(files):
         relative = source.relative_to(args.source)
         output = args.destination / relative
-        original = np.array(Image.open(source).convert("RGBA"))
+        original = read_png(source)
         result, stats = clean_alpha(original)
         output.parent.mkdir(parents=True, exist_ok=True)
-        Image.fromarray(result).save(output, optimize=True)
+        write_png(output, result)
         records.append({
             "file": relative.as_posix(),
             "sourceSha256": hashlib.sha256(source.read_bytes()).hexdigest(),

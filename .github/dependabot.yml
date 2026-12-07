@@ -80,6 +80,42 @@ updates:
         patterns: ["*"]
         update-types: ["minor", "patch"]
 
+  # Electron packaging uses its own npm lockfile.
+  - package-ecosystem: npm
+    directory: "/tools/contact-center-desktop"
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 3
+    groups:
+      desktop-security:
+        applies-to: security-updates
+        patterns: ["*"]
+      desktop-version:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+
+  # The offline artwork tool has a separate Python requirements file.
+  - package-ecosystem: pip
+    directory: "/scripts"
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 3
+    groups:
+      artwork-security:
+        applies-to: security-updates
+        patterns: ["*"]
+      artwork-version:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+
   # ---------------------------------------------------------------------------
   # Workflow actions — one batch, so pinned action majors stay current.
   # ---------------------------------------------------------------------------

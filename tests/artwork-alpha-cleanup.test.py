@@ -3,6 +3,9 @@
 import importlib.util
 from pathlib import Path
 import unittest
+from tempfile import TemporaryDirectory
+
+import png
 
 import numpy as np
 
@@ -17,6 +20,29 @@ class AlphaCleanupTests(unittest.TestCase):
         rgba = np.full((128, 128, 4), [255, 255, 255, 0], dtype=np.uint8)
         rgba[20:108, 20:108] = [90, 95, 100, 255]
         return rgba
+
+    def test_png_round_trip_preserves_every_channel(self):
+        pixels = self.fixture()
+        pixels[20, 56] = [128, 255, 34, 99]
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "test.png"
+            cleanup.write_png(path, pixels)
+            np.testing.assert_array_equal(cleanup.read_png(path), pixels)
+
+    def test_rgba_conversion_handles_palette_and_transparency(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "palette.png"
+            colors = [(255, 0, 120, 0), (20, 50, 70, 255)]
+            with path.open("wb") as stream:
+                png.Writer(2, 1, palette=colors, bitdepth=1).write(stream, [[0, 1]])
+            np.testing.assert_array_equal(cleanup.read_png(path), [colors])
+
+    def test_file_extension_does_not_enable_other_decoders(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "renamed.png"
+            path.write_bytes(b"wOF2" + bytes(80))
+            with self.assertRaises(png.FormatError):
+                cleanup.read_png(path)
 
     def test_clears_hidden_matte_and_near_transparent_speckles(self):
         rgba = self.fixture()
