@@ -18,7 +18,7 @@
   "devDependencies": {
     "@electron/osx-sign": "^2.7.1",
     "@electron/packager": "^20.0.0",
-    "electron": "44.9.2",
+    "electron": "45.5.0",
     "electron-builder": "26.15.3",
     "esbuild": "^0.28.2"
   },
