@@ -93,7 +93,7 @@
     "@telnyx/ai-agent-lib": "0.7.0",
     "@telnyx/video": "1.0.2",
     "@telnyx/webrtc": "2.28.2",
-    "ai": "6.0.286",
+    "ai": "7.0.185",
     "ajv": "6.15.0",
     "alawmulaw": "^6.0.0",
     "bcryptjs": "^3.0.3",
