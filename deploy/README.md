@@ -269,6 +269,21 @@ unnumbered. To add a number later, run `./deploy/cc telnyx`.
   The wizard records the requested number before placing the order and
   stops if it cannot verify ownership. Keep the state file during recovery.
 
+#### Recovering from a Default Call Flow SIP subdomain conflict
+
+If Telnyx returns HTTP 422 with `has already been taken` for
+`/inbound/sip_subdomain`, keep the Voice API applications and their numbers.
+Update the installer and rerun `./deploy/cc up --reuse-number +14155550123`
+with your actual owned number. Use the same deployment name and target.
+
+The webhook still ends in the seeded flow UUID. The SIP address comes from
+the linked Voice API application. The installer preserves an existing label
+and receive policy, fills an empty label using the application ID, and
+generates a unique label for a new application. Check the value under
+**Inbound** in the Telnyx portal. Call Generator and new workflow agent
+transfers use that address. Review any previously saved transfer tools or
+external SIP routes separately before testing them.
+
 ### `cc doctor`
 
 ```bash

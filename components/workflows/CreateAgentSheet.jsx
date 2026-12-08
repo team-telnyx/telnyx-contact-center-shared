@@ -1,11 +1,12 @@
 "use client";
+import { loadTransferUri, workflowAgentTools, verifyWorkflowTools } from "@/lib/ai/workflow-agent-tools.mjs";
 import { TtsCatalogFields, useTtsCatalog } from "@/components/speech/TtsCatalogFields";
 
 import { SpeechLanguageSelect } from "@/components/speech/SpeechLanguageSelect";
 import { assistantVoiceUsage } from "@/lib/speech/voice-catalog.mjs";
 import { assistantCatalogModels } from "@/lib/ai/model-providers.mjs";
 import { TranscriptionModelSelect, useTranscriptionCatalog } from "@/components/speech/TranscriptionModelSelect";
-import { SpeechSelectContent } from "@/components/speech/SpeechCatalogSelect";
+import AIModels from "@/components/assistants/AIModels";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
@@ -150,6 +151,8 @@ export default function CreateAgentSheet({
     { id: "workflow", label: "Link to Workflow", status: "pending" },
   ]);
   
+  const creationFailure = creationSteps.find(step => step.status === "error");
+
   // AI Model settings
   const [llmModels, setLlmModels] = useState([]);
   const [loadingModels, setLoadingModels] = useState(false);
@@ -188,9 +191,15 @@ export default function CreateAgentSheet({
   
   // Call flows for transfer tool
   const [callFlows, setCallFlows] = useState([]);
-  const [loadingCallFlows, setLoadingCallFlows] = useState(false);
+  const [loadingCallFlows, setLoadingCallFlows] = useState(true);
+  const [flowListFailed, setFlowListFailed] = useState(false);
+  const [route, setRoute] = useState(null);
+  const [retry, setRetry] = useState(0);
   const [selectedCallFlowId, setSelectedCallFlowId] = useState("");
   
+  const currentRoute = route?.flowId === selectedCallFlowId ? route : null;
+  const transferBlocked = loadingCallFlows || flowListFailed || Boolean(selectedCallFlowId && !currentRoute?.uri);
+
   // Check if ElevenLabs is selected
   const isElevenLabs = ttsVoice?.toLowerCase().startsWith("elevenlabs.");
   
@@ -229,6 +238,7 @@ export default function CreateAgentSheet({
       setSttLanguage(getDefaultTranscriptionLanguage("deepgram/flux"));
       setNoiseSuppressionEngine("krisp");
       setSelectedCallFlowId("");
+      setRoute(null);
       setCreationSteps([
         { id: "assistant", label: "Create AI Assistant", status: "pending" },
         { id: "telephony", label: "Enable Voice Channel", status: "pending" },
@@ -259,28 +269,45 @@ export default function CreateAgentSheet({
     fetchModels();
   }, [open]);
 
-  // Load call flows for transfer tool
   useEffect(() => {
-    async function fetchCallFlows() {
-      if (!open) return;
-      setLoadingCallFlows(true);
-      try {
-        const res = await fetch("/api/voice/flows");
+    if (!open) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    setLoadingCallFlows(true);
+    setFlowListFailed(false);
+    async function loadFlows() {
+      const flows = [];
+      for (let page = 1; ; page++) {
+        const res = await fetch(`/api/voice/flows?kind=call&pageSize=100&page=${page}`, { cache: "no-store", signal });
         const data = await res.json();
-        if (data.ok && data.items) {
-          setCallFlows(data.items);
-          if (data.items.length > 0 && !selectedCallFlowId) {
-            setSelectedCallFlowId(data.items[0].id);
-          }
-        }
-      } catch (err) {
-        console.error("Failed to load call flows:", err);
-      } finally {
-        setLoadingCallFlows(false);
+        if (!res.ok || !data.ok || !Array.isArray(data.items)) throw new Error();
+        flows.push(...data.items);
+        if (!data.items.length || flows.length >= (data.total ?? flows.length)) break;
       }
+      if (signal.aborted) return;
+      setCallFlows(flows);
+      setSelectedCallFlowId(current => flows.some(flow => flow.id === current) ? current : flows[0]?.id || "");
     }
-    fetchCallFlows();
-  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+    loadFlows().catch(() => {
+      if (!signal.aborted) setFlowListFailed(true);
+    }).finally(() => {
+      if (!signal.aborted) setLoadingCallFlows(false);
+    });
+    return () => controller.abort();
+  }, [open, retry]);
+
+  useEffect(() => {
+    if (!open || !selectedCallFlowId || loadingCallFlows || flowListFailed) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    setRoute(null);
+    loadTransferUri(selectedCallFlowId, signal).then(uri => {
+      if (!signal.aborted) setRoute({ flowId: selectedCallFlowId, uri });
+    }).catch(() => {
+      if (!signal.aborted) setRoute({ flowId: selectedCallFlowId, uri: null });
+    });
+    return () => controller.abort();
+  }, [open, selectedCallFlowId, loadingCallFlows, flowListFailed]);
 
   const {models: speechModels} = useTranscriptionCatalog("ai_assistant");
   const sttLanguageOptions = useMemo(() => {
@@ -395,50 +422,21 @@ export default function CreateAgentSheet({
   // Create the AI agent
   async function handleCreate() {
     if (!selectedModel || loadingDefaultModel || !ttsVoice || (isElevenLabs && !voiceReady)) return; // never send an empty model to Telnyx
+    if (transferBlocked) return;
     setCreating(true);
     let assistantId = null;
-    let hasErrors = false;
-    
+
     try {
       // Step 1: Create AI Assistant
       updateStepStatus("assistant", "running");
       const instructions = generateInstructions();
       
-      const transferSipUri = selectedCallFlowId 
-        ? `sip:username@${selectedCallFlowId}.sip.telnyx.com`
-        : null;
-
-      const tools = [
-        {
-          type: "hangup",
-          timeout_ms: 5000,
-          hangup: {
-            description: "To be used whenever the conversation has ended and it would be appropriate to hangup the call.",
-          },
-        },
-      ];
-
-      if (transferSipUri) {
-        tools.push({
-          type: "transfer",
-          timeout_ms: 5000,
-          transfer: {
-            from: "{{telnyx_end_user_target}}",
-            targets: [
-              {
-                name: "contact_center",
-                to: transferSipUri,
-              },
-            ],
-            custom_headers: [
-              {
-                name: "X-AI-Call-ID",
-                value: "{{call_control_id}}",
-              },
-            ],
-          },
-        });
+      const transferSipUri = selectedCallFlowId ? await loadTransferUri(selectedCallFlowId) : null;
+      if (transferSipUri !== (currentRoute?.uri || null)) {
+        setRoute({ flowId: selectedCallFlowId, uri: transferSipUri });
+        throw new Error("The transfer address changed. Review it before creating the agent.");
       }
+      const attachments = await workflowAgentTools(transferSipUri);
 
       // Detect ElevenLabs from voice string (more reliable than state)
       const voiceIsElevenLabs = ttsVoice && String(ttsVoice).toLowerCase().startsWith("elevenlabs");
@@ -493,7 +491,7 @@ export default function CreateAgentSheet({
         },
         silence_timeout_ms: 500,
         max_silence_count: 2,
-        tools: tools,
+        tool_ids: attachments.map(tool => tool.id),
       };
 
       const res = await fetch("/api/ai/assistants", {
@@ -509,8 +507,10 @@ export default function CreateAgentSheet({
       }
 
       assistantId = data.assistant?.id;
-      updateStepStatus("assistant", "success");
       setCreatedAgent(data.assistant);
+      if (!assistantId || data.verification?.status === "unavailable") throw new Error("Unable to verify the created assistant.");
+      verifyWorkflowTools(data.assistant, attachments);
+      updateStepStatus("assistant", "success");
       
       // Step 2: Enable telephony
       updateStepStatus("telephony", "running");
@@ -531,11 +531,13 @@ export default function CreateAgentSheet({
           if (!updateRes.ok) {
             throw new Error(updateData?.error || `Failed to enable voice: ${updateRes.status}`);
           }
+          if (updateData.verification?.status === "unavailable") throw new Error("Unable to verify the shared workflow tools.");
+          verifyWorkflowTools(updateData.assistant, attachments);
           updateStepStatus("telephony", "success");
         } catch (err) {
           console.error("Failed to enable voice channel:", err);
           updateStepStatus("telephony", "error", err.message);
-          hasErrors = true;
+          return;
         }
       } else {
         updateStepStatus("telephony", "skipped");
@@ -545,12 +547,17 @@ export default function CreateAgentSheet({
       updateStepStatus("insights", "running");
       if (workflowId) {
         try {
-          await fetch(`/api/admin/workflows/${workflowId}`, {
+          const link = await fetch(`/api/admin/workflows/${workflowId}`, {
             method: "PUT",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ ai_assistant_id: assistantId }),
           });
           
+          if (!link.ok) {
+            updateStepStatus("workflow", "error", "Failed to link the assistant to this workflow.");
+            updateStepStatus("insights", "skipped");
+            return;
+          }
           const insightRes = await fetch(`/api/admin/workflows/${workflowId}/sync-insights`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -570,7 +577,6 @@ export default function CreateAgentSheet({
         } catch (err) {
           console.error("Failed to sync insights:", err);
           updateStepStatus("insights", "error", err.message);
-          hasErrors = true;
         }
       } else {
         updateStepStatus("insights", "skipped");
@@ -584,7 +590,6 @@ export default function CreateAgentSheet({
         } catch (err) {
           console.error("Failed to save assistant ID to workflow:", err);
           updateStepStatus("workflow", "error", err.message);
-          hasErrors = true;
         }
       } else {
         updateStepStatus("workflow", "skipped");
@@ -599,7 +604,6 @@ export default function CreateAgentSheet({
           step.status === "running" ? { ...step, status: "error", error: err.message } : step
         )
       );
-      hasErrors = true;
     } finally {
       setCreating(false);
     }
@@ -669,7 +673,7 @@ export default function CreateAgentSheet({
                   {createdAgent && !creating && (
                     <div className="space-y-4">
                       <Separator />
-                      <div className="text-center space-y-2">
+                      {!creationFailure && <div className="text-center space-y-2">
                         <div className="mx-auto w-12 h-12 rounded-full bg-green-100 dark:bg-green-900/30 flex items-center justify-center">
                           <IconCheck className="size-6 text-green-600 dark:text-green-400" />
                         </div>
@@ -677,7 +681,7 @@ export default function CreateAgentSheet({
                           <h3 className="text-lg font-semibold">{tUi("Agent Created!")}</h3>
                           <p className="text-sm text-muted-foreground">{tUi("Your AI agent is ready for testing")}</p>
                         </div>
-                      </div>
+                      </div>}
                       <div className="bg-muted rounded-lg p-4">
                         <div className="text-xs text-muted-foreground">{tUi("Agent ID")}</div>
                         <code className="text-sm font-mono break-all">{createdAgent.id}</code>
@@ -691,6 +695,7 @@ export default function CreateAgentSheet({
                 </div>
               ) : (
                 <>
+                  {creationFailure && <p role="alert" className="text-sm text-destructive">{creationFailure.error}</p>}
                   {/* Agent Name */}
                   <div className="space-y-2">
                     <Label>{tUi("Agent Name")}</Label>
@@ -711,22 +716,17 @@ export default function CreateAgentSheet({
                     </div>
                     
                     <div className="space-y-2">
-                      <Label>{tUi("Model")}</Label>
+                      <Label htmlFor="create-agent-model">{tUi("Model")}</Label>
                       {loadingModels || loadingDefaultModel ? (
                         <Skeleton className="h-10 w-full" />
                       ) : (
-                        <Select value={selectedModel} onValueChange={setSelectedModel}>
-                          <SelectTrigger aria-invalid={!selectedModel}>
-                            <SelectValue placeholder={tUi("Select model")} />
-                          </SelectTrigger>
-                          <SpeechSelectContent>
-                            {llmModels.map((model) => (
-                              <SelectItem key={model.id || model} value={model.id || model}>
-                                {model.name || model.id || model}
-                              </SelectItem>
-                            ))}
-                          </SpeechSelectContent>
-                        </Select>
+                        <AIModels
+                          id="create-agent-model"
+                          value={selectedModel}
+                          onValueChange={setSelectedModel}
+                          models={llmModels}
+                          placeholder="Select model"
+                        />
                       )}
                       {!loadingModels && !loadingDefaultModel && !selectedModel && (
                         <p role="alert" className="text-xs text-amber-600 dark:text-amber-400">{tUi("No model configured")}</p>
@@ -759,7 +759,7 @@ export default function CreateAgentSheet({
                     <div className="space-y-3">
                       <div className="grid gap-3 grid-cols-1">
                         <div className="space-y-2">
-                          <Label>{tUi("Model")}</Label>
+                          <Label htmlFor="create-agent-model">{tUi("Model")}</Label>
                           <TranscriptionModelSelect id="create-agent-stt-model" value={sttModel} onChange={(v) => {
                               setSttModel(v);
                               setSttLanguage(getDefaultTranscriptionLanguage(v, ""));
@@ -827,10 +827,12 @@ export default function CreateAgentSheet({
                       <Label>{tUi("Call Flow for Agent Transfer")}</Label>
                       {loadingCallFlows ? (
                         <Skeleton className="h-10 w-full" />
+                      ) : flowListFailed ? (
+                        <div role="alert">{tUi("Failed to load flows")} <Button variant="link" onClick={() => setRetry(n => n + 1)}>{tUi("Try again")}</Button></div>
                       ) : callFlows.length === 0 ? (
                         <div className="text-sm text-muted-foreground p-3 border rounded-lg bg-muted/50">{tUi("No call flows available. Create a call flow first to enable agent transfers.")}</div>
                       ) : (
-                        <Select value={selectedCallFlowId} onValueChange={setSelectedCallFlowId}>
+                        <Select disabled={creating} value={selectedCallFlowId} onValueChange={setSelectedCallFlowId}>
                           <SelectTrigger>
                             <SelectValue placeholder={tUi("Select call flow")} />
                           </SelectTrigger>
@@ -843,10 +845,19 @@ export default function CreateAgentSheet({
                           </SelectContent>
                         </Select>
                       )}
-                      <p className="text-xs text-muted-foreground">{tUi("When the AI transfers a call, it will be routed to this call flow.")}{selectedCallFlowId && (
-                          <span className="block mt-1 font-mono text-xs">{tUi("SIP: sip:username@")}{selectedCallFlowId}{tUi(".sip.telnyx.com")}</span>
-                        )}
-                      </p>
+                      {!loadingCallFlows && !flowListFailed && selectedCallFlowId && (
+                        !currentRoute ? <Skeleton className="h-5 w-64" /> : currentRoute.uri ? (
+                          <p className="text-xs text-muted-foreground">
+                            {tUi("When the AI transfers a call, it will be routed to this call flow.")}
+                            <span className="block mt-1 break-all font-mono">{currentRoute.uri}</span>
+                          </p>
+                        ) : (
+                          <div role="alert" className="text-sm text-destructive">
+                            {tUi("SIP URI")} · {tUi("Unavailable")}
+                            <Button variant="link" onClick={() => setRetry(n => n + 1)}>{tUi("Try again")}</Button>
+                          </div>
+                        )
+                      )}
                     </div>
                   </div>
 
@@ -878,7 +889,7 @@ export default function CreateAgentSheet({
             >{tUi("Cancel")}</Button>
             <Button
               onClick={handleCreate}
-              disabled={creating || !agentName.trim() || !selectedModel || loadingDefaultModel || !ttsVoice || (isElevenLabs && !voiceReady)}
+              disabled={creating || transferBlocked || !agentName.trim() || !selectedModel || loadingDefaultModel || !ttsVoice || (isElevenLabs && !voiceReady)}
             >
               {creating ? (
                 <>

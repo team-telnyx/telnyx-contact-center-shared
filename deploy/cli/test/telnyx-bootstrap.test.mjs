@@ -438,3 +438,43 @@ describe('telnyx-bootstrap.mjs', () => {
     });
   });
 });
+
+describe('Default flow SIP collisions', () => {
+  const conflict = { code: '10015', detail: 'has already been taken', source: { pointer: '/inbound/sip_subdomain' } };
+  async function exercise(existing, error, attempts, failTwice = false) {
+    return upsertVoiceApp({
+      apiKey: 'test', name: 'flow', webhookUrl: 'https://example.test/incoming/flow', provisionSipSubdomain: true,
+      fetchImpl: async (url, init) => {
+        if (!init.method) return Response.json({ data: existing ? [existing] : [] });
+        attempts.push({ method: init.method, body: JSON.parse(init.body) });
+        if (attempts.length === 1 || failTwice) return Response.json({ errors: [error] }, { status: 422 });
+        return Response.json({ data: { id: '91' } });
+      },
+    });
+  }
+  it('retries only a generated subdomain conflict once, keeping the same application and webhook', async () => {
+    for (const existing of [null, { id: '91', application_name: 'flow', inbound: { sip_subdomain: null } }]) {
+      const attempts = [];
+      await exercise(existing, conflict, attempts);
+      assert.equal(attempts.length, 2);
+      assert.equal(attempts[0].method, existing ? 'PATCH' : 'POST');
+      assert.notEqual(attempts[0].body.inbound.sip_subdomain, attempts[1].body.inbound.sip_subdomain);
+      attempts[0].body.inbound.sip_subdomain = attempts[1].body.inbound.sip_subdomain;
+      assert.deepEqual(attempts[0], attempts[1]);
+    }
+    const attempts = [];
+    await assert.rejects(exercise(null, conflict, attempts, true), /has already been taken/);
+    assert.equal(attempts.length, 2);
+  });
+  it('never replaces a configured address or retries an unrelated 422', async () => {
+    for (const [existing, error] of [
+      [{ id: '91', application_name: 'flow', inbound: { sip_subdomain: 'keep-me' } }, conflict],
+      [null, { ...conflict, source: { pointer: '/application_name' } }],
+      [null, { ...conflict, detail: 'invalid label' }],
+    ]) {
+      const attempts = [];
+      await assert.rejects(exercise(existing, error, attempts), /Telnyx API 422/);
+      assert.equal(attempts.length, 1);
+    }
+  });
+});

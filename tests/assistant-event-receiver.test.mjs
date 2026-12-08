@@ -27,3 +27,47 @@ test("receiver rejects missing credentials, buffers during correlation and flush
     assert.equal(received.map(e => e.delta).join(""), "hello world"); assert.deepEqual(disconnected, ["invitation"]);
   } finally { receiver.close(); await new Promise(resolve => server.close(resolve)); }
 });
+
+test("conversation lookup and history stay on the configured provider even on a redirect", async (t) => {
+  const { readAssistantConversation } = await import("../lib/ai/assistant-monitor-store.mjs");
+  const previous = { TELNYX_API_KEY: process.env.TELNYX_API_KEY, TELNYX_BASE_PATH: process.env.TELNYX_BASE_PATH };
+  t.after(() => {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+  async function listen(handler) {
+    const server = createServer(handler);
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    t.after(() => {
+      server.close();
+      server.closeAllConnections();
+    });
+    return "http://127.0.0.1:" + server.address().port;
+  }
+  let redirected = 0;
+  const other = await listen((_req, res) => {
+    redirected++;
+    res.end("{}");
+  });
+  const hits = [];
+  process.env.TELNYX_BASE_PATH = await listen((req, res) => {
+    hits.push(req.url);
+    if (req.url === "/v2/ai/conversations/valid") return res.end('{"id":"valid"}');
+    res.writeHead(307, { Location: other + "/unexpected" });
+    res.end();
+  });
+  process.env.TELNYX_API_KEY = "test-only";
+  assert.deepEqual(await readAssistantConversation("valid"), { id: "valid" });
+  await assert.rejects(readAssistantConversation("blocked"), { status: 504 });
+  await assert.rejects(readAssistantConversation("blocked", { page: 1 }), { status: 504 });
+  for (const page of [0, 11, 1.2, "1&other=1"]) await assert.rejects(readAssistantConversation("blocked", { page }));
+  assert.equal(redirected, 0);
+  assert.deepEqual(hits, [
+    "/v2/ai/conversations/valid",
+    "/v2/ai/conversations/blocked",
+    "/v2/ai/conversations/blocked/messages?page[number]=1&page[size]=100",
+  ]);
+});

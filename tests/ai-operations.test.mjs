@@ -10,8 +10,8 @@ import * as catalog from '../lib/ai-operations/catalog.mjs';
 import * as copilot from '../lib/contact-center/chat-copilot-settings.mjs';
 import * as settingsPayload from '../lib/ai-operations/settings-payload.mjs';
 const body={model:'existing/model',temperature:0.2,max_tokens:4000,response_format:{type:'json_object'},messages:[{role:'system',content:'Mandatory schema and step rules.'},{role:'user',content:'Synthetic transcript.'}]};
-test('19 unique operations preserve explicit model precedence and all execution controls',()=>{
- assert.equal(AI_OPERATIONS.length,19);assert.equal(new Set(AI_OPERATIONS.map(x=>x.id)).size,19);
+test('20 unique operations preserve explicit model precedence and all execution controls',()=>{
+ assert.equal(AI_OPERATIONS.length,20);assert.equal(new Set(AI_OPERATIONS.map(x=>x.id)).size,AI_OPERATIONS.length);
  for(const operation of AI_OPERATIONS){
   const custom=applyOperationConfig(operation.id,body,{model:'central/model',instructions:'Use clear language.'});
   assert.equal(custom.model,'central/model');assert.equal(custom.max_tokens,4000);assert.deepEqual(custom.response_format,body.response_format);
@@ -59,7 +59,7 @@ async function setup(initial={},routePath='app/api/admin/ai-operations/route.js'
 const request=body=>new Request('http://localhost/api/admin/ai-operations',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
 test('settings save is permission-gated, preserves unrelated settings and detects stale editors',async()=>{
  const {route,read}=await setup({consult_hold:{media_name:'keep'},chat_copilot:copilot.DEFAULT_CHAT_COPILOT_SETTINGS});
- const fetched=await route.GET();assert.equal(fetched.body.operations.length,19);
+ const fetched=await route.GET();assert.equal(fetched.body.operations.length,AI_OPERATIONS.length);
  const item=fetched.body.operations.find(x=>x.id==='call-summary');
  const change={id:item.id,revision:item.revision,config:{model:'new/model',instructions:'Write in Polish.'}};
  assert.equal((await route.PUT(request(change),{read:true,write:false})).status,403);
@@ -107,7 +107,7 @@ test('the platform default model is saved with a revision and every operation in
  assert.equal(saved.ai_operations['call-summary'].instructions,'Write in Polish.','instructions are kept');
  assert.equal(saved.chat_copilot.model,'');assert.deepEqual(saved.chat_copilot.bucketIds,['kb']);assert.equal(saved.sms_copilot.model,'');assert.equal(saved.sms_copilot.maxTokens,4000);
  assert.deepEqual(saved.consult_hold,{media_name:'keep'});
- assert.deepEqual(result.body.applied,{operations:19,clearedOperationModels:2,clearedChannelModels:2});
+ assert.deepEqual(result.body.applied,{operations:AI_OPERATIONS.length,clearedOperationModels:2,clearedChannelModels:2});
  for(const op of result.body.operations)assert.deepEqual(op.effective,{model:'moonshotai/Kimi-K2.5',source:'default'},op.id);
  // Without TELNYX_AI_DEFAULT_MODEL an empty value would leave inheriting operations without a model.
  assert.equal((await route.PUT(put({model:'',revision:result.body.defaultModel.revision}))).status,409);

@@ -61,6 +61,7 @@ test("originateGeneratedCall sends time_limit_secs to Telnyx from the resolved d
   let sentBody = null;
   const pool = {
     async query(sql) {
+      if (/FROM voice_flows/.test(sql)) return { rows: [{ telnyx_voice_app_id: "app-1" }] };
       if (/FROM cg_settings/.test(sql)) return { rows: [{ settings: { enabled: true } }] };
       if (/SELECT status FROM cg_call_ledger/.test(sql)) return { rows: [{ status: "pending" }] };
       return { rows: [] };
@@ -68,6 +69,7 @@ test("originateGeneratedCall sends time_limit_secs to Telnyx from the resolved d
   };
   const origFetch = global.fetch;
   global.fetch = async (_url, opts) => {
+    if (opts.method === "GET") return Response.json({ data: { id: "app-1", inbound: { sip_subdomain: "test-flow" } } });
     sentBody = JSON.parse(opts.body);
     return { ok: true, async json() { return { data: { call_control_id: "v3:CC", call_session_id: "sess" } }; }, async text() { return ""; } };
   };
@@ -89,6 +91,7 @@ test("originateGeneratedCall omits time_limit_secs when no duration is provided"
   let sentBody = null;
   const pool = {
     async query(sql) {
+      if (/FROM voice_flows/.test(sql)) return { rows: [{ telnyx_voice_app_id: "app-1" }] };
       if (/FROM cg_settings/.test(sql)) return { rows: [{ settings: { enabled: true } }] };
       if (/SELECT status FROM cg_call_ledger/.test(sql)) return { rows: [{ status: "pending" }] };
       return { rows: [] };
@@ -96,6 +99,7 @@ test("originateGeneratedCall omits time_limit_secs when no duration is provided"
   };
   const origFetch = global.fetch;
   global.fetch = async (_url, opts) => {
+    if (opts.method === "GET") return Response.json({ data: { id: "app-1", inbound: { sip_subdomain: "test-flow" } } });
     sentBody = JSON.parse(opts.body);
     return { ok: true, async json() { return { data: { call_control_id: "v3:CC" } }; }, async text() { return ""; } };
   };

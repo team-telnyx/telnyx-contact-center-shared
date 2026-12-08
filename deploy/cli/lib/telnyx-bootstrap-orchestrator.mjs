@@ -140,8 +140,8 @@ export async function ensureCoreTelnyxObjects({
   // Default Call Flow's own dedicated voice app (separate from the main
   // WebRTC-agent voice app above — standing "one TeXML app per thing" rule,
   // so inbound PSTN calls to the Default Call Flow never collide with WebRTC
-  // agent registrations). sip_subdomain=flowId mirrors the app's own
-  // lib/telnyx-voice-apps.js convention for user-created flows. Created here
+  // agent registrations). Only the webhook uses the seeded flow UUID.
+  // The SIP subdomain belongs to this particular application. Created here
   // (during Telnyx provisioning, which always runs on the operator's own
   // machine where Telnyx's public API is reachable) rather than by the app
   // at boot time, because creating it requires talking to the Telnyx API —
@@ -149,7 +149,7 @@ export async function ensureCoreTelnyxObjects({
   // once the app is actually running (local docker OR any cloud target).
   const defaultFlowVoiceApp = await upsertVoiceApp({
     fetchImpl, basePath, apiKey, name: defaultFlowVoiceAppName,
-    webhookUrl: defaultFlowWebhookUrl, outboundVoiceProfileId: ovp.id, sipSubdomain: SEEDED_DEFAULT_FLOW_ID,
+    webhookUrl: defaultFlowWebhookUrl, outboundVoiceProfileId: ovp.id, provisionSipSubdomain: true,
   });
   log(`  ${outcomeIcon(defaultFlowVoiceApp.outcome)} Default Call Flow voice app  "${defaultFlowVoiceAppName}"  id ${defaultFlowVoiceApp.id}  ${defaultFlowVoiceApp.outcome}`);
   log(`      webhook: ${defaultFlowWebhookUrl}`);

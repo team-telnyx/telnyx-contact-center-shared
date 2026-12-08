@@ -400,9 +400,9 @@ test("MCP Tool editor, test sheet, and monitor expose normalized response payloa
 test("MCP response variable value unwraps JSON payloads from MCP text content", async () => {
   const { getMcpResponseVariablePayload, normalizeMcpToolResponse } = await loadMcpArgumentBuilderForUnitTests();
   const projectPayload = {
-    id: "d44f8fc6-2a7e-4bcd-84e5-27cc293557b5",
-    name: "Burjeel Holdings",
-    summary: "AI outbound calling for marketing lead-gen",
+    id: "00000000-0000-4000-8000-000000000042",
+    name: "Example Company",
+    summary: "Example project for tool response mapping",
   };
   const normalized = normalizeMcpToolResponse({
     content: [{ type: "text", text: JSON.stringify(projectPayload) }],

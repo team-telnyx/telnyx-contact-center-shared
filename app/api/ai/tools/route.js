@@ -23,25 +23,23 @@ async function GET_handler(request) {
     const includeAll = searchParams.get("all") === "true";
     const qName = (searchParams.get("name") || "").trim().toLowerCase();
 
-    const res = await fetch(buildTelnyxV2Url("/ai/tools"), {
-      method: "GET",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-      },
-      cache: "no-store",
-    });
-
-    if (!res.ok) {
-      const text = await res.text();
-      return NextResponse.json(
-        { ok: false, error: `Telnyx API error: ${res.status} ${text}` },
-        { status: 502, headers: { "Cache-Control": "no-store" } }
-      );
+    const list = [];
+    for (let providerPage = 1; ; providerPage++) {
+      const url = new URL(buildTelnyxV2Url("/ai/tools"));
+      url.searchParams.set("page[number]", String(providerPage));
+      url.searchParams.set("page[size]", "100");
+      const res = await fetch(url, {
+        headers: { Authorization: `Bearer ${apiKey}` }, cache: "no-store",
+      });
+      if (!res.ok) throw new Error(`Telnyx API error: ${res.status}`);
+      const { data, meta } = await res.json();
+      if (!Array.isArray(data) || (meta?.page_number != null && Number(meta.page_number) !== providerPage)) {
+        throw new Error("Invalid Tools Library response");
+      }
+      list.push(...data);
+      if (providerPage >= Number(meta?.total_pages ?? 1)) break;
+      if (!data.length || providerPage >= 100) throw new Error("Incomplete Tools Library response");
     }
-
-    const data = await res.json();
-    const list = Array.isArray(data?.data) ? data.data : [];
 
     const filtered = list.filter((t) => {
       const name = String(t?.display_name || t?.name || "").toLowerCase();

@@ -4,6 +4,7 @@ import { useUiText } from "@/components/i18n/use-ui-text";
 import { useRouter } from "next/navigation";
 import {
   IconActivity,
+  IconRobot,
   IconMessages,
   IconTrendingUp,
   IconUsers,
@@ -24,6 +25,7 @@ export const MONITOR_RAIL_ITEMS = [
   { id: "agents", label: "Agents", icon: IconUsers, description: "Agent status and live interactions" },
   { id: "queues", label: "Queues", icon: IconTrendingUp, description: "Queue performance and waiting interactions" },
   { id: "interactions", label: "Interactions", icon: IconMessages, description: "All live interactions, manual calls and consultation legs" },
+  { id: "ai-assistants", label: "AI Assistants", icon: IconRobot, description: "Live voice conversations handled directly by Telnyx AI Assistants" },
   { id: "processes", label: "Processes", icon: IconActivity, description: "Process stages, deadlines and incidents" },
   { id: "operations", label: "Operations", icon: IconShieldCheck, description: "Voice platform health and audited recovery" },
 ];

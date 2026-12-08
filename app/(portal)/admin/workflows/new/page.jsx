@@ -4,7 +4,8 @@ import { useUiText } from "@/components/i18n/use-ui-text";
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { AdminPageContent, AdminPageHeader, AdminPageShell } from "@/components/contact-center/WorkspacePageLayout";
+import { AdminPageHeader, AdminPageShell } from "@/components/contact-center/WorkspacePageLayout";
+import WorkflowCopilotWorkspace from "@/components/admin/WorkflowCopilotWorkspace";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -34,6 +35,7 @@ const WORKFLOW_CATEGORIES = [
 export default function NewWorkflowPage() {
   const tUi = useUiText();
   const router = useRouter();
+  const [review, setReview] = useState(false);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState({
     name: "",
@@ -93,9 +95,9 @@ export default function NewWorkflowPage() {
 
   return (
     <AdminPageShell>
-      <AdminPageHeader title={tUi("Create New Workflow")} badges={<Badge variant="secondary">{tUi("Workflow builder")}</Badge>} />
-      <AdminPageContent>
-        <div className="space-y-4">
+      <AdminPageHeader title={review ? tUi("Workflow Editor") : tUi("Create New Workflow")} badges={<Badge variant="secondary">{tUi("Workflow builder")}</Badge>} />
+      <WorkflowCopilotWorkspace workflow={{ ...form, stages: [] }} blocked={saving} onReview={setReview}>
+        <div className="mx-auto w-full max-w-2xl space-y-4 overflow-y-auto p-2">
       <div className="mb-4">
         <Button
           variant="ghost"
@@ -109,7 +111,7 @@ export default function NewWorkflowPage() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <IconGitBranch className="size-6 text-telnyx-green" />{tUi("Create New Workflow")}</CardTitle>
-          <CardDescription>{tUi("Create a new workflow to manage stages and items for your processes.")}</CardDescription>
+          <CardDescription>{tUi("Enter the details manually or describe the conversation in AI Copilot.")}</CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-4">
@@ -183,7 +185,7 @@ export default function NewWorkflowPage() {
         </CardContent>
       </Card>
         </div>
-      </AdminPageContent>
+      </WorkflowCopilotWorkspace>
     </AdminPageShell>
   );
 }

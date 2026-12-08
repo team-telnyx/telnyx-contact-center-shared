@@ -1,0 +1,39 @@
+.monitor {
+  container-type: inline-size;
+  height: 100%;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+.layout {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+  min-height: 0;
+  grid-template-columns: clamp(248px, 22cqi, 340px) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+.withCopilot {
+  grid-template-columns: clamp(238px, 21cqi, 330px) minmax(0, 1fr) clamp(286px, 25cqi, 390px);
+}
+@container (width < 960px) {
+  .withCopilot {
+    grid-template-columns: clamp(223px, 30cqi, 265px) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) minmax(270px, 38%);
+  }
+  .withCopilot .list {
+    grid-row: span 2;
+  }
+}
+@container (width < 648px) {
+  .layout,
+  .withCopilot {
+    overflow: auto;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 310px minmax(520px, 88cqh);
+    grid-auto-rows: 510px;
+    padding-inline-end: 2px;
+  }
+  .withCopilot .list {
+    grid-row: auto;
+  }
+}

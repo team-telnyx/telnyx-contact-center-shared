@@ -1,5 +1,6 @@
 "use client";
 import { sourceText } from "@/lib/i18n/source-text.mjs";
+import WorkflowCopilotWorkspace from "@/components/admin/WorkflowCopilotWorkspace";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
@@ -126,6 +127,7 @@ export default function WorkflowEditorPage() {
   const params = useParams();
   const workflowId = params.id;
 
+  const [review, setReview] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [workflow, setWorkflow] = useState(null);
@@ -219,86 +221,48 @@ export default function WorkflowEditorPage() {
     })
   );
 
-  // Handle stage reorder via drag & drop
-  async function handleStageReorder(event) {
+  const [reordering, setReordering] = useState(false);
+
+  // The draft revision includes server timestamps as well as order indices.
+  async function reorder(event, stageId = null) {
     const { active, over } = event;
-    if (!over || active.id === over.id) return;
+    if (reordering || !over || active.id === over.id) return;
+    const rows = stageId ? stages.find((s) => s.id === stageId)?.items : stages;
+    if (!rows) return;
+    const from = rows.findIndex((row) => row.id === active.id);
+    const to = rows.findIndex((row) => row.id === over.id);
+    if (from < 0 || to < 0) return;
 
-    const oldIndex = stages.findIndex((s) => s.id === active.id);
-    const newIndex = stages.findIndex((s) => s.id === over.id);
-    if (oldIndex === -1 || newIndex === -1) return;
-
-    const reorderedStages = arrayMove(stages, oldIndex, newIndex);
-    setStages(reorderedStages);
-
-    // Persist order to backend
+    const ordered = arrayMove(rows, from, to);
+    const replaceRows = (current, next) =>
+      stageId ? current.map((s) => s.id === stageId ? { ...s, items: next } : s) : next;
+    setReordering(true);
+    setStages((current) => replaceRows(current, ordered));
     try {
-      const updates = reorderedStages.map((s, idx) => ({
-        id: s.id,
-        order_index: idx,
-      }));
-      for (const update of updates) {
-        await fetch(
-          `/api/admin/workflows/${workflowId}/stages/${update.id}`,
-          {
-            method: "PUT",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ order_index: update.order_index }),
-          }
-        );
+      const resource = stageId ? "items" : "stages";
+      const saved = new Map();
+      for (const [order_index, row] of ordered.entries()) {
+        if (row.order_index === order_index) continue;
+        const res = await fetch(`/api/admin/workflows/${workflowId}/${resource}/${row.id}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ order_index }),
+        });
+        const data = await res.json();
+        const updated = stageId ? data.item : data.stage;
+        if (!res.ok || updated?.id !== row.id) throw new Error(data.error || "Reorder failed");
+        saved.set(row.id, updated);
       }
-    } catch (err) {
-      notify({
-        title: "Reorder failed",
-        description: String(err.message || err),
-        variant: "error",
+      setStages((current) => {
+        const latest = stageId ? current.find((s) => s.id === stageId)?.items : current;
+        if (!latest) return current;
+        return replaceRows(current, latest.map((row) => saved.get(row.id) || row));
       });
-      loadWorkflow();
-    }
-  }
-
-  // Handle item reorder via drag & drop
-  async function handleItemReorder(event) {
-    const { active, over } = event;
-    if (!over || active.id === over.id || !selectedStageId) return;
-
-    const currentItems = stages.find((s) => s.id === selectedStageId)?.items || [];
-    const oldIndex = currentItems.findIndex((i) => i.id === active.id);
-    const newIndex = currentItems.findIndex((i) => i.id === over.id);
-    if (oldIndex === -1 || newIndex === -1) return;
-
-    const reorderedItems = arrayMove(currentItems, oldIndex, newIndex);
-
-    // Update local state
-    setStages(
-      stages.map((s) =>
-        s.id === selectedStageId ? { ...s, items: reorderedItems } : s
-      )
-    );
-
-    // Persist order to backend
-    try {
-      const updates = reorderedItems.map((item, idx) => ({
-        id: item.id,
-        order_index: idx,
-      }));
-      for (const update of updates) {
-        await fetch(
-          `/api/admin/workflows/${workflowId}/items/${update.id}`,
-          {
-            method: "PUT",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ order_index: update.order_index }),
-          }
-        );
-      }
     } catch (err) {
-      notify({
-        title: "Reorder failed",
-        description: String(err.message || err),
-        variant: "error",
-      });
-      loadWorkflow();
+      notify({ title: "Reorder failed", description: String(err.message || err), variant: "error" });
+      await loadWorkflow();
+    } finally {
+      setReordering(false);
     }
   }
 
@@ -892,11 +856,7 @@ export default function WorkflowEditorPage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error || "Failed to update stage");
 
-      setStages(
-        stages.map((s) =>
-          s.id === stageId ? { ...s, name: name.trim() } : s
-        )
-      );
+      setStages((current) => current.map((s) => s.id === stageId ? data.stage : s));
       setEditingStageId(null);
     } catch (err) {
       notify({
@@ -1208,7 +1168,7 @@ export default function WorkflowEditorPage() {
             <Badge variant="outline" className="border-orange-500 text-orange-700 dark:text-orange-300">{tUi("Unsaved")}</Badge>
           ) : null}
         </>}
-        actions={workflowActions}
+        actions={review ? null : workflowActions}
       />
       <AlertDialog open={showExitDialog} onOpenChange={setShowExitDialog}>
         <AlertDialogContent>
@@ -1225,7 +1185,7 @@ export default function WorkflowEditorPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-      <AutomationsSectionPage activeId="workflows" onNavigate={requestNavigation}>
+      <WorkflowCopilotWorkspace key={workflowId} workflow={{ ...workflow, stages }} selectedItemId={selectedItemId} blocked={saving || savingStage || savingItem || reordering || hasUnsavedChanges || !workflow} onNavigate={requestNavigation} onReview={setReview} onSaved={loadWorkflow}>
         <div className="flex h-full min-h-0 flex-col">
 
       {/* Main Content - 3 Column Layout (equal widths) */}
@@ -1260,7 +1220,7 @@ export default function WorkflowEditorPage() {
                 <DndContext
                   sensors={sensors}
                   collisionDetection={closestCenter}
-                  onDragEnd={handleStageReorder}
+                  onDragEnd={(event) => reorder(event)}
                 >
                   <SortableContext
                     items={stages.map((s) => s.id)}
@@ -1334,7 +1294,7 @@ export default function WorkflowEditorPage() {
                 <DndContext
                   sensors={sensors}
                   collisionDetection={closestCenter}
-                  onDragEnd={handleItemReorder}
+                  onDragEnd={(event) => selectedStageId && reorder(event, selectedStageId)}
                 >
                   <SortableContext
                     items={stageItems.map((i) => i.id)}
@@ -2028,7 +1988,7 @@ export default function WorkflowEditorPage() {
         </DialogContent>
       </Dialog>
         </div>
-      </AutomationsSectionPage>
+      </WorkflowCopilotWorkspace>
     </AdminPageShell>
   );
 }
@@ -2628,6 +2588,7 @@ function SortableStage({
   return (
     <div
       ref={setNodeRef}
+      data-workflow-stage={stage.id}
       style={style}
       className={cn(
         "group flex items-center gap-2 p-2 rounded-md cursor-pointer transition-colors",
@@ -2746,6 +2707,7 @@ function SortableItem({ item, isSelected, onSelect, onDelete }) {
   return (
     <div
       ref={setNodeRef}
+      data-workflow-item={item.id}
       style={style}
       className={cn(
         "group flex items-center gap-2 p-2 rounded-md cursor-pointer transition-colors",

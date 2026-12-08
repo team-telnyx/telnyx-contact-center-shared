@@ -161,7 +161,34 @@ describe('telnyx-bootstrap-orchestrator.mjs', () => {
       const defaultFlowCreate = mock.state.callLog.filter((c) => c.method === 'POST' && c.url.endsWith('/v2/call_control_applications'))[1];
       const body = JSON.parse(defaultFlowCreate.body);
       assert.strictEqual(body.webhook_event_url, 'https://cc.example.com/api/voice/webhook/incoming/00000000-cc00-4000-8000-000000000001');
-      assert.strictEqual(body.inbound.sip_subdomain, '00000000-cc00-4000-8000-000000000001');
+      assert.match(body.inbound.sip_subdomain, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+      assert.notEqual(body.inbound.sip_subdomain, '00000000-cc00-4000-8000-000000000001');
+    });
+
+    it('repairs an empty SIP address and preserves all three number assignments on repeated bootstrap', async () => {
+      const id = '3000000000000000001';
+      const flow = { id, application_name: 'demo-default-flow', inbound: { sip_subdomain: null } };
+      const numbers = ['1', '2', '3'].map(n => ({ id: n, phone_number: '+1415555012' + n, connection_id: id }));
+      const mock = makeTelnyxMock({ initial: { voiceApps: [flow], phoneNumbers: numbers } });
+      const opts = { fetchImpl: mock.fetchImpl, apiKey: API_KEY, deploymentName: 'demo', baseUrl: 'https://cc.example.com' };
+      for (let i = 0; i < 2; i++) {
+        const pickedNumber = await findDeploymentNumber({ ...opts, telnyx: { phoneNumber: numbers[1].phone_number } });
+        const result = await runTelnyxBootstrap({ ...opts, pickedNumber });
+        assert.equal(result.defaultFlowVoiceAppId, id);
+        assert.equal(result.phoneNumberId, '2');
+        assert.equal(flow.inbound.sip_subdomain, 'cc-' + id);
+        assert.equal(flow.webhook_event_url, opts.baseUrl + '/api/voice/webhook/incoming/00000000-cc00-4000-8000-000000000001');
+      }
+      assert.ok(!mock.state.callLog.some(c => c.method !== 'GET' && /\/v2\/(number_orders|phone_numbers)/.test(c.url)));
+    });
+
+    it('preserves a custom default-flow SIP route and its receive policy', async () => {
+      const flow = { id: '5', application_name: 'demo-default-flow',
+        inbound: { sip_subdomain: 'custom-cc', sip_subdomain_receive_settings: 'only_my_connections' } };
+      const mock = makeTelnyxMock({ initial: { voiceApps: [flow] } });
+      await runTelnyxBootstrap({ fetchImpl: mock.fetchImpl, apiKey: API_KEY, deploymentName: 'demo', baseUrl: 'https://cc.example.com' });
+      assert.equal(flow.inbound.sip_subdomain, 'custom-cc');
+      assert.equal(flow.inbound.sip_subdomain_receive_settings, 'only_my_connections');
     });
 
     it('attaches the OVP id to the voice app, the WebRTC connection, and the Default Call Flow voice app (no orphans)', async () => {

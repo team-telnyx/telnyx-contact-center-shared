@@ -387,6 +387,24 @@ export default function AssistantEditor({ mode, assistantId: initialAssistantId 
     } finally { setSaving(false); }
   }
 
+  // Monitoring saves independently of the editor. Rebase only its verified
+  // socket, preserving unrelated edits and keeping later assistant PUTs partial.
+  async function syncMonitoringSocket() {
+    const response = await fetch(`/api/ai/assistants/${encodeURIComponent(assistantId)}`, { cache: "no-store" });
+    const { assistant } = await response.json();
+    if (!response.ok || assistant?.id !== assistantId || !assistant.websocket_settings) {
+      throw new Error(tUi("Monitoring was saved. Reload the assistant to refresh its WebSocket settings."));
+    }
+    const websocket_settings = assistant.websocket_settings;
+    const rebase = (current) => ({
+      ...current, websocket_settings,
+      _original: { ...current._original, websocket_settings },
+      _writableBaseline: { ...current._writableBaseline, websocket_settings },
+    });
+    setSavedSnapshot((previous) => snapshot(rebase(JSON.parse(previous))));
+    setValues(rebase);
+  }
+
   async function loadVersions() {
     if (!assistantId) return;
     setVersionsLoading(true);
@@ -453,7 +471,7 @@ export default function AssistantEditor({ mode, assistantId: initialAssistantId 
     if (activeSection === "voice") return <FixedRailCard scroll={false}><AssistantSettingsSection section="voice" {...localTabProps("voice", "voice")} values={values} setValues={setValues}>{tab => <VoiceTab section={tab} values={values} setValues={setValues} />}</AssistantSettingsSection></FixedRailCard>;
     if (activeSection === "avatar") return <FixedRailCard><AssistantAvatarSettings values={values} setValues={setValues} onVoiceSettings={() => { setSectionTabs(current => ({...current, voice: "voice"})); selectSection("voice"); }} /></FixedRailCard>;
     if (activeSection === "workflow") return <FixedRailCard scroll={false}><AssistantWorkflowTab values={values} setValues={setValues} assistantId={assistantId} /></FixedRailCard>;
-    if (activeSection === "integrations") return <FixedRailCard scroll={false}><IntegrationsTab values={values} setValues={setValues} assistantId={assistantId} {...localTabProps("integrations", "tools")} /></FixedRailCard>;
+    if (activeSection === "integrations") return <FixedRailCard scroll={false}><IntegrationsTab values={values} setValues={setValues} assistantId={assistantId} onSocketChange={syncMonitoringSocket} saving={saving} {...localTabProps("integrations", "tools")} /></FixedRailCard>;
     if (activeSection === "insights") return <FixedRailCard scroll={false}><AssistantSettingsSection section="insights" {...localTabProps("insights", "insight")} values={values} setValues={setValues}>{() => <InsightsTab values={values} setValues={setValues} isCreate={isCreate} />}</AssistantSettingsSection></FixedRailCard>;
     if (activeSection === "calling") return <FixedRailCard scroll={false}><AssistantSettingsSection section="calling" {...localTabProps("calling", "connection")} values={values} setValues={setValues}>{tab => tab === "connection" ? <CallingTab connectionOnly values={values} setValues={setValues} /> : <AssistantCallingSettings section={tab} values={values} setValues={setValues}/>}</AssistantSettingsSection></FixedRailCard>;
     if (activeSection === "messaging") return <FixedRailCard scroll={false}><AssistantSettingsSection section="messaging" {...localTabProps("messaging", "routing")} values={values} setValues={setValues}>{()=><MessagingTab values={values} setValues={setValues}/>}</AssistantSettingsSection></FixedRailCard>;

@@ -7,7 +7,7 @@ import { prepareAiOperation } from '../lib/ai-operations/runtime.mjs';
 test('upgraded installations can resolve every operation without a new environment variable', async () => {
   const settings = legacyAiSettings({}, {});
   // Operations introduced after 1.10 inherit the editable platform model.
-  const inherited = new Set(['report-planning','journey-summary','administration-chat','flow-builder']);
+  const inherited = new Set(['report-planning','journey-summary','administration-chat','flow-builder','workflow-builder']);
   assert.deepEqual(Object.keys(settings.ai_operations).sort(), AI_OPERATION_IDS.filter(id=>!inherited.has(id)).sort());
   for (const id of AI_OPERATION_IDS) {
     const body = await prepareAiOperation(id, { messages: [] }, { settings, env: {} });

@@ -16,6 +16,8 @@
 //   - "created" vs "found" vs "updated" outcome surfaced to the caller so the
 //     wizard can render a precise log line per resource.
 
+import { randomUUID } from 'node:crypto';
+
 const DEFAULT_BASE_PATH = 'https://api.telnyx.com';
 
 function authHeaders(apiKey) {
@@ -32,9 +34,10 @@ function authHeaders(apiKey) {
 async function telnyxFetch(fetchImpl, url, init = {}) {
   const res = await fetchImpl(url, init);
   if (res.ok) return res;
-  let detail;
+  let detail, apiError;
   try {
     const data = await res.clone().json();
+    apiError = data?.errors?.[0];
     detail = data?.errors?.[0]?.detail || data?.errors?.[0]?.message || data?.message;
   } catch {
     try {
@@ -43,7 +46,9 @@ async function telnyxFetch(fetchImpl, url, init = {}) {
       detail = `HTTP ${res.status}`;
     }
   }
-  throw new Error(`Telnyx API ${res.status} on ${init.method || 'GET'} ${url}: ${detail || 'unknown error'}`);
+  const pointer = apiError?.source?.pointer;
+  throw Object.assign(new Error(`Telnyx API ${res.status} on ${init.method || 'GET'} ${url}: ${detail || 'unknown error'}${pointer ? ' (' + pointer + ')' : ''}`),
+    { status: res.status, apiCode: apiError?.code, detail, pointer });
 }
 
 // Never interpret a failed or incomplete inventory read as permission to buy.
@@ -87,20 +92,21 @@ export async function upsertVoiceApp({
   name,
   webhookUrl,
   outboundVoiceProfileId = null,
-  // Optional SIP subdomain (mirrors lib/telnyx-voice-apps.js::createVoiceApplication
-  // in the main app, which sets this to the flow's UUID). Only meaningful for
-  // the per-flow voice app created for the Default Call Flow — the main
-  // WebRTC-agent voice app never sets this.
-  sipSubdomain = null,
+  // Only the per-flow application needs a SIP address.
+  provisionSipSubdomain = false,
 }) {
   if (!name) throw new Error('upsertVoiceApp requires { name }');
   if (!webhookUrl) throw new Error('upsertVoiceApp requires { webhookUrl }');
 
   const existing = await findVoiceApp({ fetchImpl, basePath, apiKey, name });
   const inbound = { codecs: ['G711A', 'G711U'] };
-  if (sipSubdomain) {
-    inbound.sip_subdomain = sipSubdomain;
-    inbound.sip_subdomain_receive_settings = 'from_anyone';
+  if (provisionSipSubdomain) {
+    // Keep existing SIP routes and access restrictions across reinstallations.
+    // The seeded flow UUID is shared across deployments and is not a unique SIP address.
+    inbound.sip_subdomain = existing?.inbound?.sip_subdomain ||
+      (existing?.id ? `cc-${existing.id}` : randomUUID());
+    inbound.sip_subdomain_receive_settings =
+      existing?.inbound?.sip_subdomain_receive_settings || 'from_anyone';
   }
   const payload = {
     application_name: name,
@@ -112,24 +118,24 @@ export async function upsertVoiceApp({
     ...(outboundVoiceProfileId ? { outbound: { outbound_voice_profile_id: outboundVoiceProfileId } } : {}),
   };
 
-  if (existing) {
-    const res = await telnyxFetch(fetchImpl, `${basePath}/v2/call_control_applications/${encodeURIComponent(existing.id)}`, {
-      method: 'PATCH',
-      headers: authHeaders(apiKey),
-      body: JSON.stringify(payload),
-    });
-    const data = await res.json();
-    return { id: data?.data?.id || existing.id, name, outcome: 'updated' };
-  }
-
-  const res = await telnyxFetch(fetchImpl, `${basePath}/v2/call_control_applications`, {
-    method: 'POST',
+  const resource = existing ? '/' + encodeURIComponent(existing.id) : '';
+  const save = () => telnyxFetch(fetchImpl, `${basePath}/v2/call_control_applications${resource}`, {
+    method: existing ? 'PATCH' : 'POST',
     headers: authHeaders(apiKey),
     body: JSON.stringify(payload),
   });
+  const res = await save().catch(error => {
+    // Only a rejected, freshly generated label can be replaced safely.
+    if (!provisionSipSubdomain || existing?.inbound?.sip_subdomain ||
+        error.status !== 422 || String(error.apiCode) !== '10015' ||
+        error.pointer !== '/inbound/sip_subdomain' || error.detail !== 'has already been taken') throw error;
+    inbound.sip_subdomain = randomUUID();
+    return save();
+  });
   const data = await res.json();
-  if (!data?.data?.id) throw new Error('Telnyx voice app create returned no id');
-  return { id: data.data.id, name, outcome: 'created' };
+  const id = data?.data?.id || existing?.id;
+  if (!id) throw new Error('Telnyx voice app create returned no id');
+  return { id, name, outcome: existing ? 'updated' : 'created' };
 }
 
 // ----- Outbound voice profile -----------------------------------------------

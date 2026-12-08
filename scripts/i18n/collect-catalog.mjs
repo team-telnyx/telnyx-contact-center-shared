@@ -44,6 +44,7 @@ walk('config');
 walk('lib/i18n');
 files.push('lib/admin-chat/assistant-period-reply.js', 'lib/admin-chat/conversation-results.mjs');
 walk('lib/ai-reporting');
+files.push('lib/ai/assistant-monitor-config.mjs', 'lib/ai/assistant-monitor-admin.mjs', 'lib/ai/assistant-monitor-events.mjs', 'lib/ai/assistant-monitor-store.mjs');
 files.push('lib/telephony/handoff-phase.mjs', 'lib/telephony/handoff-scene.mjs', 'lib/telephony/handoff-caller.mjs', 'lib/messaging/template-languages.mjs', 'lib/contact-center/customer-identity.js', 'lib/outbound-dialer/attempt-display.mjs', 'lib/ai/assistant-tool-validation.js', 'lib/ai/assistant-contract.mjs', 'lib/ai/assistant-conversation-workflow.mjs', 'lib/ai/assistant-transcription.mjs', 'lib/authz/permissions.mjs', 'lib/acd/channel-registry.mjs', 'lib/telephony/phone-indicator.mjs', 'lib/telephony/call-recovery.mjs', 'lib/ai/widget-ui-state.mjs', 'lib/logger/topic-catalog.mjs', 'lib/sms/segments.mjs', 'lib/variable-utils.js', 'lib/agent-assist/sentiment-display.js', 'lib/agent-assist/slot-display.mjs', 'lib/email/message-status.mjs', 'lib/sms/message-status.mjs', 'lib/whatsapp/message-status.mjs');
 const copyKeys = new Set(['title', 'label', 'detail', 'description', 'subtitle', 'helper', 'helperText', 'placeholder', 'hint', 'emptyText', 'emptyLabel', 'emptyMessage', 'ariaLabel', 'loadingText', 'error', 'message']);
 function add(source, file, context = '') {
@@ -71,6 +72,7 @@ for (const file of files) {
   traverse(ast, {
     CallExpression(p) {
       if (file.startsWith('lib/ai-reporting/') && p.node.callee.name === 'fail') {add(p.node.arguments[0]?.value, file);for(const value of resolveText(p.get('arguments.0'),[],new Set(),0,file).values)add(value,file);}
+      if (file === 'lib/ai/assistant-monitor-config.mjs' && p.node.callee.name === 'failure') add(p.node.arguments[1]?.value, file);
       if (p.node.callee.name === 'tUi') {
         const context = p.node.arguments[2];
         if (context && context.type !== 'StringLiteral') throw Error(`${file}: translation context must be a literal`);
@@ -82,6 +84,7 @@ for (const file of files) {
     },
     ObjectProperty(p) {
       const key = p.node.key.name || p.node.key.value;
+      if (file === 'lib/ai/assistant-monitor-events.mjs' && p.findParent(node => node.isVariableDeclarator() && node.node.id.name === 'labels')) add(p.node.value.value, file);
       if (copyKeys.has(key) && p.node.value.type === 'StringLiteral') add(p.node.value.value, file);
     },
     JSXAttribute(p) {
@@ -105,6 +108,7 @@ for (const file of files) {
     }
   });
 }
+for (const title of ['Caller message','Assistant message','Participant message','Other event']) add(title, 'lib/ai/assistant-monitor-events.mjs');
 for (const source of ['Agent', 'Supervisor', 'Admin', 'Connect', 'Assist', 'Resolve', 'Observe', 'Coach', 'Improve', 'Configure', 'Control', 'Scale', 'read', 'create', 'update', 'delete', 'Break', 'Wrapup', 'Agent Not Answering', 'View queues', 'View agents', 'Closed today', 'SLA today', 'Live interactions', 'Global capacity', 'Completed today', 'Average handling', 'Available', 'Busy', 'Away', 'Offline', 'Unknown', 'Agent Desktop', 'Agent Workspace', 'Supervisor Workspace', 'Admin Workspace', 'Failed to save profile', 'Unsupported interface language']) add(source, 'components/i18n/use-ui-text.jsx');
 for (const text of [...Object.values(periods), ...[...queueReportTemplates,...supervisorReportTemplates].map(t=>t.title), 'Generate queue report', 'List reporting queues', 'Generate assistant period report', 'Read my calls', 'Read my missed offers', 'Read my performance', 'Read my schedule', 'Inspect service exceptions', 'Explore reporting data', 'Generate supervisor report', 'Read report results', 'Inspect queue staffing', 'Queue and agent', 'Queue, agent and channel']) add(text,'lib/admin-chat/report-templates.mjs');
 for (const text of [adherencePrompt,'Download report charts and documents','Generate illustrations with the configured image provider','Read aggregate Telnyx assistant analytics']) add(text,'lib/admin-chat/workspace-prompts.mjs');

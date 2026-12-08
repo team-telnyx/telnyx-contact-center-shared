@@ -4,7 +4,7 @@ description: Build staged Agent Assist workflows that guide conversations and co
 audiences: [admin, owner]
 keywords: [workflow, agent assist, stages, items]
 owner: contact-center
-lastReviewed: 2026-11-14
+lastReviewed: 2026-12-08
 ---
 
 Open **Admin → Automations → Workflows**. A workflow is an ordered set of stages and items analyzed against the conversation. It guides the agent, detects completion, and captures data slots.
@@ -12,6 +12,16 @@ Open **Admin → Automations → Workflows**. A workflow is an ordered set of st
 Search and filter the list by category and status. Use **New Workflow**, edit, duplicate, export, import, test, or delete. Duplicates and imports are inactive until reviewed. Exported content does not replace environment-specific assistant configuration.
 
 Build the structure first, configure precise item semantics, then use the test module before activation. Deleting a workflow also removes its stages and items; remove operational assignments and export a backup first.
+
+## Draft a workflow with AI Copilot
+
+1. Open **New Workflow** or an existing workflow and select **AI Copilot**. Finish any manual edits before requesting a proposal.
+2. Describe the conversation, required information and escalation rules. You can also select one of 25 templates under **IT support**, **Customer care**, **Sales**, **Bookings** or **Editing**. Adjust the request before sending it.
+3. Review the stages, item order, completion speakers and slot validation. Select each **Configure before saving** warning to resolve missing details. For an MCP lookup, select a real tool and check its input and result mappings.
+4. Choose **Apply to draft** to keep the proposal in the editor or **Discard** to return to the previous draft. Ask for further changes as needed.
+5. Choose **Save draft** for an inactive workflow. For an active or linked workflow, use **Save as copy** to keep the original unchanged. Test the saved script with missing values and corrections before you activate it.
+
+Choose the authoring model in **Admin → System → AI Copilot → AI Workflow Builder**. Selecting a model in the side panel overrides that setting for your requests. The live conversation analysis model has a separate setting.
 
 ## Turn analysis
 
