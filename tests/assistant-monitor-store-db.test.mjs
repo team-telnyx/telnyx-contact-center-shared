@@ -54,6 +54,40 @@ beforeEach(async () => {
   );
 });
 
+run("monitor cache isolates provider credentials, endpoints and receiver secrets", async (t) => {
+  const previous = { TELNYX_API_KEY: process.env.TELNYX_API_KEY, TELNYX_BASE_PATH: process.env.TELNYX_BASE_PATH };
+  t.after(() => {
+    for (const [name, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  });
+  const key = randomUUID();
+  const base = "https://provider.example.test";
+  process.env.TELNYX_API_KEY = key;
+  process.env.TELNYX_BASE_PATH = base;
+  const binding = await bind("account-a");
+  assert.equal((await read(binding)).id, binding.monitorId);
+  const { rows } = await pool.query("SELECT account_key FROM cc_assistant_monitor_sessions");
+  assert.match(rows[0].account_key, /^[a-f0-9]{64}$/);
+  assert.ok(!rows[0].account_key.includes(key));
+
+  process.env.TELNYX_API_KEY = randomUUID();
+  assert.deepEqual(await list(), []);
+  assert.equal(await read(binding), null);
+  const other = await bind("account-b");
+  assert.notEqual(other.monitorId, binding.monitorId);
+  assert.deepEqual((await list()).map((call) => call.id), [other.monitorId]);
+
+  process.env.TELNYX_API_KEY = key;
+  process.env.TELNYX_BASE_PATH = "https://other.example.test";
+  assert.equal(await read(binding), null);
+  process.env.TELNYX_BASE_PATH = base;
+  const rotated = { ...config, token: randomUUID() };
+  assert.equal(await readMonitorCall(pool, null, binding.monitorId, { config: rotated }), null);
+  assert.deepEqual((await list()).map((call) => call.id), [binding.monitorId]);
+});
+
 run(
   "authenticated WebSocket on a direct number delivers both turns, never creates ACD work and marks a gap on disconnect",
   async () => {
