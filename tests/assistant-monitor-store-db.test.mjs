@@ -229,6 +229,27 @@ run(
   },
 );
 
+run("invalid conversation IDs cannot issue provider requests on admission or history refresh", async () => {
+  await bind("safe");
+  const requests = [];
+  const request = async (path) => {
+    requests.push(path);
+    return { data: [] };
+  };
+  for (const id of ["..", "../other", "https://invalid.example", "//other", "a?b", "a#b", "%2e%2e", "a".repeat(161)]) {
+    await assert.rejects(
+      bindEventSession(pool, { ...session, conversation_id: id }, "invalid", { config, request }),
+      /Missing conversation identity/,
+    );
+    await pool.query("UPDATE cc_assistant_monitor_sessions SET conversation_id=$1, next_poll_at=now()", [id]);
+    await syncMonitorCalls(pool, { config, request });
+    assert.deepEqual(requests, []);
+  }
+  await pool.query("UPDATE cc_assistant_monitor_sessions SET conversation_id=$1, next_poll_at=now()", ["valid_01-ab"]);
+  await syncMonitorCalls(pool, { config, request });
+  assert.deepEqual(requests, ["/ai/conversations/valid_01-ab/messages?page[number]=1&page[size]=100"]);
+});
+
 run("history backfills three pages of redacted messages up to the monitor window", async () => {
   const binding = await bind("pages", {
     ...options,
