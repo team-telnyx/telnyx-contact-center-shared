@@ -32,7 +32,8 @@ test("call flow editor relies on the rail instead of an Exit action", () => {
 });
 
 test("workflow editor exposes actions in the main header without duplicate Back/name row", () => {
-  assert.match(workflowEditor, /<AdminPageHeader[\s\S]*?actions=\{workflowActions\}/);
+  assert.match(workflowEditor, /<AdminPageHeader[\s\S]*?actions=\{review \? null : workflowActions\}/);
+  assert.match(workflowEditor, /<WorkflowCopilotWorkspace\b[^>]*onReview=\{setReview\}/);
   assert.doesNotMatch(workflowEditor, />\s*Back\s*</);
   assert.doesNotMatch(workflowEditor, /text-lg font-semibold.*workflow\?\.name/);
 });

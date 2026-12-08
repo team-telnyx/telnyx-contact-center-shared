@@ -88,6 +88,7 @@ import {
   DEFAULT_STATUS_ICON,
 } from "@/config/status-icons";
 import InteractionPreviewAction from "@/components/contact-center/InteractionPreviewAction";
+import AssistantMonitor from "@/components/contact-center/assistant-monitor/AssistantMonitor";
 import LiveCopilotPanel from "@/components/contact-center/live-copilot/LiveCopilotPanel";
 import { useAuth } from "@/components/auth-provider";
 import InteractionSla from "@/components/contact-center/InteractionSla";
@@ -1737,6 +1738,8 @@ function MonitorPageContent({channel,onChannelChange}) {
               <div className="h-full overflow-y-auto"><MultichannelDashboard /></div>
             ) : activeTab === "interactions" ? (
               <LiveInteractionsView channel={channel} onChannelChange={onChannelChange} copilot={copilot} />
+            ) : activeTab === "ai-assistants" ? (
+              <AssistantMonitor />
             ) : activeTab === "processes" ? (
               <ProcessMonitor MetricCard={OverviewMetricCard} />
             ) : activeTab === "operations" ? (

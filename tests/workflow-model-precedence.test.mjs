@@ -108,7 +108,7 @@ test("the Test AI Agent page offers the AI Copilot model list per test", async (
 
 test("Create Agent never sends an empty model (Codex review on #1639)", async () => {
   const sheet = await read("components/workflows/CreateAgentSheet.jsx");
-  assert.match(sheet, /disabled=\{creating \|\| !agentName\.trim\(\) \|\| !selectedModel \|\| loadingDefaultModel \|\| !ttsVoice \|\| \(isElevenLabs && !voiceReady\)\}/);
+  assert.match(sheet, /disabled=\{creating \|\| transferBlocked \|\| !agentName\.trim\(\) \|\| !selectedModel \|\| loadingDefaultModel \|\| !ttsVoice \|\| \(isElevenLabs && !voiceReady\)\}/);
   assert.match(sheet, /async function handleCreate\(\) \{\s*\n\s*if \(!selectedModel \|\| loadingDefaultModel \|\| !ttsVoice \|\| \(isElevenLabs && !voiceReady\)\) return;/);
   assert.match(sheet, /if \(!controller\.signal\.aborted\) setLoadingDefaultModel\(false\);/, "Create waits for the platform default request");
   // Codex review on #1643: a request from an earlier opening is cancelled when the sheet closes.

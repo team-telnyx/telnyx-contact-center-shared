@@ -41,10 +41,10 @@ describe("call generator engine (T2)", () => {
     assert.strictEqual(parseGeneratorClientState(""), null);
   });
 
-  it("resolves call_flow target to SIP subdomain URI", () => {
+  it("does not guess a SIP subdomain when seeding a call_flow target", () => {
     assert.strictEqual(
       resolveDialTarget({ target_type: "call_flow", target: "flow-abc" }),
-      "sip:gen@flow-abc.sip.telnyx.com",
+      null,
     );
   });
 

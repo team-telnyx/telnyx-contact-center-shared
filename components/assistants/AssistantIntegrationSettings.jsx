@@ -1,9 +1,11 @@
 "use client";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { IconPlus, IconTrash } from "@tabler/icons-react";
 import AssistantConfigurationCard from "./AssistantConfigurationCard";
+import AssistantMonitoringSettings from "./AssistantMonitoringSettings";
 import { IntegrationSecretField } from "./AssistantModelConfiguration";
 import { SchemaValue } from "./AssistantSchemaFields";
 import { assistantSchemas } from "@/lib/ai/assistant-contract.mjs";
@@ -35,17 +37,14 @@ function TextField({ label, value, onChange, type = "text", ...props }) {
 export function AssistantObservabilitySettings({ values, setValues }) {
   const tUi = useUiText();
   const observability = values.observability_settings || {};
-  const socket = values.websocket_settings || {};
-  function update(root, patch) {
+  function setObservability(patch) {
     setValues((current) => ({
       ...current,
-      [root]: { ...current[root], ...patch },
+      observability_settings: { ...current.observability_settings, ...patch },
     }));
   }
-  const setObservability = (patch) => update("observability_settings", patch);
-  const setSocket = (patch) => update("websocket_settings", patch);
   return (
-    <div className="grid items-start gap-5 lg:grid-cols-2">
+    <div className="max-w-3xl">
       <AssistantConfigurationCard
         title="Conversation observability"
         description="Send traces to Langfuse and optionally synchronize a managed prompt."
@@ -123,33 +122,92 @@ export function AssistantObservabilitySettings({ values, setValues }) {
           </>
         ) : null}
       </AssistantConfigurationCard>
+    </div>
+  );
+}
+
+export function AssistantWebSocketSettings({
+  values,
+  setValues,
+  assistantId,
+  onSocketChange,
+  saving,
+}) {
+  const tUi = useUiText();
+  const [busy, setBusy] = useState(false);
+  const [managed, setManaged] = useState(null);
+  const socket = values.websocket_settings || {};
+  const draftBlocked = ["websocket_settings", "delegation_settings"].some(
+    (field) =>
+      JSON.stringify(values[field]) !==
+      JSON.stringify(values._writableBaseline?.[field]),
+  );
+  function setSocket(patch) {
+    setValues((current) => ({
+      ...current,
+      websocket_settings: { ...current.websocket_settings, ...patch },
+    }));
+  }
+  return (
+    <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
+      {assistantId ? (
+        <AssistantMonitoringSettings
+          assistantId={assistantId}
+          onSocketChange={onSocketChange}
+          onBusyChange={setBusy}
+          onManagedChange={setManaged}
+          draftBlocked={draftBlocked}
+          editorSaving={saving}
+          savedSettings={values._original?.websocket_settings}
+        />
+      ) : (
+        <AssistantConfigurationCard title="Live monitoring">
+          <p className="text-sm text-muted-foreground">
+            {tUi("Save this assistant before enabling supervisor monitoring.")}
+          </p>
+        </AssistantConfigurationCard>
+      )}
       <AssistantConfigurationCard
-        title="Live event connection"
-        description="Stream conversation events to your server over WebSocket."
+        title="Custom WebSocket"
+        description="Send conversation events to a custom server. Use Save to apply these settings."
         data-setting-path="websocket_settings"
       >
-        <label className="flex items-center justify-between gap-4 text-sm font-medium">
-          {tUi("Enable event connection")}
-          <Switch
-            checked={Boolean(socket.enabled)}
-            onCheckedChange={(enabled) => setSocket({ enabled })}
-          />
-        </label>
-        {socket.enabled ? (
-          <>
-            <TextField
-              label="WebSocket URL"
-              value={socket.url}
-              onChange={(url) => setSocket({ url })}
-              placeholder="wss://example.com/events"
-            />
-            <IntegrationSecretField
-              label="Authentication secret"
-              value={socket.auth_ref}
-              onChange={(auth_ref) => setSocket({ auth_ref })}
-            />
-          </>
-        ) : null}
+        {managed && (
+          <p className="text-sm text-muted-foreground">
+            {tUi(
+              "Stop local monitoring before editing the connection manually.",
+            )}
+          </p>
+        )}
+        {(!assistantId || managed === false) && (
+          <fieldset
+            disabled={busy || saving}
+            className="min-w-0 space-y-4 disabled:opacity-60"
+          >
+            <label className="flex items-center justify-between gap-4 text-sm font-medium">
+              {tUi("Enable event connection")}
+              <Switch
+                checked={Boolean(socket.enabled)}
+                onCheckedChange={(enabled) => setSocket({ enabled })}
+              />
+            </label>
+            {socket.enabled ? (
+              <>
+                <TextField
+                  label="WebSocket URL"
+                  value={socket.url}
+                  onChange={(url) => setSocket({ url })}
+                  placeholder="wss://example.com/events"
+                />
+                <IntegrationSecretField
+                  label="Authentication secret"
+                  value={socket.auth_ref}
+                  onChange={(auth_ref) => setSocket({ auth_ref })}
+                />
+              </>
+            ) : null}
+          </fieldset>
+        )}
       </AssistantConfigurationCard>
     </div>
   );

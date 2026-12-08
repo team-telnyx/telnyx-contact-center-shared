@@ -70,7 +70,11 @@ Configure delegation and connected agents only with reachable, authorized destin
 
 Use **Integrations** for dynamic variables and their webhook, shared tools, MCP servers, connected agents, live event connections and observability controls. Test variable lookup with synthetic input, including a missing value or timeout. Shared tool definitions are managed in [Tools Library](/help/administration/tools-library); removing an assignment does not delete its shared definition.
 
-Conversation WebSocket sends live assistant events to a configured destination. Saving a Call Flow with assistant invitations can prepare that destination for this Contact Center. If another environment already owns it, review the [replacement confirmation](/help/administration/call-flows/validation-testing#conversation-websocket-conflicts). Use separate assistants when environments need events simultaneously.
+Open **Integrations → Conversation WebSocket**, immediately after **Dynamic variables**, to review the assistant’s event destination. An administrator with assistant update permission can enable **Live monitoring** for this Contact Center. It takes effect immediately and sets the URL and authentication secret automatically. For an independent receiver, use **Custom WebSocket** and save the assistant.
+
+Each assistant sends events to one destination. Check the current and proposed addresses before switching instances, including when only the secret differs. Existing calls can stay on the previous connection. Use separate assistants when environments need events simultaneously. An assistant that relies on client delegation needs its original responder.
+
+Saving a Call Flow with assistant invitations can prepare the same WebSocket. Review any [replacement confirmation](/help/administration/call-flows/validation-testing#conversation-websocket-conflicts). Enabling supervisor monitoring is a separate choice. Stopping local monitoring preserves the connection by default. Only disconnect it if no other flow or integration needs it.
 
 ## Calling and messaging
 

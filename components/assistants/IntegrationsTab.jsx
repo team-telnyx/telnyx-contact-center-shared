@@ -78,7 +78,7 @@ import {
 } from "@tabler/icons-react";
 import { createDefaultTool } from "@/lib/ai/assistant-tool-defaults.mjs";
 import AssistantSectionTabs from "./AssistantSectionTabs";
-import { AssistantA2ASettings, AssistantObservabilitySettings } from "./AssistantIntegrationSettings";
+import { AssistantA2ASettings, AssistantObservabilitySettings, AssistantWebSocketSettings } from "./AssistantIntegrationSettings";
 import MCPServersSection from "@/components/assistants/MCPServersSection";
 import DynamicVariablesTestSheet from "@/components/assistants/DynamicVariablesTestSheet";
 import WebhookTestSheet from "@/components/assistants/tools/WebhookTestSheet";
@@ -107,7 +107,7 @@ function getIntegrationDisplayName(integration) {
   );
 }
 
-export default function IntegrationsTab({ localTab = "tools", onLocalTabChange, values, setValues, assistantId }) {
+export default function IntegrationsTab({ localTab = "tools", onLocalTabChange, values, setValues, assistantId, onSocketChange, saving }) {
   const tUi = useUiText();
   const [varsOpen, setVarsOpen] = useState(false);
   const [dynamicVarsTestOpen, setDynamicVarsTestOpen] = useState(false);
@@ -700,7 +700,7 @@ export default function IntegrationsTab({ localTab = "tools", onLocalTabChange, 
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <AssistantSectionTabs value={localTab} onValueChange={onLocalTabChange} label="Integration settings" tabs={[{id:'tools',label:'Tools'},{id:'connections',label:'MCP & integrations'},{id:'a2a',label:'A2A agents'},{id:'variables',label:'Dynamic variables'},{id:'observability',label:'Observability'}]}>{active => <div className="w-full space-y-5 pb-4">
+      <AssistantSectionTabs value={localTab} onValueChange={onLocalTabChange} label="Integration settings" tabs={[{id:'tools',label:'Tools'},{id:'connections',label:'MCP & integrations'},{id:'a2a',label:'A2A agents'},{id:'variables',label:'Dynamic variables'},{id:'websocket',label:'Conversation WebSocket'},{id:'observability',label:'Observability'}]}>{active => <div className="w-full space-y-5 pb-4">
       <Accordion type="multiple" value={['dynamic-variables','tools','external-providers','mcp-servers']} className="space-y-3">
         {active === "variables" && <AccordionItem value="dynamic-variables" className="rounded-xl border bg-card px-4">
           <AccordionTrigger className="hover:no-underline">
@@ -949,6 +949,7 @@ export default function IntegrationsTab({ localTab = "tools", onLocalTabChange, 
         </AccordionItem>}
       </Accordion>
       {active === 'a2a' ? <AssistantA2ASettings values={values} setValues={setValues} /> : null}
+      {active === 'websocket' ? <AssistantWebSocketSettings key={assistantId} values={values} setValues={setValues} assistantId={assistantId} onSocketChange={onSocketChange} saving={saving} /> : null}
       {active === 'observability' ? <AssistantObservabilitySettings values={values} setValues={setValues} /> : null}
 
       </div>}</AssistantSectionTabs>

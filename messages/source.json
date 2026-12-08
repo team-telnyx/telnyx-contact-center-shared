@@ -77,7 +77,10 @@
       "components/workforce/PersonalScheduleCalendar.jsx",
       "components/contact-center/live-copilot/LiveCopilotPanel.jsx",
       "components/contact-center/live-copilot/CustomerJourneyReview.jsx",
-      "components/forms/FormCopilotPanel.jsx"
+      "components/forms/FormCopilotPanel.jsx",
+      "components/assistants/AssistantMonitoringSettings.jsx",
+      "components/contact-center/assistant-monitor/AssistantCopilot.jsx",
+      "components/flows/FlowCopilotPanel.jsx"
     ]
   },
   "md9a6e969": {
@@ -395,7 +398,13 @@
       "lib/authz/permissions.mjs",
       "components/contact-center/live-copilot/LiveCopilotPanel.jsx",
       "components/contact-center/SupervisorCallHistoryView.jsx",
-      "components/forms/FormCopilotPanel.jsx"
+      "components/forms/FormCopilotPanel.jsx",
+      "app/(portal)/admin/call-flows/[id]/page.jsx",
+      "components/contact-center/assistant-monitor/AssistantCopilot.jsx",
+      "components/contact-center/assistant-monitor/CallDetails.jsx",
+      "components/flows/FlowCopilotPanel.jsx",
+      "components/forms/FormEditor.jsx",
+      "components/admin/WorkflowCopilotWorkspace.jsx"
     ]
   },
   "mea31c356": {
@@ -664,7 +673,8 @@
       "components/contact-center/LiveInteractionsView.jsx",
       "components/assistants/AssistantCallingSettings.jsx",
       "components/workforce/Data.jsx",
-      "components/workforce/Operations.jsx"
+      "components/workforce/Operations.jsx",
+      "components/admin/WorkflowProposal.jsx"
     ]
   },
   "m3c197352": {
@@ -703,7 +713,8 @@
       "components/assistants/AssistantPhoneWidget.jsx",
       "components/video/ConferenceAiControls.jsx",
       "components/contact-center/VoiceAssistantInvite.jsx",
-      "components/profile/speech/Dictation.jsx"
+      "components/profile/speech/Dictation.jsx",
+      "components/contact-center/assistant-monitor/AssistantMonitor.jsx"
     ]
   },
   "mdb89a899": {
@@ -1228,7 +1239,8 @@
       "components/admin/administration-chat/PromptLibrary.jsx",
       "components/workforce/AgentWorkforce.jsx",
       "components/auth/McpAuthorization.jsx",
-      "components/admin/AiOperationLabPanels.jsx"
+      "components/admin/AiOperationLabPanels.jsx",
+      "components/assistants/AssistantMonitoringSettings.jsx"
     ]
   },
   "m74119e7f": {
@@ -1411,7 +1423,8 @@
       "app/(portal)/supervisor/outbound-dialer/page.jsx",
       "config/voice-flow-nodes.js",
       "components/assistants/AgentSettingsPanel.jsx",
-      "components/admin/administration-chat/PromptLibrary.jsx"
+      "components/admin/administration-chat/PromptLibrary.jsx",
+      "components/admin/WorkflowProposal.jsx"
     ]
   },
   "m95a2c298": {
@@ -1570,7 +1583,9 @@
       "components/contact-center/CallGeneratorDashboardView.jsx",
       "components/assistants/AssistantCallingSettings.jsx",
       "components/speech/SpeechVoicePreview.jsx",
-      "components/forms/FormCopilotPanel.jsx"
+      "components/forms/FormCopilotPanel.jsx",
+      "components/flows/FlowCopilotPanel.jsx",
+      "components/ui/builder-composer.jsx"
     ]
   },
   "m29ab6f83": {
@@ -1613,7 +1628,8 @@
   "ma56ee736": {
     "source": "MCP Tool Binding",
     "files": [
-      "components/admin/SlotMcpBindingEditor.jsx"
+      "components/admin/SlotMcpBindingEditor.jsx",
+      "components/admin/WorkflowProposal.jsx"
     ]
   },
   "m02b4e34f": {
@@ -2513,7 +2529,8 @@
   "m003420a4": {
     "source": "Events",
     "files": [
-      "components/assistants/AssistantCallSessionSheet.jsx"
+      "components/assistants/AssistantCallSessionSheet.jsx",
+      "components/contact-center/assistant-monitor/CallDetails.jsx"
     ]
   },
   "me6739804": {
@@ -2697,7 +2714,8 @@
       "components/contact-center/CustomerJourney.jsx",
       "components/contact-center/JourneySummarySheet.jsx",
       "components/admin/administration-chat/AccessPanel.jsx",
-      "components/workforce/AgentWorkforce.jsx"
+      "components/workforce/AgentWorkforce.jsx",
+      "components/contact-center/assistant-monitor/AssistantMonitor.jsx"
     ]
   },
   "m56e8eb60": {
@@ -3082,7 +3100,8 @@
       "components/admin/administration-chat/AdministrationChat.jsx",
       "components/admin/administration-chat/Transcript.jsx",
       "components/contact-center/live-copilot/LiveAnalysis.jsx",
-      "components/contact-center/live-copilot/LiveCopilotPanel.jsx"
+      "components/contact-center/live-copilot/LiveCopilotPanel.jsx",
+      "components/contact-center/assistant-monitor/CallDetails.jsx"
     ]
   },
   "m8953bfdb": {
@@ -3232,7 +3251,8 @@
       "config/voice-flow-nodes.js",
       "components/contact-center/AgentAssist.jsx",
       "components/contact-center/AgentAssistWorkflow.jsx",
-      "components/contact-center/WorkflowHistoryView.jsx"
+      "components/contact-center/WorkflowHistoryView.jsx",
+      "components/contact-center/assistant-monitor/AssistantMonitor.jsx"
     ]
   },
   "m894a26e5": {
@@ -3253,7 +3273,9 @@
       "components/kb-articles/EditSheet.jsx",
       "lib/i18n/interaction-labels.mjs",
       "components/email/EmailMessageStatus.jsx",
-      "components/admin/administration-chat/PromptLibrary.jsx"
+      "components/admin/administration-chat/PromptLibrary.jsx",
+      "components/admin/WorkflowCopilotWorkspace.jsx",
+      "components/admin/WorkflowProposal.jsx"
     ]
   },
   "m2a192f19": {
@@ -3373,7 +3395,8 @@
       "config/menu.jsx",
       "lib/authz/permissions.mjs",
       "lib/help/help-registry.js",
-      "components/help/HelpTopicContent.jsx"
+      "components/help/HelpTopicContent.jsx",
+      "components/contact-center/MonitorSectionNav.jsx"
     ]
   },
   "m377b24ba": {
@@ -3757,7 +3780,8 @@
       "components/assistants/AssistantSettingsSearch.jsx",
       "lib/ai-reporting/business-catalog.mjs",
       "lib/ai-reporting/spec.mjs",
-      "components/contact-center/live-copilot/LiveAnalysis.jsx"
+      "components/contact-center/live-copilot/LiveAnalysis.jsx",
+      "components/admin/WorkflowCopilotWorkspace.jsx"
     ]
   },
   "m60c8e448": {
@@ -3783,7 +3807,8 @@
     "files": [
       "components/assistants/AssistantWorkflowTab.jsx",
       "app/(portal)/supervisor/outbound-dialer/page.jsx",
-      "components/flows/flow-copilot-prompts.mjs"
+      "components/flows/flow-copilot-prompts.mjs",
+      "components/admin/WorkflowProposal.jsx"
     ]
   },
   "ma29b0aac": {
@@ -3930,7 +3955,8 @@
       "components/contact-center/InteractionRecordPreview.jsx",
       "components/ai-reporting/ReportTable.jsx",
       "components/admin/administration-chat/PromptLibrary.jsx",
-      "components/contact-center/live-copilot/LiveAnalysis.jsx"
+      "components/contact-center/live-copilot/LiveAnalysis.jsx",
+      "components/admin/WorkflowProposal.jsx"
     ]
   },
   "m48d33564": {
@@ -4189,7 +4215,8 @@
       "app/(portal)/admin/workflows/[id]/page.jsx",
       "config/voice-flow-nodes.js",
       "app/(portal)/supervisor/outbound-dialer/page.jsx",
-      "components/processes/ProcessFieldControls.jsx"
+      "components/processes/ProcessFieldControls.jsx",
+      "components/admin/WorkflowProposal.jsx"
     ]
   },
   "mec95435f": {
@@ -4697,7 +4724,8 @@
       "config/voice-flow-nodes.js",
       "components/forms/FormEditor.jsx",
       "components/forms/FormRenderer.jsx",
-      "components/workforce/Data.jsx"
+      "components/workforce/Data.jsx",
+      "components/admin/WorkflowProposal.jsx"
     ]
   },
   "m36c5f782": {
@@ -5918,7 +5946,8 @@
       "components/contact-center/InteractionsList.jsx",
       "app/(portal)/supervisor/outbound-dialer/page.jsx",
       "components/floating-softphone.jsx",
-      "components/profile/VoiceDevicesCard.jsx"
+      "components/profile/VoiceDevicesCard.jsx",
+      "components/assistants/AssistantMonitoringSettings.jsx"
     ]
   },
   "mac295112": {
@@ -6165,7 +6194,8 @@
       "app/(portal)/admin/insights/page.jsx",
       "app/(portal)/admin/workflows/[id]/page.jsx",
       "components/contact-center/outbound/MessagingSettingsCard.jsx",
-      "components/processes/ProcessFieldControls.jsx"
+      "components/processes/ProcessFieldControls.jsx",
+      "components/admin/WorkflowProposal.jsx"
     ]
   },
   "m16305676": {
@@ -6926,7 +6956,8 @@
       "config/voice-flow-nodes.js",
       "components/assistants/AssistantTranscriptionSettings.jsx",
       "components/profile/VoiceSettings.jsx",
-      "components/admin/administration-chat/PromptLibrary.jsx"
+      "components/admin/administration-chat/PromptLibrary.jsx",
+      "components/contact-center/assistant-monitor/CallDetails.jsx"
     ]
   },
   "m546b1018": {
@@ -8276,7 +8307,9 @@
       "components/headsets/HeadsetStatusBadge.jsx",
       "components/contact-center/live-copilot/LiveCopilotPanel.jsx",
       "components/admin/AiOperationLab.jsx",
-      "components/forms/FormCopilotPanel.jsx"
+      "components/forms/FormCopilotPanel.jsx",
+      "components/flows/FlowCopilotPanel.jsx",
+      "components/admin/WorkflowCopilotWorkspace.jsx"
     ]
   },
   "m0c62d7e5": {
@@ -8856,7 +8889,8 @@
       "components/tts/TranslationVoiceSelector.jsx",
       "components/voice-flow/StreamingStartNodeEditor.jsx",
       "app/(portal)/profile/page.jsx",
-      "components/profile/VoiceSettings.jsx"
+      "components/profile/VoiceSettings.jsx",
+      "components/contact-center/assistant-monitor/CallDetails.jsx"
     ]
   },
   "m177b263d": {
@@ -9724,7 +9758,9 @@
       "components/admin/administration-chat/ChatReport.jsx",
       "components/admin/administration-chat/PromptLibrary.jsx",
       "components/contact-center/live-copilot/LiveCopilotPanel.jsx",
-      "components/contact-center/live-copilot/CustomerJourneyReview.jsx"
+      "components/contact-center/live-copilot/CustomerJourneyReview.jsx",
+      "components/contact-center/assistant-monitor/AssistantMonitor.jsx",
+      "components/admin/workflow-copilot-prompts.mjs"
     ]
   },
   "m3bf0d997": {
@@ -9836,7 +9872,8 @@
     "source": "Needs attention",
     "files": [
       "components/contact-center/AcdOperationsPanel.jsx",
-      "components/email/EmailAdmin.jsx"
+      "components/email/EmailAdmin.jsx",
+      "components/contact-center/assistant-monitor/AssistantMonitor.jsx"
     ]
   },
   "mcb2ad1c8": {
@@ -10042,7 +10079,8 @@
       "app/(portal)/supervisor/call-history/[id]/page.jsx",
       "app/(portal)/supervisor/quality/evaluations/[id]/page.jsx",
       "app/(portal)/admin/workflows/[id]/page.jsx",
-      "components/contact-center/live-copilot/LiveAnalysis.jsx"
+      "components/contact-center/live-copilot/LiveAnalysis.jsx",
+      "components/admin/WorkflowProposal.jsx"
     ]
   },
   "mae206561": {
@@ -10217,7 +10255,8 @@
       "components/kb-articles/EditSheet.jsx",
       "lib/ai-reporting/exports.mjs",
       "components/contact-center/live-copilot/LiveCopilotPanel.jsx",
-      "components/flows/flow-copilot-prompts.mjs"
+      "components/flows/flow-copilot-prompts.mjs",
+      "components/contact-center/assistant-monitor/AssistantCopilot.jsx"
     ]
   },
   "mc468b845": {
@@ -11019,7 +11058,9 @@
       "components/contact-center/CallGeneratorDashboardView.jsx",
       "app/(portal)/admin/logging/page.jsx",
       "app/(portal)/supervisor/monitor/page.jsx",
-      "lib/i18n/interaction-labels.mjs"
+      "lib/i18n/interaction-labels.mjs",
+      "components/contact-center/assistant-monitor/AssistantMonitor.jsx",
+      "components/contact-center/assistant-monitor/CallDetails.jsx"
     ]
   },
   "m2f039284": {
@@ -11071,7 +11112,8 @@
       "app/(portal)/supervisor/outbound-dialer/page.jsx",
       "components/workforce/Operations.jsx",
       "components/contact-center/live-copilot/LiveAnalysis.jsx",
-      "components/contact-center/live-copilot/ServiceReview.jsx"
+      "components/contact-center/live-copilot/ServiceReview.jsx",
+      "components/contact-center/assistant-monitor/CallDetails.jsx"
     ]
   },
   "m58533cb6": {
@@ -11154,7 +11196,8 @@
       "components/contact-center/MultichannelDashboard.jsx",
       "lib/processes/catalog.mjs",
       "components/contact-center/live-copilot/LiveAnalysis.jsx",
-      "components/contact-center/live-copilot/ServiceReview.jsx"
+      "components/contact-center/live-copilot/ServiceReview.jsx",
+      "components/contact-center/assistant-monitor/CallDetails.jsx"
     ]
   },
   "m95c39b8d": {
@@ -11782,7 +11825,9 @@
     "files": [
       "components/contact-center/ChatCopilotPanel.jsx",
       "components/contact-center/ChatMessageBubble.jsx",
-      "components/forms/FormCopilotPanel.jsx"
+      "components/forms/FormCopilotPanel.jsx",
+      "components/flows/FlowCopilotPanel.jsx",
+      "components/ui/builder-composer.jsx"
     ]
   },
   "mbe12bb19": {
@@ -12099,7 +12144,9 @@
       "components/contact-center/ChatInteractionDetail.jsx",
       "components/email/RichEmailEditor.jsx",
       "components/assistants/AssistantTranscriptionSettings.jsx",
-      "components/forms/FormCopilotPanel.jsx"
+      "components/forms/FormCopilotPanel.jsx",
+      "components/flows/FlowCopilotPanel.jsx",
+      "components/admin/WorkflowCopilotWorkspace.jsx"
     ]
   },
   "m31a91c37": {
@@ -12309,7 +12356,9 @@
       "components/contact-center/outbound/MessagingCampaignPanel.jsx",
       "components/widget-admin/IconPicker.jsx",
       "components/contact-center/live-copilot/LiveCopilotPanel.jsx",
-      "components/forms/FormCopilotPanel.jsx"
+      "components/forms/FormCopilotPanel.jsx",
+      "components/flows/FlowCopilotPanel.jsx",
+      "components/ui/builder-composer.jsx"
     ]
   },
   "m2b635143": {
@@ -12890,7 +12939,9 @@
       "components/contact-center/ConversationPreview.jsx",
       "lib/telephony/phone-indicator.mjs",
       "lib/telephony/call-recovery.mjs",
-      "lib/ai/widget-ui-state.mjs"
+      "lib/ai/widget-ui-state.mjs",
+      "components/contact-center/assistant-monitor/AssistantMonitor.jsx",
+      "components/contact-center/assistant-monitor/CallDetails.jsx"
     ]
   },
   "mb98d84d1": {
@@ -13314,7 +13365,8 @@
       "app/(portal)/supervisor/scheduled-events/page.jsx",
       "components/contact-center/AiConversationCostsTab.jsx",
       "components/workforce/PersonalScheduleCalendar.jsx",
-      "components/contact-center/live-copilot/LiveAnalysis.jsx"
+      "components/contact-center/live-copilot/LiveAnalysis.jsx",
+      "components/contact-center/assistant-monitor/CallDetails.jsx"
     ]
   },
   "m367f44c7": {
@@ -13422,7 +13474,8 @@
       "lib/logger/topic-catalog.mjs",
       "lib/i18n/interaction-labels.mjs",
       "components/widget-admin/IconPicker.jsx",
-      "components/contact-center/CustomerJourney.jsx"
+      "components/contact-center/CustomerJourney.jsx",
+      "components/admin/WorkflowProposal.jsx"
     ]
   },
   "mdd6c0453": {
@@ -13982,7 +14035,8 @@
     "source": "Updated {value0}",
     "files": [
       "components/contact-center/MultichannelDashboard.jsx",
-      "components/contact-center/LiveInteractionsView.jsx"
+      "components/contact-center/LiveInteractionsView.jsx",
+      "components/contact-center/assistant-monitor/AssistantCopilot.jsx"
     ]
   },
   "m467ae83d": {
@@ -14276,7 +14330,8 @@
       "lib/agent-assist/slot-display.mjs",
       "components/assistants/WorkflowExpressionEditor.jsx",
       "lib/ai-reporting/additional-sources.mjs",
-      "components/workforce/PersonalScheduleCalendar.jsx"
+      "components/workforce/PersonalScheduleCalendar.jsx",
+      "components/admin/WorkflowProposal.jsx"
     ]
   },
   "m61e6be1a": {
@@ -14294,7 +14349,8 @@
       "lib/agent-assist/slot-display.mjs",
       "components/assistants/WorkflowExpressionEditor.jsx",
       "lib/ai-reporting/additional-sources.mjs",
-      "components/workforce/PersonalScheduleCalendar.jsx"
+      "components/workforce/PersonalScheduleCalendar.jsx",
+      "components/admin/WorkflowProposal.jsx"
     ]
   },
   "maf909855": {
@@ -15060,7 +15116,8 @@
     "files": [
       "components/contact-center/QualityFormsView.jsx",
       "components/widget-admin/WidgetAdmin.jsx",
-      "components/forms/FormRenderer.jsx"
+      "components/forms/FormRenderer.jsx",
+      "components/admin/WorkflowCopilotWorkspace.jsx"
     ]
   },
   "m9356e8dd": {
@@ -17694,7 +17751,8 @@
       "components/widget-admin/WidgetStudioControls.jsx",
       "app/(portal)/admin/workflows/[id]/page.jsx",
       "lib/i18n/interaction-labels.mjs",
-      "components/processes/ProcessFieldControls.jsx"
+      "components/processes/ProcessFieldControls.jsx",
+      "components/admin/WorkflowProposal.jsx"
     ]
   },
   "m617a9599": {
@@ -17708,7 +17766,8 @@
     "files": [
       "components/contact-center/outbound/MessagingCampaignPanel.jsx",
       "components/data-sources/ApiSchemaSheet.jsx",
-      "components/contact-center/outbound/MessagingSettingsCard.jsx"
+      "components/contact-center/outbound/MessagingSettingsCard.jsx",
+      "components/admin/WorkflowProposal.jsx"
     ]
   },
   "m33eee532": {
@@ -18622,7 +18681,8 @@
       "components/contact-center/TransferModal.jsx",
       "config/status-icons.js",
       "components/widget-admin/IconPicker.jsx",
-      "lib/i18n/interaction-labels.mjs"
+      "lib/i18n/interaction-labels.mjs",
+      "components/admin/WorkflowProposal.jsx"
     ]
   },
   "m3e0ba797": {
@@ -19234,7 +19294,8 @@
     "source": "Caller",
     "files": [
       "components/data-sources/TasksView.jsx",
-      "lib/contact-center/customer-identity.js"
+      "lib/contact-center/customer-identity.js",
+      "components/contact-center/assistant-monitor/CallDetails.jsx"
     ]
   },
   "m26f254e2": {
@@ -19535,7 +19596,8 @@
       "components/i18n/use-ui-text.jsx",
       "components/nav-main.jsx",
       "components/assistants/AssistantDelegationSettings.jsx",
-      "components/assistants/AssistantSchemaFields.jsx"
+      "components/assistants/AssistantSchemaFields.jsx",
+      "app/(portal)/admin/call-flows/[id]/page.jsx"
     ]
   },
   "mbae3ce6a": {
@@ -20470,7 +20532,8 @@
     "source": "Quote",
     "files": [
       "components/email/RichEmailEditor.jsx",
-      "components/forms/FormEditor.jsx"
+      "components/forms/FormEditor.jsx",
+      "components/admin/workflow-copilot-prompts.mjs"
     ]
   },
   "ma81f2c48": {
@@ -20586,7 +20649,8 @@
       "components/forms/FormEditor.jsx",
       "components/voice-flow/SwitchNodeEditor.jsx",
       "components/widget-admin/WidgetStudioControls.jsx",
-      "app/(portal)/admin/workflows/[id]/page.jsx"
+      "app/(portal)/admin/workflows/[id]/page.jsx",
+      "components/admin/WorkflowProposal.jsx"
     ]
   },
   "m8987413a": {
@@ -21258,7 +21322,9 @@
       "components/forms/FormEditor.jsx",
       "components/forms/FormRenderer.jsx",
       "app/(portal)/admin/logging/page.jsx",
-      "components/contact-center/outbound/MessagingSettingsCard.jsx"
+      "components/contact-center/outbound/MessagingSettingsCard.jsx",
+      "components/assistants/AssistantMonitoringSettings.jsx",
+      "components/contact-center/assistant-monitor/AssistantMonitor.jsx"
     ]
   },
   "mde021cfe": {
@@ -21806,7 +21872,9 @@
       "components/forms/FormEditor.jsx",
       "app/(portal)/admin/ai-assistants/pronunciation-dictionaries/page.jsx",
       "app/(portal)/admin/workflows/[id]/page.jsx",
-      "app/(portal)/admin/workflows/page.jsx"
+      "app/(portal)/admin/workflows/page.jsx",
+      "components/admin/WorkflowCopilotWorkspace.jsx",
+      "components/admin/WorkflowProposal.jsx"
     ]
   },
   "m1daf4f93": {
@@ -23274,7 +23342,9 @@
   "m1e706c21": {
     "source": "Discard",
     "files": [
-      "components/permissions/RoleEditor.jsx"
+      "components/permissions/RoleEditor.jsx",
+      "components/flows/FlowCopilotPanel.jsx",
+      "components/admin/WorkflowCopilotWorkspace.jsx"
     ]
   },
   "mc76e36e8": {
@@ -24262,7 +24332,8 @@
     "source": "Conversation ID",
     "files": [
       "components/scheduled-events/PreviewSheet.jsx",
-      "app/(portal)/supervisor/call-history/[id]/page.jsx"
+      "app/(portal)/supervisor/call-history/[id]/page.jsx",
+      "components/contact-center/assistant-monitor/CallDetails.jsx"
     ]
   },
   "m7294ca28": {
@@ -26791,7 +26862,8 @@
       "config/voice-flow-nodes.js",
       "lib/i18n/interaction-labels.mjs",
       "components/contact-center/LiveInteractionsView.jsx",
-      "components/contact-center/live-copilot/CustomerJourneyReview.jsx"
+      "components/contact-center/live-copilot/CustomerJourneyReview.jsx",
+      "components/contact-center/assistant-monitor/CallDetails.jsx"
     ]
   },
   "mf39c068d": {
@@ -26806,7 +26878,8 @@
       "lib/i18n/interaction-labels.mjs",
       "components/contact-center/LiveInteractionsView.jsx",
       "lib/ai-reporting/business-catalog.mjs",
-      "components/contact-center/live-copilot/CustomerJourneyReview.jsx"
+      "components/contact-center/live-copilot/CustomerJourneyReview.jsx",
+      "components/contact-center/assistant-monitor/CallDetails.jsx"
     ]
   },
   "m04fb4e51": {
@@ -27636,7 +27709,8 @@
       "components/voice-flow/ConditionNodeEditor.jsx",
       "components/voice-flow/LogicGateNodeEditor.jsx",
       "app/(portal)/admin/workflows/[id]/page.jsx",
-      "config/voice-flow-nodes.js"
+      "config/voice-flow-nodes.js",
+      "components/admin/WorkflowProposal.jsx"
     ]
   },
   "me18d5cf7": {
@@ -30217,7 +30291,8 @@
       "components/voice-flow/SwitchNodeEditor.jsx",
       "app/(portal)/admin/workflows/[id]/page.jsx",
       "app/(portal)/admin/workflows/new/page.jsx",
-      "components/forms/FormEditor.jsx"
+      "components/forms/FormEditor.jsx",
+      "components/admin/workflow-copilot-prompts.mjs"
     ]
   },
   "m06f42c3a": {
@@ -32367,7 +32442,8 @@
     "source": "Search assistants…",
     "files": [
       "components/widget-admin/WidgetStudioControls.jsx",
-      "components/widget-admin/VideoConferenceSettings.jsx"
+      "components/widget-admin/VideoConferenceSettings.jsx",
+      "components/contact-center/assistant-monitor/AssistantMonitor.jsx"
     ]
   },
   "m18eb97fd": {
@@ -33747,7 +33823,8 @@
     "source": "Transfer failed",
     "files": [
       "components/widget-admin/WidgetStudioControls.jsx",
-      "components/contact-center/TransferModal.jsx"
+      "components/contact-center/TransferModal.jsx",
+      "lib/ai/assistant-monitor-events.mjs"
     ]
   },
   "m66dfbf21": {
@@ -37923,7 +38000,8 @@
       "app/(portal)/admin/logging/page.jsx",
       "app/(portal)/admin/workflows/[id]/page.jsx",
       "components/contact-center/AgentAssistWorkflow.jsx",
-      "components/contact-center/WorkflowHistoryView.jsx"
+      "components/contact-center/WorkflowHistoryView.jsx",
+      "components/admin/WorkflowProposal.jsx"
     ]
   },
   "m3468032d": {
@@ -40438,7 +40516,8 @@
       "app/(portal)/admin/workflows/[id]/page.jsx",
       "app/(portal)/admin/workflows/page.jsx",
       "app/(portal)/supervisor/monitor/page.jsx",
-      "lib/i18n/interaction-labels.mjs"
+      "lib/i18n/interaction-labels.mjs",
+      "components/admin/WorkflowProposal.jsx"
     ]
   },
   "mf16d7462": {
@@ -40484,7 +40563,8 @@
   "m1877a251": {
     "source": "Workflow Editor",
     "files": [
-      "app/(portal)/admin/workflows/[id]/page.jsx"
+      "app/(portal)/admin/workflows/[id]/page.jsx",
+      "app/(portal)/admin/workflows/new/page.jsx"
     ]
   },
   "m24dc0233": {
@@ -40540,7 +40620,9 @@
     "source": "Stages",
     "files": [
       "app/(portal)/admin/workflows/[id]/page.jsx",
-      "app/(portal)/admin/workflows/page.jsx"
+      "app/(portal)/admin/workflows/page.jsx",
+      "components/admin/WorkflowCopilotWorkspace.jsx",
+      "components/admin/WorkflowProposal.jsx"
     ]
   },
   "m684123ff": {
@@ -40582,7 +40664,8 @@
   "mde066c30": {
     "source": "Item Details",
     "files": [
-      "app/(portal)/admin/workflows/[id]/page.jsx"
+      "app/(portal)/admin/workflows/[id]/page.jsx",
+      "components/admin/WorkflowProposal.jsx"
     ]
   },
   "me95f0aec": {
@@ -40993,7 +41076,8 @@
   "m58782ec3": {
     "source": "Completion Trigger",
     "files": [
-      "app/(portal)/admin/workflows/[id]/page.jsx"
+      "app/(portal)/admin/workflows/[id]/page.jsx",
+      "components/admin/WorkflowProposal.jsx"
     ]
   },
   "m07df2bc8": {
@@ -41005,7 +41089,8 @@
   "m412b33f5": {
     "source": "Prompt Hints",
     "files": [
-      "app/(portal)/admin/workflows/[id]/page.jsx"
+      "app/(portal)/admin/workflows/[id]/page.jsx",
+      "components/admin/WorkflowProposal.jsx"
     ]
   },
   "m8b1fb7d5": {
@@ -41029,7 +41114,8 @@
   "m1f17a5c8": {
     "source": "Slot Name",
     "files": [
-      "app/(portal)/admin/workflows/[id]/page.jsx"
+      "app/(portal)/admin/workflows/[id]/page.jsx",
+      "components/admin/WorkflowProposal.jsx"
     ]
   },
   "m06fb52ea": {
@@ -41047,7 +41133,8 @@
   "m353e0d45": {
     "source": "Options",
     "files": [
-      "app/(portal)/admin/workflows/[id]/page.jsx"
+      "app/(portal)/admin/workflows/[id]/page.jsx",
+      "components/admin/WorkflowProposal.jsx"
     ]
   },
   "m418d424d": {
@@ -45882,7 +45969,8 @@
     "files": [
       "components/widget-admin/IconPicker.jsx",
       "components/contact-center/live-copilot/LiveCopilotPanel.jsx",
-      "components/contact-center/live-copilot/HistoryReview.jsx"
+      "components/contact-center/live-copilot/HistoryReview.jsx",
+      "components/contact-center/assistant-monitor/CallDetails.jsx"
     ]
   },
   "m2464701a": {
@@ -45978,7 +46066,8 @@
   "m3db40572": {
     "source": "Failed to load flows",
     "files": [
-      "app/(portal)/admin/call-flows/page.jsx"
+      "app/(portal)/admin/call-flows/page.jsx",
+      "components/forms/FormEditor.jsx"
     ]
   },
   "mf7538fb2": {
@@ -47216,19 +47305,22 @@
       "app/(portal)/admin/workflows/[id]/page.jsx",
       "components/forms/FormEditor.jsx",
       "components/ai-reporting/Workspace.jsx",
-      "components/ai-reporting/ReportTable.jsx"
+      "components/ai-reporting/ReportTable.jsx",
+      "components/admin/WorkflowProposal.jsx"
     ]
   },
   "mb808cd7c": {
     "source": "Select (options)",
     "files": [
-      "app/(portal)/admin/workflows/[id]/page.jsx"
+      "app/(portal)/admin/workflows/[id]/page.jsx",
+      "components/admin/WorkflowProposal.jsx"
     ]
   },
   "mb5165362": {
     "source": "Yes/No",
     "files": [
-      "app/(portal)/admin/workflows/[id]/page.jsx"
+      "app/(portal)/admin/workflows/[id]/page.jsx",
+      "components/admin/WorkflowProposal.jsx"
     ]
   },
   "me95e7000": {
@@ -47242,7 +47334,8 @@
     "files": [
       "app/(portal)/admin/workflows/[id]/page.jsx",
       "components/contact-center/AgentAssistWorkflow.jsx",
-      "components/contact-center/WorkflowHistoryView.jsx"
+      "components/contact-center/WorkflowHistoryView.jsx",
+      "components/admin/WorkflowProposal.jsx"
     ]
   },
   "m9eea628a": {
@@ -47260,7 +47353,8 @@
   "m037ffed3": {
     "source": "Data Slot",
     "files": [
-      "app/(portal)/admin/workflows/[id]/page.jsx"
+      "app/(portal)/admin/workflows/[id]/page.jsx",
+      "components/admin/WorkflowProposal.jsx"
     ]
   },
   "m03f87588": {
@@ -47284,7 +47378,8 @@
   "m8b582b34": {
     "source": "Either",
     "files": [
-      "app/(portal)/admin/workflows/[id]/page.jsx"
+      "app/(portal)/admin/workflows/[id]/page.jsx",
+      "components/admin/WorkflowProposal.jsx"
     ]
   },
   "m8a46cdf4": {
@@ -50292,7 +50387,8 @@
     "files": [
       "components/contact-center/InteractionTimeline.jsx",
       "lib/i18n/interaction-labels.mjs",
-      "components/contact-center/live-copilot/LiveAnalysis.jsx"
+      "components/contact-center/live-copilot/LiveAnalysis.jsx",
+      "components/contact-center/assistant-monitor/CallDetails.jsx"
     ]
   },
   "md02b533f": {
@@ -52768,7 +52864,8 @@
       "config/assistant-tools.js",
       "components/assistants/IntegrationsTab.jsx",
       "components/widget-admin/WidgetStudioControls.jsx",
-      "components/assistants/AssistantToolEditSheet.jsx"
+      "components/assistants/AssistantToolEditSheet.jsx",
+      "components/contact-center/assistant-monitor/AssistantCopilot.jsx"
     ]
   },
   "m5e896a2d": {
@@ -55370,7 +55467,8 @@
   "me363f639": {
     "source": "Bookings",
     "files": [
-      "config/demo-entities.js"
+      "config/demo-entities.js",
+      "components/admin/workflow-copilot-prompts.mjs"
     ]
   },
   "m9ef6e272": {
@@ -57784,7 +57882,8 @@
     "source": "Agent Assist",
     "files": [
       "config/voice-flow-nodes.js",
-      "app/(portal)/admin/call-flows/[id]/page.jsx"
+      "app/(portal)/admin/call-flows/[id]/page.jsx",
+      "components/admin/WorkflowCopilotWorkspace.jsx"
     ]
   },
   "mdae5d22b": {
@@ -65660,7 +65759,8 @@
     "source": "Disconnected",
     "files": [
       "lib/ai/widget-ui-state.mjs",
-      "lib/i18n/interaction-labels.mjs"
+      "lib/i18n/interaction-labels.mjs",
+      "components/contact-center/assistant-monitor/AssistantMonitor.jsx"
     ]
   },
   "mfd854c90": {
@@ -66098,7 +66198,8 @@
   "m28d46716": {
     "source": "Live calls",
     "files": [
-      "lib/logger/topic-catalog.mjs"
+      "lib/logger/topic-catalog.mjs",
+      "components/contact-center/assistant-monitor/AssistantMonitor.jsx"
     ]
   },
   "mb23e2ac1": {
@@ -66297,7 +66398,9 @@
   "m15c79162": {
     "source": "Unverified",
     "files": [
-      "lib/i18n/interaction-labels.mjs"
+      "lib/i18n/interaction-labels.mjs",
+      "components/assistants/AssistantMonitoringSettings.jsx",
+      "components/contact-center/assistant-monitor/AssistantMonitor.jsx"
     ]
   },
   "m8a095d62": {
@@ -67784,7 +67887,8 @@
   "ma1b33dc4": {
     "source": "Call answered",
     "files": [
-      "components/contact-center/RoutingMetadataTimeline.jsx"
+      "components/contact-center/RoutingMetadataTimeline.jsx",
+      "lib/ai/assistant-monitor-events.mjs"
     ]
   },
   "m338f4cde": {
@@ -69438,7 +69542,8 @@
     "source": "Complaint",
     "files": [
       "components/forms/FormEditor.jsx",
-      "components/flows/flow-copilot-prompts.mjs"
+      "components/flows/flow-copilot-prompts.mjs",
+      "components/admin/workflow-copilot-prompts.mjs"
     ]
   },
   "m82f95dda": {
@@ -71089,7 +71194,8 @@
       "components/assistants/AssistantSchemaFields.jsx",
       "components/assistants/AssistantChangeReview.jsx",
       "components/assistants/AssistantIntegrationSettings.jsx",
-      "components/assistants/AssistantSettingsSearch.jsx"
+      "components/assistants/AssistantSettingsSearch.jsx",
+      "components/assistants/AssistantMonitoringSettings.jsx"
     ]
   },
   "m825d4049": {
@@ -71158,7 +71264,8 @@
     "source": "Add field",
     "files": [
       "components/assistants/AssistantSchemaFields.jsx",
-      "components/processes/ProcessFieldControls.jsx"
+      "components/processes/ProcessFieldControls.jsx",
+      "components/admin/workflow-copilot-prompts.mjs"
     ]
   },
   "mc3256da4": {
@@ -73976,7 +74083,8 @@
     "files": [
       "components/contact-center/VideoInteractionDetail.jsx",
       "components/workforce/AgentWorkforce.jsx",
-      "components/contact-center/CustomerJourney.jsx"
+      "components/contact-center/CustomerJourney.jsx",
+      "components/contact-center/assistant-monitor/CallDetails.jsx"
     ]
   },
   "m60d877ac": {
@@ -76131,7 +76239,8 @@
     "source": "Request failed",
     "files": [
       "components/telephony/ExtensionAssignment.jsx",
-      "components/processes/ProcessNodeEditor.jsx"
+      "components/processes/ProcessNodeEditor.jsx",
+      "components/flows/FlowCopilotPanel.jsx"
     ]
   },
   "m17e62583": {
@@ -76167,13 +76276,16 @@
   "m93825d52": {
     "source": "Current destination",
     "files": [
-      "components/voice-flow/AssistantEventDestinationConfirmation.jsx"
+      "components/voice-flow/AssistantEventDestinationConfirmation.jsx",
+      "components/assistants/AssistantMonitoringSettings.jsx",
+      "components/contact-center/assistant-monitor/AssistantMonitor.jsx"
     ]
   },
   "m7174e479": {
     "source": "New destination",
     "files": [
-      "components/voice-flow/AssistantEventDestinationConfirmation.jsx"
+      "components/voice-flow/AssistantEventDestinationConfirmation.jsx",
+      "components/assistants/AssistantMonitoringSettings.jsx"
     ]
   },
   "m0dfe68a6": {
@@ -86689,7 +86801,8 @@
     "source": "The AI request failed. Please try again.",
     "files": [
       "components/admin/administration-chat/AdministrationChat.jsx",
-      "components/forms/FormCopilotPanel.jsx"
+      "components/forms/FormCopilotPanel.jsx",
+      "components/flows/FlowCopilotPanel.jsx"
     ]
   },
   "mef2c53bd": {
@@ -87692,13 +87805,15 @@
   "ma9bd9fae": {
     "source": "Tool calls",
     "files": [
-      "components/admin/administration-chat/Transcript.jsx"
+      "components/admin/administration-chat/Transcript.jsx",
+      "components/contact-center/assistant-monitor/CallDetails.jsx"
     ]
   },
   "mee764324": {
     "source": "Output",
     "files": [
-      "components/admin/administration-chat/Transcript.jsx"
+      "components/admin/administration-chat/Transcript.jsx",
+      "app/(portal)/admin/call-flows/[id]/page.jsx"
     ]
   },
   "m724081b8": {
@@ -91048,7 +91163,8 @@
   "m8e5b4a29": {
     "source": "Commitments",
     "files": [
-      "components/contact-center/live-copilot/LiveAnalysis.jsx"
+      "components/contact-center/live-copilot/LiveAnalysis.jsx",
+      "components/contact-center/assistant-monitor/AssistantCopilot.jsx"
     ]
   },
   "m8c08c6c1": {
@@ -91467,7 +91583,8 @@
   "m34e95cba": {
     "source": "End reason",
     "files": [
-      "components/contact-center/live-copilot/LiveAnalysis.jsx"
+      "components/contact-center/live-copilot/LiveAnalysis.jsx",
+      "components/contact-center/assistant-monitor/CallDetails.jsx"
     ]
   },
   "ma52418bb": {
@@ -91961,7 +92078,8 @@
   "medcf3877": {
     "source": "Describe a form or ask for an edit…",
     "files": [
-      "components/forms/FormCopilotPanel.jsx"
+      "components/forms/FormCopilotPanel.jsx",
+      "components/forms/FormEditor.jsx"
     ]
   },
   "m07ea02e0": {
@@ -92003,7 +92121,9 @@
   "m12cd5e0d": {
     "source": "Clear conversation",
     "files": [
-      "components/forms/FormCopilotPanel.jsx"
+      "components/forms/FormCopilotPanel.jsx",
+      "components/flows/FlowCopilotPanel.jsx",
+      "components/admin/WorkflowCopilotWorkspace.jsx"
     ]
   },
   "m25b0381b": {
@@ -92021,19 +92141,25 @@
   "m74a6e1e4": {
     "source": "Configured model",
     "files": [
-      "components/forms/FormCopilotPanel.jsx"
+      "components/forms/FormCopilotPanel.jsx",
+      "components/flows/FlowCopilotPanel.jsx",
+      "components/ui/builder-composer.jsx"
     ]
   },
   "me189196f": {
     "source": "Model catalog unavailable.",
     "files": [
-      "components/forms/FormCopilotPanel.jsx"
+      "components/forms/FormCopilotPanel.jsx",
+      "components/flows/FlowCopilotPanel.jsx",
+      "components/ui/builder-composer.jsx"
     ]
   },
   "me547d789": {
     "source": "Use configured model",
     "files": [
-      "components/forms/FormCopilotPanel.jsx"
+      "components/forms/FormCopilotPanel.jsx",
+      "components/flows/FlowCopilotPanel.jsx",
+      "components/ui/builder-composer.jsx"
     ]
   },
   "m50531752": {
@@ -92135,7 +92261,8 @@
   "mfdfc631a": {
     "source": "Product return",
     "files": [
-      "components/forms/form-copilot-prompts.mjs"
+      "components/forms/form-copilot-prompts.mjs",
+      "components/admin/workflow-copilot-prompts.mjs"
     ]
   },
   "m8af227a4": {
@@ -92567,7 +92694,8 @@
   "mf38179af": {
     "source": "Editing",
     "files": [
-      "components/flows/flow-copilot-prompts.mjs"
+      "components/flows/flow-copilot-prompts.mjs",
+      "components/admin/workflow-copilot-prompts.mjs"
     ]
   },
   "m76afd538": {
@@ -92771,7 +92899,8 @@
   "mab91af8b": {
     "source": "MCP tool",
     "files": [
-      "components/flows/flow-copilot-prompts.mjs"
+      "components/flows/flow-copilot-prompts.mjs",
+      "components/admin/WorkflowProposal.jsx"
     ]
   },
   "mf55ae186": {
@@ -93125,7 +93254,8 @@
   "m718265df": {
     "source": "Proposal discarded. The draft is unchanged.",
     "files": [
-      "components/flows/FlowCopilotPanel.jsx"
+      "components/flows/FlowCopilotPanel.jsx",
+      "components/admin/WorkflowCopilotWorkspace.jsx"
     ]
   },
   "mabfaf02a": {
@@ -93137,7 +93267,10 @@
   "mbc68059c": {
     "source": "Prompt templates",
     "files": [
-      "components/flows/FlowCopilotPanel.jsx"
+      "components/flows/FlowCopilotPanel.jsx",
+      "app/(portal)/admin/call-flows/[id]/page.jsx",
+      "components/admin/WorkflowCopilotWorkspace.jsx",
+      "components/ui/builder-composer.jsx"
     ]
   },
   "m3e445b99": {
@@ -93180,13 +93313,16 @@
     "source": "Preview changes",
     "files": [
       "components/flows/FlowCopilotPanel.jsx",
-      "app/(portal)/admin/call-flows/[id]/page.jsx"
+      "app/(portal)/admin/call-flows/[id]/page.jsx",
+      "components/admin/WorkflowCopilotWorkspace.jsx",
+      "components/admin/WorkflowProposal.jsx"
     ]
   },
   "mef50eb03": {
     "source": "Apply to draft",
     "files": [
-      "components/flows/FlowCopilotPanel.jsx"
+      "components/flows/FlowCopilotPanel.jsx",
+      "components/admin/WorkflowCopilotWorkspace.jsx"
     ]
   },
   "m47956055": {
@@ -93200,13 +93336,15 @@
     "files": [
       "components/flows/FlowCopilotPanel.jsx",
       "app/(portal)/admin/call-flows/[id]/page.jsx",
-      "lib/flows/configuration.mjs"
+      "lib/flows/configuration.mjs",
+      "components/admin/WorkflowCopilotWorkspace.jsx"
     ]
   },
   "m298612a8": {
     "source": "Choose a template and edit the prompt before sending.",
     "files": [
-      "components/flows/FlowCopilotPanel.jsx"
+      "components/flows/FlowCopilotPanel.jsx",
+      "components/ui/builder-composer.jsx"
     ]
   },
   "mbba00a39": {
@@ -93280,6 +93418,1338 @@
     "source": "Adaptive workflows can accept exact identifiers. Use A for uppercase, a for lowercase, # for a digit and X for a letter or digit. Separate formats with |. Additional validation instructions require review.",
     "files": [
       "app/(portal)/admin/workflows/[id]/page.jsx"
+    ]
+  },
+  "m77caf295": {
+    "source": "Monitoring was saved. Reload the assistant to refresh its WebSocket settings.",
+    "files": [
+      "components/assistants/AssistantEditor.jsx"
+    ]
+  },
+  "m8e729c4f": {
+    "source": "Live monitoring",
+    "files": [
+      "components/assistants/AssistantIntegrationSettings.jsx",
+      "components/assistants/AssistantMonitoringSettings.jsx"
+    ]
+  },
+  "me17b7785": {
+    "source": "Save this assistant before enabling supervisor monitoring.",
+    "files": [
+      "components/assistants/AssistantIntegrationSettings.jsx"
+    ]
+  },
+  "m23905d1d": {
+    "source": "Custom WebSocket",
+    "files": [
+      "components/assistants/AssistantIntegrationSettings.jsx"
+    ]
+  },
+  "m53e08f66": {
+    "source": "Send conversation events to a custom server. Use Save to apply these settings.",
+    "files": [
+      "components/assistants/AssistantIntegrationSettings.jsx"
+    ]
+  },
+  "m4af5fabd": {
+    "source": "Stop local monitoring before editing the connection manually.",
+    "files": [
+      "components/assistants/AssistantIntegrationSettings.jsx"
+    ]
+  },
+  "m95dd4210": {
+    "source": "This instance",
+    "files": [
+      "components/assistants/AssistantMonitoringSettings.jsx",
+      "components/contact-center/assistant-monitor/AssistantMonitor.jsx"
+    ]
+  },
+  "m80ea9581": {
+    "source": "Local socket",
+    "files": [
+      "components/assistants/AssistantMonitoringSettings.jsx"
+    ]
+  },
+  "ma8497b6c": {
+    "source": "Other instance",
+    "files": [
+      "components/assistants/AssistantMonitoringSettings.jsx",
+      "components/contact-center/assistant-monitor/AssistantMonitor.jsx"
+    ]
+  },
+  "m65031037": {
+    "source": "Secret mismatch",
+    "files": [
+      "components/assistants/AssistantMonitoringSettings.jsx",
+      "components/contact-center/assistant-monitor/AssistantMonitor.jsx"
+    ]
+  },
+  "mfe017e33": {
+    "source": "No endpoint",
+    "files": [
+      "components/assistants/AssistantMonitoringSettings.jsx"
+    ]
+  },
+  "m24813db6": {
+    "source": "Switch monitoring to this instance?",
+    "files": [
+      "components/assistants/AssistantMonitoringSettings.jsx"
+    ]
+  },
+  "m71678f99": {
+    "source": "Stop local monitoring?",
+    "files": [
+      "components/assistants/AssistantMonitoringSettings.jsx"
+    ]
+  },
+  "m89638dfa": {
+    "source": "The URL and authentication secret reference will be replaced together. Review any external integrations and call flows that use the previous destination.",
+    "files": [
+      "components/assistants/AssistantMonitoringSettings.jsx"
+    ]
+  },
+  "m7679edd8": {
+    "source": "Also disconnect the Conversation WebSocket in Telnyx",
+    "files": [
+      "components/assistants/AssistantMonitoringSettings.jsx"
+    ]
+  },
+  "m098fbd41": {
+    "source": "Only disconnect if no external integration needs this receiver. The shared secret will be preserved.",
+    "files": [
+      "components/assistants/AssistantMonitoringSettings.jsx"
+    ]
+  },
+  "mbcb6c174": {
+    "source": "The current WebSocket and authentication secret will stay in place.",
+    "files": [
+      "components/assistants/AssistantMonitoringSettings.jsx"
+    ]
+  },
+  "mfa9c54b1": {
+    "source": "Replace URL and secret",
+    "files": [
+      "components/assistants/AssistantMonitoringSettings.jsx"
+    ]
+  },
+  "m1e2e98a8": {
+    "source": "Disable and disconnect",
+    "files": [
+      "components/assistants/AssistantMonitoringSettings.jsx"
+    ]
+  },
+  "m5a14959c": {
+    "source": "Stop local monitoring",
+    "files": [
+      "components/assistants/AssistantMonitoringSettings.jsx"
+    ]
+  },
+  "m01f06535": {
+    "source": "Monitoring enabled and verified.",
+    "files": [
+      "components/assistants/AssistantMonitoringSettings.jsx"
+    ]
+  },
+  "mbe3241bf": {
+    "source": "Local monitoring stopped.",
+    "files": [
+      "components/assistants/AssistantMonitoringSettings.jsx"
+    ]
+  },
+  "mc0cb42d8": {
+    "source": "Loading monitoring settings",
+    "files": [
+      "components/assistants/AssistantMonitoringSettings.jsx"
+    ]
+  },
+  "m4b13e8b5": {
+    "source": "Send conversation events to authorized supervisors on this Contact Center instance.",
+    "files": [
+      "components/assistants/AssistantMonitoringSettings.jsx"
+    ]
+  },
+  "m69f932cf": {
+    "source": "Refresh monitoring settings",
+    "files": [
+      "components/assistants/AssistantMonitoringSettings.jsx"
+    ]
+  },
+  "m2e4a62c8": {
+    "source": "Enable Conversation WebSocket on this instance",
+    "files": [
+      "components/assistants/AssistantMonitoringSettings.jsx"
+    ]
+  },
+  "m3af24c42": {
+    "source": "Changes take effect immediately. Contact Center manages the URL and authentication secret.",
+    "files": [
+      "components/assistants/AssistantMonitoringSettings.jsx"
+    ]
+  },
+  "md758f06a": {
+    "source": "The WebSocket points to another destination.",
+    "files": [
+      "components/assistants/AssistantMonitoringSettings.jsx"
+    ]
+  },
+  "me477b7c5": {
+    "source": "The URL matches, but the authentication secret differs.",
+    "files": [
+      "components/assistants/AssistantMonitoringSettings.jsx"
+    ]
+  },
+  "mcef78275": {
+    "source": "Review the current destination before redirecting new conversations. Your existing call flows or external integrations may depend on it.",
+    "files": [
+      "components/assistants/AssistantMonitoringSettings.jsx"
+    ]
+  },
+  "mbc33699c": {
+    "source": "Managed by Contact Center and stored in Telnyx Integration Secrets.",
+    "files": [
+      "components/assistants/AssistantMonitoringSettings.jsx"
+    ]
+  },
+  "m95db9392": {
+    "source": "Receiver status",
+    "files": [
+      "components/assistants/AssistantMonitoringSettings.jsx"
+    ]
+  },
+  "mc6ac0930": {
+    "source": "No active connection",
+    "files": [
+      "components/assistants/AssistantMonitoringSettings.jsx"
+    ]
+  },
+  "m4308d411": {
+    "source": "The receiver is already configured. Enable monitoring to share standalone calls with supervisors.",
+    "files": [
+      "components/assistants/AssistantMonitoringSettings.jsx"
+    ]
+  },
+  "m27db015b": {
+    "source": "Configure a public WSS address and an event signing secret for this instance.",
+    "files": [
+      "components/assistants/AssistantMonitoringSettings.jsx"
+    ]
+  },
+  "meed06988": {
+    "source": "This assistant relies on client delegation. Its current WebSocket responder must stay connected.",
+    "files": [
+      "components/assistants/AssistantMonitoringSettings.jsx"
+    ]
+  },
+  "mf68babac": {
+    "source": "Save or discard your pending WebSocket and delegation edits before changing monitoring.",
+    "files": [
+      "components/assistants/AssistantMonitoringSettings.jsx"
+    ]
+  },
+  "md1c53297": {
+    "source": "You need assistant update permission to change monitoring.",
+    "files": [
+      "components/assistants/AssistantMonitoringSettings.jsx"
+    ]
+  },
+  "md10b4459": {
+    "source": "Switch to this instance",
+    "files": [
+      "components/assistants/AssistantMonitoringSettings.jsx"
+    ]
+  },
+  "m2f3a0813": {
+    "source": "Only authorized supervisors can view calls. Configuration does not confirm a live connection. Check the monitoring screen for incoming events.",
+    "files": [
+      "components/assistants/AssistantMonitoringSettings.jsx"
+    ]
+  },
+  "m441eefcb": {
+    "source": "Verifying monitoring settings…",
+    "files": [
+      "components/assistants/AssistantMonitoringSettings.jsx"
+    ]
+  },
+  "mecaca695": {
+    "source": "Conversation WebSocket",
+    "files": [
+      "components/assistants/IntegrationsTab.jsx"
+    ]
+  },
+  "mf4ba67bf": {
+    "source": "Live voice conversations handled directly by Telnyx AI Assistants",
+    "files": [
+      "components/contact-center/MonitorSectionNav.jsx"
+    ]
+  },
+  "m4fa6b743": {
+    "source": "Caller sentiment",
+    "files": [
+      "components/contact-center/assistant-monitor/AssistantCopilot.jsx"
+    ]
+  },
+  "mc958ab61": {
+    "source": "Sentiment for recent caller messages",
+    "files": [
+      "components/contact-center/assistant-monitor/AssistantCopilot.jsx"
+    ]
+  },
+  "m335b6381": {
+    "source": "Caller requested a supervisor",
+    "files": [
+      "components/contact-center/assistant-monitor/AssistantCopilot.jsx"
+    ]
+  },
+  "m21096783": {
+    "source": "Check the event timeline for errors.",
+    "files": [
+      "components/contact-center/assistant-monitor/AssistantCopilot.jsx"
+    ]
+  },
+  "m184e35bd": {
+    "source": "Review caller sentiment",
+    "files": [
+      "components/contact-center/assistant-monitor/AssistantCopilot.jsx"
+    ]
+  },
+  "m84614c9b": {
+    "source": "Live analysis",
+    "files": [
+      "components/contact-center/assistant-monitor/AssistantCopilot.jsx"
+    ]
+  },
+  "m186c631f": {
+    "source": "Updating analysis…",
+    "files": [
+      "components/contact-center/assistant-monitor/AssistantCopilot.jsx"
+    ]
+  },
+  "mc5ee837f": {
+    "source": "Close AI Copilot",
+    "files": [
+      "components/contact-center/assistant-monitor/AssistantCopilot.jsx"
+    ]
+  },
+  "mfda216cd": {
+    "source": "Live analysis unavailable",
+    "files": [
+      "components/contact-center/assistant-monitor/AssistantCopilot.jsx"
+    ]
+  },
+  "m6759e44b": {
+    "source": "Analysis starts with the first confirmed message.",
+    "files": [
+      "components/contact-center/assistant-monitor/AssistantCopilot.jsx"
+    ]
+  },
+  "maa7c2d4b": {
+    "source": "Based on a partial transcript",
+    "files": [
+      "components/contact-center/assistant-monitor/AssistantCopilot.jsx"
+    ]
+  },
+  "mefcd4d35": {
+    "source": "Suggested next step",
+    "files": [
+      "components/contact-center/assistant-monitor/AssistantCopilot.jsx"
+    ]
+  },
+  "m76dc8efb": {
+    "source": "Unable to answer this question.",
+    "files": [
+      "components/contact-center/assistant-monitor/AssistantCopilot.jsx"
+    ]
+  },
+  "ma35b7d4d": {
+    "source": "What is unresolved?",
+    "files": [
+      "components/contact-center/assistant-monitor/AssistantCopilot.jsx"
+    ]
+  },
+  "maac3e40a": {
+    "source": "Any risks?",
+    "files": [
+      "components/contact-center/assistant-monitor/AssistantCopilot.jsx"
+    ]
+  },
+  "m9f1c728b": {
+    "source": "Ask about this call",
+    "files": [
+      "components/contact-center/assistant-monitor/AssistantCopilot.jsx"
+    ]
+  },
+  "m240cd38d": {
+    "source": "Send question",
+    "files": [
+      "components/contact-center/assistant-monitor/AssistantCopilot.jsx"
+    ]
+  },
+  "m682a589e": {
+    "source": "Private to you",
+    "files": [
+      "components/contact-center/assistant-monitor/AssistantCopilot.jsx"
+    ]
+  },
+  "m2b92cac1": {
+    "source": "Select AI assistant",
+    "files": [
+      "components/contact-center/assistant-monitor/AssistantMonitor.jsx"
+    ]
+  },
+  "m5bec0176": {
+    "source": "No matching assistants",
+    "files": [
+      "components/contact-center/assistant-monitor/AssistantMonitor.jsx"
+    ]
+  },
+  "mcc472f7e": {
+    "source": "Monitoring is configured on another instance",
+    "files": [
+      "components/contact-center/assistant-monitor/AssistantMonitor.jsx"
+    ]
+  },
+  "mb54f091d": {
+    "source": "Authentication secret mismatch",
+    "files": [
+      "components/contact-center/assistant-monitor/AssistantMonitor.jsx"
+    ]
+  },
+  "mbcd3dcdd": {
+    "source": "Unable to verify this receiver",
+    "files": [
+      "components/contact-center/assistant-monitor/AssistantMonitor.jsx"
+    ]
+  },
+  "m6e4f3854": {
+    "source": "Live monitoring is off",
+    "files": [
+      "components/contact-center/assistant-monitor/AssistantMonitor.jsx"
+    ]
+  },
+  "mef166f3c": {
+    "source": "This Contact Center does not receive the selected assistant’s events.",
+    "files": [
+      "components/contact-center/assistant-monitor/AssistantMonitor.jsx"
+    ]
+  },
+  "mbf157360": {
+    "source": "Ask an administrator to check Conversation WebSocket under the assistant’s Integrations tab.",
+    "files": [
+      "components/contact-center/assistant-monitor/AssistantMonitor.jsx"
+    ]
+  },
+  "m32b26b86": {
+    "source": "Loading live calls",
+    "files": [
+      "components/contact-center/assistant-monitor/AssistantMonitor.jsx"
+    ]
+  },
+  "mb3f21c03": {
+    "source": "Waiting for speech…",
+    "files": [
+      "components/contact-center/assistant-monitor/AssistantMonitor.jsx",
+      "components/contact-center/assistant-monitor/CallDetails.jsx"
+    ]
+  },
+  "mf44216f1": {
+    "source": "Assistant replying",
+    "files": [
+      "components/contact-center/assistant-monitor/AssistantMonitor.jsx"
+    ]
+  },
+  "m4ca9e865": {
+    "source": "Caller message",
+    "files": [
+      "components/contact-center/assistant-monitor/AssistantMonitor.jsx",
+      "lib/ai/assistant-monitor-events.mjs"
+    ]
+  },
+  "mdf78c998": {
+    "source": "Search live calls",
+    "files": [
+      "components/contact-center/assistant-monitor/AssistantMonitor.jsx"
+    ]
+  },
+  "m1eaf34d0": {
+    "source": "Search number or message",
+    "files": [
+      "components/contact-center/assistant-monitor/AssistantMonitor.jsx"
+    ]
+  },
+  "m6f2900ca": {
+    "source": "No matching calls.",
+    "files": [
+      "components/contact-center/assistant-monitor/AssistantMonitor.jsx"
+    ]
+  },
+  "m55b3a631": {
+    "source": "No active calls",
+    "files": [
+      "components/contact-center/assistant-monitor/AssistantMonitor.jsx"
+    ]
+  },
+  "m945dfbdb": {
+    "source": "No local feed",
+    "files": [
+      "components/contact-center/assistant-monitor/AssistantMonitor.jsx"
+    ]
+  },
+  "m209a95ae": {
+    "source": "Monitor connected",
+    "files": [
+      "components/contact-center/assistant-monitor/AssistantMonitor.jsx"
+    ]
+  },
+  "mc1e4350d": {
+    "source": "Refresh assistants",
+    "files": [
+      "components/contact-center/assistant-monitor/AssistantMonitor.jsx"
+    ]
+  },
+  "m8add1adc": {
+    "source": "Reconnecting to live calls…",
+    "files": [
+      "components/contact-center/assistant-monitor/AssistantMonitor.jsx"
+    ]
+  },
+  "m5b29dc5c": {
+    "source": "Monitoring settings changed",
+    "files": [
+      "components/contact-center/assistant-monitor/AssistantMonitor.jsx"
+    ]
+  },
+  "m8c6c478f": {
+    "source": "Access changed",
+    "files": [
+      "components/contact-center/assistant-monitor/AssistantMonitor.jsx"
+    ]
+  },
+  "mcacf160c": {
+    "source": "Live calls unavailable",
+    "files": [
+      "components/contact-center/assistant-monitor/AssistantMonitor.jsx"
+    ]
+  },
+  "ma16c3f12": {
+    "source": "Call no longer available",
+    "files": [
+      "components/contact-center/assistant-monitor/AssistantMonitor.jsx"
+    ]
+  },
+  "maaf5957a": {
+    "source": "Back to live calls",
+    "files": [
+      "components/contact-center/assistant-monitor/AssistantMonitor.jsx"
+    ]
+  },
+  "mac9dce8e": {
+    "source": "Waiting for calls",
+    "files": [
+      "components/contact-center/assistant-monitor/AssistantMonitor.jsx"
+    ]
+  },
+  "mfc122f15": {
+    "source": "New phone calls handled by {value0} will appear here.",
+    "files": [
+      "components/contact-center/assistant-monitor/AssistantMonitor.jsx"
+    ]
+  },
+  "m49ab9acc": {
+    "source": "Could not load AI assistants.",
+    "files": [
+      "components/contact-center/assistant-monitor/AssistantMonitor.jsx"
+    ]
+  },
+  "ma9bf470c": {
+    "source": "No assistants available",
+    "files": [
+      "components/contact-center/assistant-monitor/AssistantMonitor.jsx"
+    ]
+  },
+  "m34f0d9b8": {
+    "source": "Caller · {value0}",
+    "files": [
+      "components/contact-center/assistant-monitor/CallDetails.jsx"
+    ]
+  },
+  "mb81cc36d": {
+    "source": "Provisional",
+    "files": [
+      "components/contact-center/assistant-monitor/CallDetails.jsx"
+    ]
+  },
+  "m767cdb7c": {
+    "source": "Only redacted history can be shown for this assistant.",
+    "files": [
+      "components/contact-center/assistant-monitor/CallDetails.jsx"
+    ]
+  },
+  "m302d2323": {
+    "source": "No transcript available.",
+    "files": [
+      "components/contact-center/assistant-monitor/CallDetails.jsx"
+    ]
+  },
+  "m6d752579": {
+    "source": "Latest message",
+    "files": [
+      "components/contact-center/assistant-monitor/CallDetails.jsx"
+    ]
+  },
+  "md70d5baa": {
+    "source": "Filter events or tools",
+    "files": [
+      "components/contact-center/assistant-monitor/CallDetails.jsx"
+    ]
+  },
+  "m192c7226": {
+    "source": "No matching events",
+    "files": [
+      "components/contact-center/assistant-monitor/CallDetails.jsx"
+    ]
+  },
+  "mc5785aa2": {
+    "source": "Caller messages",
+    "files": [
+      "components/contact-center/assistant-monitor/CallDetails.jsx"
+    ]
+  },
+  "m9a3c7f95": {
+    "source": "Assistant messages",
+    "files": [
+      "components/contact-center/assistant-monitor/CallDetails.jsx"
+    ]
+  },
+  "m866718ea": {
+    "source": "Average tool duration",
+    "files": [
+      "components/contact-center/assistant-monitor/CallDetails.jsx"
+    ]
+  },
+  "m8f13627f": {
+    "source": "Events received",
+    "files": [
+      "components/contact-center/assistant-monitor/CallDetails.jsx"
+    ]
+  },
+  "m962c2ad6": {
+    "source": "Stream gaps",
+    "files": [
+      "components/contact-center/assistant-monitor/CallDetails.jsx"
+    ]
+  },
+  "mccefeb3c": {
+    "source": "Transfer status",
+    "files": [
+      "components/contact-center/assistant-monitor/CallDetails.jsx"
+    ]
+  },
+  "m9e6fb02a": {
+    "source": "Statistics",
+    "files": [
+      "components/contact-center/assistant-monitor/CallDetails.jsx"
+    ]
+  },
+  "m95e3b932": {
+    "source": "Stream interrupted. Some events may be missing.",
+    "files": [
+      "components/contact-center/assistant-monitor/CallDetails.jsx"
+    ]
+  },
+  "m4cfa2505": {
+    "source": "Partial conversation",
+    "files": [
+      "components/contact-center/assistant-monitor/CallDetails.jsx"
+    ]
+  },
+  "mb97ca04b": {
+    "source": "Transcript only",
+    "files": [
+      "components/contact-center/assistant-monitor/CallDetails.jsx"
+    ]
+  },
+  "m88e30a7c": {
+    "source": "The assistant configuration changed or the confirmation expired. Refresh and review the current destination.",
+    "files": [
+      "lib/ai/assistant-monitor-config.mjs"
+    ]
+  },
+  "mc06d32dd": {
+    "source": "The monitoring configuration is unavailable. Check the database and the public WebSocket settings.",
+    "files": [
+      "lib/ai/assistant-monitor-config.mjs"
+    ]
+  },
+  "m5292c7b9": {
+    "source": "Invalid assistant ID.",
+    "files": [
+      "lib/ai/assistant-monitor-config.mjs"
+    ]
+  },
+  "mfbf138f6": {
+    "source": "Unable to verify the selected assistant.",
+    "files": [
+      "lib/ai/assistant-monitor-config.mjs"
+    ]
+  },
+  "m212df553": {
+    "source": "Unable to verify the assistant inventory.",
+    "files": [
+      "lib/ai/assistant-monitor-config.mjs"
+    ]
+  },
+  "m664361be": {
+    "source": "Choose whether to monitor this assistant.",
+    "files": [
+      "lib/ai/assistant-monitor-config.mjs"
+    ]
+  },
+  "m19ec7ce8": {
+    "source": "This assistant is being configured. Try again shortly.",
+    "files": [
+      "lib/ai/assistant-monitor-config.mjs"
+    ]
+  },
+  "m5bca2a96": {
+    "source": "Confirm the change to this assistant’s monitoring settings.",
+    "files": [
+      "lib/ai/assistant-monitor-config.mjs"
+    ]
+  },
+  "m26aaddc8": {
+    "source": "This assistant relies on client delegation. Keep its WebSocket responder connected.",
+    "files": [
+      "lib/ai/assistant-monitor-config.mjs"
+    ]
+  },
+  "ma8e5bccb": {
+    "source": "The WebSocket is shared or belongs to another instance. Disable local monitoring only.",
+    "files": [
+      "lib/ai/assistant-monitor-config.mjs"
+    ]
+  },
+  "m0fe1d410": {
+    "source": "The WebSocket change could not be verified.",
+    "files": [
+      "lib/ai/assistant-monitor-config.mjs"
+    ]
+  },
+  "m0ba95f6a": {
+    "source": "The previous destination could not be restored. Verify this assistant in Telnyx.",
+    "files": [
+      "lib/ai/assistant-monitor-config.mjs"
+    ]
+  },
+  "m2773044f": {
+    "source": "The save could not be confirmed. Refresh before retrying.",
+    "files": [
+      "lib/ai/assistant-monitor-config.mjs"
+    ]
+  },
+  "md38e6131": {
+    "source": "This assistant is unavailable on the connected Telnyx account.",
+    "files": [
+      "lib/ai/assistant-monitor-admin.mjs"
+    ]
+  },
+  "me0d8da32": {
+    "source": "Unable to verify monitoring settings. Refresh and try again.",
+    "files": [
+      "lib/ai/assistant-monitor-admin.mjs"
+    ]
+  },
+  "med129050": {
+    "source": "Session opened",
+    "files": [
+      "lib/ai/assistant-monitor-events.mjs"
+    ]
+  },
+  "me74c0e6b": {
+    "source": "Session ended",
+    "files": [
+      "lib/ai/assistant-monitor-events.mjs"
+    ]
+  },
+  "mfd0731f9": {
+    "source": "Call ended",
+    "files": [
+      "lib/ai/assistant-monitor-events.mjs"
+    ]
+  },
+  "me3badb67": {
+    "source": "Keypad entry hidden",
+    "files": [
+      "lib/ai/assistant-monitor-events.mjs"
+    ]
+  },
+  "m85bed3a3": {
+    "source": "Answering machine detection",
+    "files": [
+      "lib/ai/assistant-monitor-events.mjs"
+    ]
+  },
+  "me15401c7": {
+    "source": "Transfer completed",
+    "files": [
+      "lib/ai/assistant-monitor-events.mjs"
+    ]
+  },
+  "m2b0e49fb": {
+    "source": "Assistant changed",
+    "files": [
+      "lib/ai/assistant-monitor-events.mjs"
+    ]
+  },
+  "mef6df177": {
+    "source": "Participant joined",
+    "files": [
+      "lib/ai/assistant-monitor-events.mjs"
+    ]
+  },
+  "mc93e4d47": {
+    "source": "Participant left",
+    "files": [
+      "lib/ai/assistant-monitor-events.mjs"
+    ]
+  },
+  "m1d238c69": {
+    "source": "Conversation item",
+    "files": [
+      "lib/ai/assistant-monitor-events.mjs"
+    ]
+  },
+  "m9818a656": {
+    "source": "Item removed",
+    "files": [
+      "lib/ai/assistant-monitor-events.mjs"
+    ]
+  },
+  "m6a425b53": {
+    "source": "Response started",
+    "files": [
+      "lib/ai/assistant-monitor-events.mjs"
+    ]
+  },
+  "m748250ac": {
+    "source": "Output item opened",
+    "files": [
+      "lib/ai/assistant-monitor-events.mjs"
+    ]
+  },
+  "mf943aaa6": {
+    "source": "Output item completed",
+    "files": [
+      "lib/ai/assistant-monitor-events.mjs"
+    ]
+  },
+  "mc8d47d28": {
+    "source": "Content part opened",
+    "files": [
+      "lib/ai/assistant-monitor-events.mjs"
+    ]
+  },
+  "m83d1f07a": {
+    "source": "Assistant text fragment",
+    "files": [
+      "lib/ai/assistant-monitor-events.mjs"
+    ]
+  },
+  "mee6f59bb": {
+    "source": "Delegation requested",
+    "files": [
+      "lib/ai/assistant-monitor-events.mjs"
+    ]
+  },
+  "m7d8cd42f": {
+    "source": "Stream error",
+    "files": [
+      "lib/ai/assistant-monitor-events.mjs"
+    ]
+  },
+  "m3a3eefd4": {
+    "source": "Event stream disconnected",
+    "files": [
+      "lib/ai/assistant-monitor-events.mjs"
+    ]
+  },
+  "m7841e629": {
+    "source": "Tool call",
+    "files": [
+      "lib/ai/assistant-monitor-events.mjs"
+    ]
+  },
+  "ma0a673a4": {
+    "source": "Tool result",
+    "files": [
+      "lib/ai/assistant-monitor-events.mjs"
+    ]
+  },
+  "m2111bcd7": {
+    "source": "Session reconnected",
+    "files": [
+      "lib/ai/assistant-monitor-store.mjs"
+    ]
+  },
+  "m0c50d344": {
+    "source": "Assistant message",
+    "files": [
+      "lib/ai/assistant-monitor-events.mjs"
+    ]
+  },
+  "m84751891": {
+    "source": "Participant message",
+    "files": [
+      "lib/ai/assistant-monitor-events.mjs"
+    ]
+  },
+  "m679a612d": {
+    "source": "Other event",
+    "files": [
+      "lib/ai/assistant-monitor-events.mjs"
+    ]
+  },
+  "m72958261": {
+    "source": "New conversations with {value0} will use this instance. The previous receiver may stop receiving events. Calls already in progress may stay on the previous connection.",
+    "files": [
+      "components/assistants/AssistantMonitoringSettings.jsx"
+    ]
+  },
+  "mf4e64075": {
+    "source": "Supervisors on this instance will lose live access to calls handled by {value0}.",
+    "files": [
+      "components/assistants/AssistantMonitoringSettings.jsx"
+    ]
+  },
+  "m62bd2a3a": {
+    "source": "Last event received at {value0}",
+    "files": [
+      "components/assistants/AssistantMonitoringSettings.jsx"
+    ]
+  },
+  "m41f35b19": {
+    "source": "Local call flows using this assistant: {value0}. Their shared WebSocket will be preserved.",
+    "files": [
+      "components/assistants/AssistantMonitoringSettings.jsx"
+    ]
+  },
+  "m5b830878": {
+    "source": "Assistant change detected in history",
+    "files": [
+      "lib/ai/assistant-monitor-events.mjs"
+    ]
+  },
+  "mdcb25ed4": {
+    "source": "Check the identifier format.",
+    "files": [
+      "app/(portal)/admin/workflows/[id]/page.jsx"
+    ]
+  },
+  "mc5dc6aaa": {
+    "source": "AA-####",
+    "files": [
+      "app/(portal)/admin/workflows/[id]/page.jsx"
+    ]
+  },
+  "mf5f59646": {
+    "source": "Enter the details manually or describe the conversation in AI Copilot.",
+    "files": [
+      "app/(portal)/admin/workflows/new/page.jsx"
+    ]
+  },
+  "m4b3cb3d2": {
+    "source": "Discard the unsaved workflow proposal?",
+    "files": [
+      "components/admin/WorkflowCopilotWorkspace.jsx"
+    ]
+  },
+  "m699b9272": {
+    "source": "Create a workflow or open an existing one before using an editing template.",
+    "files": [
+      "components/admin/WorkflowCopilotWorkspace.jsx"
+    ]
+  },
+  "m44c55769": {
+    "source": "The workflow has changed. Reload before saving.",
+    "files": [
+      "components/admin/WorkflowCopilotWorkspace.jsx"
+    ]
+  },
+  "m3205e703": {
+    "source": "Draft saved.",
+    "files": [
+      "components/admin/WorkflowCopilotWorkspace.jsx"
+    ]
+  },
+  "mdf7ed835": {
+    "source": "How should the conversation go?",
+    "files": [
+      "components/admin/WorkflowCopilotWorkspace.jsx"
+    ]
+  },
+  "m9c281213": {
+    "source": "Describe the goal, data to collect and team rules. I’ll draft the stages, items and validation rules for Agent Assist.",
+    "files": [
+      "components/admin/WorkflowCopilotWorkspace.jsx"
+    ]
+  },
+  "ma95df94e": {
+    "source": "Finish your manual changes before asking AI Copilot.",
+    "files": [
+      "components/admin/WorkflowCopilotWorkspace.jsx"
+    ]
+  },
+  "maeec9280": {
+    "source": "Data slots",
+    "files": [
+      "components/admin/WorkflowCopilotWorkspace.jsx"
+    ]
+  },
+  "m87169b3d": {
+    "source": "Saving creates an inactive copy. The original workflow and its assistant stay unchanged.",
+    "files": [
+      "components/admin/WorkflowCopilotWorkspace.jsx"
+    ]
+  },
+  "mf3e30854": {
+    "source": "Save the inactive draft, then create a test agent to check the script. Try missing values and corrections.",
+    "files": [
+      "components/admin/WorkflowCopilotWorkspace.jsx"
+    ]
+  },
+  "m7642be65": {
+    "source": "Save as copy",
+    "files": [
+      "components/admin/WorkflowCopilotWorkspace.jsx"
+    ]
+  },
+  "mbcc1a492": {
+    "source": "Describe the workflow or ask for a change…",
+    "files": [
+      "components/admin/WorkflowCopilotWorkspace.jsx"
+    ]
+  },
+  "m7cb5e4c4": {
+    "source": "Could not load MCP tools.",
+    "files": [
+      "components/admin/WorkflowProposal.jsx"
+    ]
+  },
+  "maaaec94f": {
+    "source": "Choose a lookup tool",
+    "files": [
+      "components/admin/WorkflowProposal.jsx"
+    ]
+  },
+  "mdbe8204a": {
+    "source": "No MCP tools available",
+    "files": [
+      "components/admin/WorkflowProposal.jsx"
+    ]
+  },
+  "madcd512e": {
+    "source": "Choose a read-only tool with one input. It will run when the slot is filled during a conversation.",
+    "files": [
+      "components/admin/WorkflowProposal.jsx"
+    ]
+  },
+  "macda10f6": {
+    "source": "Choose an argument",
+    "files": [
+      "components/admin/WorkflowProposal.jsx"
+    ]
+  },
+  "mffa8c6e9": {
+    "source": "Response path",
+    "files": [
+      "components/admin/WorkflowProposal.jsx"
+    ]
+  },
+  "me881ba26": {
+    "source": "data.model",
+    "files": [
+      "components/admin/WorkflowProposal.jsx"
+    ]
+  },
+  "mb8eb98f7": {
+    "source": "IT support",
+    "files": [
+      "components/admin/workflow-copilot-prompts.mjs"
+    ]
+  },
+  "m4e6c384e": {
+    "source": "VPN outage",
+    "files": [
+      "components/admin/workflow-copilot-prompts.mjs"
+    ]
+  },
+  "m68c3bdf6": {
+    "source": "Build an IT helpdesk script. Collect email and asset ID, look up the device via MCP. Determine VPN symptoms and scope. For a group outage recommend escalation to Networks L2. Confirm next steps.",
+    "files": [
+      "components/admin/workflow-copilot-prompts.mjs"
+    ]
+  },
+  "mc1a42c37": {
+    "source": "Password reset",
+    "files": [
+      "components/admin/workflow-copilot-prompts.mjs"
+    ]
+  },
+  "m1415d88b": {
+    "source": "Prepare a safe password reset script. Identify the account, confirm verification according to company policy and check that access was restored. Never ask for a password or one-time code.",
+    "files": [
+      "components/admin/workflow-copilot-prompts.mjs"
+    ]
+  },
+  "mb7630351": {
+    "source": "Build a script for missing permissions. Capture the application, requested role and deadline. Ask about manager approval and summarize for the administrator.",
+    "files": [
+      "components/admin/workflow-copilot-prompts.mjs"
+    ]
+  },
+  "mb86cf786": {
+    "source": "Email outage",
+    "files": [
+      "components/admin/workflow-copilot-prompts.mjs"
+    ]
+  },
+  "m066238da": {
+    "source": "Diagnose email issues. Distinguish sending, receiving and sign-in, record the time and error. Confirm next steps.",
+    "files": [
+      "components/admin/workflow-copilot-prompts.mjs"
+    ]
+  },
+  "m2b3ae69d": {
+    "source": "Hardware replacement",
+    "files": [
+      "components/admin/workflow-copilot-prompts.mjs"
+    ]
+  },
+  "m41cc8298": {
+    "source": "Plan a laptop replacement call. Collect asset ID, fault description, location and preferred date. Confirm the details.",
+    "files": [
+      "components/admin/workflow-copilot-prompts.mjs"
+    ]
+  },
+  "m31265c1a": {
+    "source": "Customer care",
+    "files": [
+      "components/admin/workflow-copilot-prompts.mjs"
+    ]
+  },
+  "m69ea8479": {
+    "source": "Create a complaint script. Collect the order number, reason and expected resolution. Have the agent summarize and agree on a reply date.",
+    "files": [
+      "components/admin/workflow-copilot-prompts.mjs"
+    ]
+  },
+  "m0ee47dbf": {
+    "source": "Order status",
+    "files": [
+      "components/admin/workflow-copilot-prompts.mjs"
+    ]
+  },
+  "m82bec71e": {
+    "source": "Prepare an order status call. Collect the order number, propose a status lookup via MCP and handle no results.",
+    "files": [
+      "components/admin/workflow-copilot-prompts.mjs"
+    ]
+  },
+  "m28c7f6f8": {
+    "source": "Build a returns script. Collect order number, product, purchase date and reason. Confirm next steps.",
+    "files": [
+      "components/admin/workflow-copilot-prompts.mjs"
+    ]
+  },
+  "mfa0e50a8": {
+    "source": "Invoice dispute",
+    "files": [
+      "components/admin/workflow-copilot-prompts.mjs"
+    ]
+  },
+  "mf061deb5": {
+    "source": "Explain a charge. Collect invoice number, amount and billing period, record the objection and agree on a follow-up date.",
+    "files": [
+      "components/admin/workflow-copilot-prompts.mjs"
+    ]
+  },
+  "ma097f648": {
+    "source": "Escalation",
+    "files": [
+      "components/admin/workflow-copilot-prompts.mjs"
+    ]
+  },
+  "mde20a22e": {
+    "source": "Plan a call with a dissatisfied customer. Require acknowledgement of the issue, desired outcome, next owner and callback.",
+    "files": [
+      "components/admin/workflow-copilot-prompts.mjs"
+    ]
+  },
+  "m770a52c2": {
+    "source": "Lead qualification",
+    "files": [
+      "components/admin/workflow-copilot-prompts.mjs"
+    ]
+  },
+  "mb3b758fb": {
+    "source": "Create a B2B lead qualification script. Capture need, budget, role and decision date. Agree on next steps.",
+    "files": [
+      "components/admin/workflow-copilot-prompts.mjs"
+    ]
+  },
+  "meafef95b": {
+    "source": "Product demo",
+    "files": [
+      "components/admin/workflow-copilot-prompts.mjs"
+    ]
+  },
+  "m2197456e": {
+    "source": "Plan a product demo call. Determine customer goals, attendee count, scope, date and email address.",
+    "files": [
+      "components/admin/workflow-copilot-prompts.mjs"
+    ]
+  },
+  "mc8aac51a": {
+    "source": "Prepare a service quote call. Collect volume, markets and launch date, then confirm scope.",
+    "files": [
+      "components/admin/workflow-copilot-prompts.mjs"
+    ]
+  },
+  "m3f6f4f57": {
+    "source": "Contract renewal",
+    "files": [
+      "components/admin/workflow-copilot-prompts.mjs"
+    ]
+  },
+  "me36cc1cd": {
+    "source": "Build a renewal script. Ask about current usage, changing needs and renewal date. Summarize for the account manager.",
+    "files": [
+      "components/admin/workflow-copilot-prompts.mjs"
+    ]
+  },
+  "m270628be": {
+    "source": "Cancellation",
+    "files": [
+      "components/admin/workflow-copilot-prompts.mjs"
+    ]
+  },
+  "mee8f7b41": {
+    "source": "Plan a cancellation call. Establish the reason, end date and customer expectations. Require confirmation of the decision.",
+    "files": [
+      "components/admin/workflow-copilot-prompts.mjs"
+    ]
+  },
+  "m6d1d44b8": {
+    "source": "New appointment",
+    "files": [
+      "components/admin/workflow-copilot-prompts.mjs"
+    ]
+  },
+  "m95e9043c": {
+    "source": "Prepare an appointment script. Collect service, location, preferred date, time and phone. Read back the agreement.",
+    "files": [
+      "components/admin/workflow-copilot-prompts.mjs"
+    ]
+  },
+  "m6067fc5d": {
+    "source": "Reschedule",
+    "files": [
+      "components/admin/workflow-copilot-prompts.mjs"
+    ]
+  },
+  "maa138ab8": {
+    "source": "Plan a rescheduling call. Separate the original and new dates, collect the booking number and ask for confirmation.",
+    "files": [
+      "components/admin/workflow-copilot-prompts.mjs"
+    ]
+  },
+  "m7c3a9c24": {
+    "source": "Cancel booking",
+    "files": [
+      "components/admin/workflow-copilot-prompts.mjs"
+    ]
+  },
+  "m9153aa79": {
+    "source": "Create a booking cancellation script. Verify the booking number and date, add an optional reason and require confirmation.",
+    "files": [
+      "components/admin/workflow-copilot-prompts.mjs"
+    ]
+  },
+  "mef9f6d00": {
+    "source": "Waiting list",
+    "files": [
+      "components/admin/workflow-copilot-prompts.mjs"
+    ]
+  },
+  "m651ecf2a": {
+    "source": "Create a waiting list call. Record the service, date range and consent to contact. Establish a preferred callback time.",
+    "files": [
+      "components/admin/workflow-copilot-prompts.mjs"
+    ]
+  },
+  "m5a7b4d74": {
+    "source": "Confirmation",
+    "files": [
+      "components/admin/workflow-copilot-prompts.mjs"
+    ]
+  },
+  "m0db5e006": {
+    "source": "Build a short appointment confirmation script. Record a yes or no answer and handle rescheduling requests.",
+    "files": [
+      "components/admin/workflow-copilot-prompts.mjs"
+    ]
+  },
+  "mb24dc49a": {
+    "source": "Add stage",
+    "files": [
+      "components/admin/workflow-copilot-prompts.mjs"
+    ]
+  },
+  "m2510d4aa": {
+    "source": "Insert a summary stage before closing. The agent must read back details and obtain customer confirmation. Preserve the other stages.",
+    "files": [
+      "components/admin/workflow-copilot-prompts.mjs"
+    ]
+  },
+  "m504f28b0": {
+    "source": "Add an optional callback phone number. Use Phone and collect the value from the customer.",
+    "files": [
+      "components/admin/workflow-copilot-prompts.mjs"
+    ]
+  },
+  "mebd426a6": {
+    "source": "Improve validation",
+    "files": [
+      "components/admin/workflow-copilot-prompts.mjs"
+    ]
+  },
+  "mbf3b2784": {
+    "source": "Check validation of required fields. Propose precise descriptions and reject incomplete identifiers. Preserve names used in integrations.",
+    "files": [
+      "components/admin/workflow-copilot-prompts.mjs"
+    ]
+  },
+  "m4d004479": {
+    "source": "Connect MCP",
+    "files": [
+      "components/admin/workflow-copilot-prompts.mjs"
+    ]
+  },
+  "m9f3442cc": {
+    "source": "Propose an MCP lookup after collecting the identifier. Show the source argument and output field. Leave tool selection for review.",
+    "files": [
+      "components/admin/workflow-copilot-prompts.mjs"
+    ]
+  },
+  "m194ed492": {
+    "source": "Shorten call",
+    "files": [
+      "components/admin/workflow-copilot-prompts.mjs"
+    ]
+  },
+  "m6d4f133e": {
+    "source": "Remove repeated questions and shorten agent instructions. Preserve required fields, their keys and dependency order.",
+    "files": [
+      "components/admin/workflow-copilot-prompts.mjs"
     ]
   }
 }

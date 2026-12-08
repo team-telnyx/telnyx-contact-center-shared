@@ -1,3 +1,4 @@
+import { flowSipUri, missingSipRoute } from "@/lib/flows/sip-routing.mjs";
 import { queuesForSave } from "@/lib/flows/queues.mjs";
 import { scheduleStore } from "@/lib/schedules/store.mjs";
 import { saveFlowWithPreparedAssistants } from "@/lib/ai/flow-assistant-events.mjs";
@@ -59,6 +60,15 @@ async function GET_handler(request, { params }, authz) {
 
     if(flow.metadata?.flowKind==="process") requireDefinition(authz,"process_definitions:read",flowId);
     else if(!authz.can("call_flows:read")) return NextResponse.json({error:"Forbidden"},{status:403});
+    if (new URL(request.url).searchParams.get("destination") === "transfer") {
+      if (!authz.can("call_flows:read") || ["process", "app"].includes(flow.metadata?.flowKind)) {
+        return NextResponse.json({ ok: false, error: "Forbidden" }, { status: 403 });
+      }
+      const uri = await flowSipUri(flow, "username");
+      return NextResponse.json({ ok: Boolean(uri), uri }, {
+        status: uri ? 200 : 409, headers: { "Cache-Control": "no-store" },
+      });
+    }
     if(flow.metadata?.flowKind==="process"){
       flow.publication=(await processPool().query("SELECT version,retired_at FROM cc_process_versions WHERE flow_id=$1 ORDER BY version DESC LIMIT 1",[flowId])).rows[0]||null;
     }
@@ -162,7 +172,9 @@ async function PUT_handler(request, { params }, authz) {
           const voiceAppUpdates = {};
 
           // Update name if it changed
-          if (body.name !== undefined && body.name !== existingFlow.name) {
+          // The installer looks up its managed application by deployment name.
+          const managed = existingFlow.telnyx_voice_app_id === process.env.TELNYX_DEFAULT_FLOW_VOICE_APP_ID;
+          if (!managed && body.name !== undefined && body.name !== existingFlow.name) {
             // Ensure name is unique for Telnyx by appending a portion of the flow ID
             voiceAppUpdates.application_name = `${body.name} (${flowId.substring(
               0,
@@ -173,7 +185,7 @@ async function PUT_handler(request, { params }, authz) {
           // Preserve a configured application subdomain. DEV and PROD may
           // share the same flow ID while intentionally using different SIP URIs.
           const application = await getVoiceApplication(existingFlow.telnyx_voice_app_id);
-          if (!application.sip_subdomain) voiceAppUpdates.sip_subdomain = flowId;
+          Object.assign(voiceAppUpdates, missingSipRoute(application));
           if (Object.keys(voiceAppUpdates).length) {
             await updateVoiceApplication(existingFlow.telnyx_voice_app_id, voiceAppUpdates);
           }
