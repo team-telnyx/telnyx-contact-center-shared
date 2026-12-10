@@ -6,6 +6,11 @@ variable "region" {
   type = string
 }
 
+variable "db_instance_name" {
+  type    = string
+  default = null
+}
+
 variable "deployment_name" {
   type = string
 }

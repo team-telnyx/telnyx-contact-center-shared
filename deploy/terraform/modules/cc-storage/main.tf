@@ -22,7 +22,7 @@ resource "random_id" "bucket_suffix" {
 }
 
 resource "aws_s3_bucket" "main" {
-  bucket = "${local.name_prefix}-${random_id.bucket_suffix.hex}"
+  bucket = var.bucket_name != null ? var.bucket_name : "${local.name_prefix}-${random_id.bucket_suffix.hex}"
   tags   = merge(local.common_tags, { Name = "${local.name_prefix}-storage" })
 
   # Versioning is enabled below (call recordings/media are worth protecting

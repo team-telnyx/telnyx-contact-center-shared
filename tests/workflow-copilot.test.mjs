@@ -63,6 +63,44 @@ original.stages[0] = {
 const draftOf = (...items) =>
   applyWorkflowPlan({ prompt: "Build" }, plan(...items)).draft;
 
+test("Password reset preserves supplied metadata for new and saved empty workflows", () => {
+  const reply = {
+    ...plan(slot),
+    name: "Safe Password Reset",
+    category: "IT",
+    description: "Reset securely",
+  };
+  for (const id of [undefined, randomUUID()]) {
+    const workflow = {
+      id,
+      name: "IT Helpdesk",
+      category: "Support",
+      description: "Internal help",
+      stages: [],
+    };
+    const { draft } = applyWorkflowPlan({ workflow, templateId: "it1" }, reply);
+    for (const key of ["name", "category", "description"])
+      assert.equal(draft[key], workflow[key]);
+    const again = applyWorkflowPlan(
+      { workflow: draft },
+      {
+        message: "Update",
+        name: "Changed",
+        category: "Changed",
+        stages: [{ ref: "s0", items: ["i0_0"] }],
+      },
+    );
+    assert.equal(again.draft.name, workflow.name);
+    assert.equal(again.draft.category, workflow.category);
+  }
+  const { draft } = applyWorkflowPlan(
+    { workflow: { name: "  ", category: "", stages: [] } },
+    reply,
+  );
+  assert.equal(draft.name, reply.name);
+  assert.equal(draft.category, reply.category);
+});
+
 test("all locales offer 25 distinct requests across five groups", () => {
   for (const { id } of UI_LOCALES) {
     const ui = JSON.parse(

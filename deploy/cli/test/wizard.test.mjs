@@ -1,4 +1,5 @@
 import assert from 'node:assert';
+import { trackedCloudPlan } from './cloud-name-fixtures.mjs';
 import { describe, it, beforeEach, afterEach } from 'node:test';
 import { mkdtemp, rm, writeFile, mkdir, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -1333,6 +1334,7 @@ describe('wizard.mjs — runWizard (full local flow, mocked exec/fetch)', () => 
       if (cmd === 'aws' && args[0] === 'iam') return { stdout: JSON.stringify({ EvaluationResults: [] }) };
       if (cmd === 'terraform' && args[0] === 'init') return { stdout: '' };
       if (cmd === 'terraform' && args[0] === 'plan') return { stdout: 'Plan: 12 to add, 0 to change, 0 to destroy.\n' };
+      if (cmd === 'terraform' && args[0] === 'show') return trackedCloudPlan('aws', 'cc-main-abcd1234');
       if (cmd === 'terraform' && args[0] === 'output') {
         return {
           stdout: JSON.stringify({
@@ -1340,6 +1342,7 @@ describe('wizard.mjs — runWizard (full local flow, mocked exec/fetch)', () => 
             app_url: { value: 'https://cc.example.com' },
             instance_id: { value: 'i-abc123' },
             storage_bucket: { value: 'cc-main-abcd1234' },
+            db_instance_name: { value: 'cc-main-pg' },
             db_secret_name: { value: 'cc-main/db/credentials' },
             app_env_secret_name: { value: 'cc-main/app/env' },
           }),
@@ -1455,6 +1458,7 @@ describe('wizard.mjs — runWizard (full local flow, mocked exec/fetch)', () => 
       if (cmd === 'gcloud' && args[0] === 'projects') return { stdout: JSON.stringify({ lifecycleState: 'ACTIVE' }) };
       if (cmd === 'terraform' && args[0] === 'init') return { stdout: '' };
       if (cmd === 'terraform' && args[0] === 'plan') return { stdout: 'Plan: 12 to add, 0 to change, 0 to destroy.\n' };
+      if (cmd === 'terraform' && args[0] === 'show') return trackedCloudPlan('gcp', 'cc-main-abcd1234');
       if (cmd === 'terraform' && args[0] === 'output') {
         return {
           stdout: JSON.stringify({
@@ -1463,6 +1467,7 @@ describe('wizard.mjs — runWizard (full local flow, mocked exec/fetch)', () => 
             instance_name: { value: 'cc-main-app' },
             instance_id: { value: '123456789' },
             storage_bucket: { value: 'cc-main-abcd1234' },
+            db_instance_name: { value: 'cc-main-pg' },
             db_secret_name: { value: 'projects/1/secrets/cc-main-db-credentials' },
             app_env_secret_name: { value: 'projects/1/secrets/cc-main-app-env' },
             storage_hmac_secret_name: { value: 'projects/1/secrets/cc-main-storage-hmac' },
@@ -1583,6 +1588,7 @@ describe('wizard.mjs — runWizard (full local flow, mocked exec/fetch)', () => 
       if (cmd === 'gcloud' && args[0] === 'projects') return { stdout: JSON.stringify({ lifecycleState: 'ACTIVE' }) };
       if (cmd === 'terraform' && args[0] === 'init') return { stdout: '' };
       if (cmd === 'terraform' && args[0] === 'plan') return { stdout: 'Plan: 20 to add, 0 to change, 0 to destroy.\n' };
+      if (cmd === 'terraform' && args[0] === 'show') return trackedCloudPlan('gcp', 'cc-main-abcd1234');
       if (cmd === 'terraform' && args[0] === 'output') {
         return {
           stdout: JSON.stringify({
@@ -1591,6 +1597,7 @@ describe('wizard.mjs — runWizard (full local flow, mocked exec/fetch)', () => 
             instance_name: { value: 'cc-main-app' },
             instance_id: { value: '123456789' },
             storage_bucket: { value: 'cc-main-abcd1234' },
+            db_instance_name: { value: 'cc-main-pg' },
             db_secret_name: { value: 'projects/1/secrets/cc-main-db-credentials' },
             app_env_secret_name: { value: 'projects/1/secrets/cc-main-app-env' },
             storage_hmac_secret_name: { value: 'projects/1/secrets/cc-main-storage-hmac' },
@@ -1720,6 +1727,7 @@ describe('wizard.mjs — runWizard (full local flow, mocked exec/fetch)', () => 
       }
       if (cmd === 'terraform' && args[0] === 'init') return { stdout: '' };
       if (cmd === 'terraform' && args[0] === 'plan') return { stdout: 'Plan: 22 to add, 0 to change, 0 to destroy.\n' };
+      if (cmd === 'terraform' && args[0] === 'show') return trackedCloudPlan('gcp', 'cc-main-abcd1234');
       if (cmd === 'terraform' && args[0] === 'output') {
         return {
           stdout: JSON.stringify({
@@ -1728,6 +1736,7 @@ describe('wizard.mjs — runWizard (full local flow, mocked exec/fetch)', () => 
             instance_name: { value: 'cc-main-app' },
             instance_id: { value: '123456789' },
             storage_bucket: { value: 'cc-main-abcd1234' },
+            db_instance_name: { value: 'cc-main-pg' },
             db_secret_name: { value: 'projects/1/secrets/cc-main-db-credentials' },
             app_env_secret_name: { value: 'projects/1/secrets/cc-main-app-env' },
             storage_hmac_secret_name: { value: 'projects/1/secrets/cc-main-storage-hmac' },
@@ -1857,6 +1866,17 @@ describe('wizard.mjs — runWizard (full local flow, mocked exec/fetch)', () => 
       }
       if (cmd === 'terraform' && args[0] === 'init') return { stdout: '' };
       if (cmd === 'terraform' && args[0] === 'plan') return { stdout: 'Plan: 27 to add, 0 to change, 0 to destroy.\n' };
+      if (cmd === 'terraform' && args[0] === 'show') return { stdout: JSON.stringify({ resource_changes: [{
+        address: 'module.secrets.azurerm_key_vault.main',
+        change: { actions: ['create'], after: { name: 'cc-main-kv' } },
+      }, {
+        address: 'module.storage.azurerm_storage_account.main',
+        change: { actions: ['create'], after: { name: 'ccmainaa5f' } },
+      }, {
+        address: 'module.database.azurerm_postgresql_flexible_server.main',
+        change: { actions: ['create'], after: { name: 'cc-main-pg' } },
+      }] }) };
+      if (cmd === 'az' && args[0] === 'rest') return { stdout: '{"nameAvailable":true}' };
       if (cmd === 'terraform' && args[0] === 'output') {
         return {
           stdout: JSON.stringify({
@@ -1868,6 +1888,7 @@ describe('wizard.mjs — runWizard (full local flow, mocked exec/fetch)', () => 
             key_vault_name: { value: 'cc-main-kv' },
             app_env_secret_name: { value: 'cc-main-app-env' },
             storage_account_name: { value: 'ccmainaa5f' },
+            db_server_name: { value: 'cc-main-pg' },
             storage_container_name: { value: 'cc-media' },
             db_secret_name: { value: 'cc-main-db-credentials' },
           }),
@@ -1936,6 +1957,7 @@ describe('wizard.mjs — runWizard (full local flow, mocked exec/fetch)', () => 
     assert.strictEqual(result.state.infra.vmName, 'cc-main-app');
     assert.strictEqual(result.state.infra.azureResourceGroup, 'cc-main-rg');
     assert.strictEqual(result.state.infra.storageAccount, 'ccmainaa5f');
+    assert.strictEqual(result.state.infra.azureDbServerName, 'cc-main-pg');
     assert.strictEqual(result.state.steps.provision, 'done');
     assert.strictEqual(result.state.steps.summary, 'done');
     assert.ok(telnyx.state.voiceApps.length >= 1, 'Telnyx bootstrap should have created at least the main voice app');
@@ -1987,7 +2009,7 @@ describe('wizard.mjs — runWizard (full local flow, mocked exec/fetch)', () => 
         if (/enable a portainer agent/i.test(question)) return false;
         if (/front this deployment with an application gateway/i.test(question)) return true;
         if (/manage.*dns automatically in azure dns/i.test(question)) { dnsStepReached = true; return true; }
-        if (/create the resource group \+ key vault now/i.test(question)) return true;
+        if (/apply this terraform plan for key vault setup/i.test(question)) return true;
         if (/reuse it/i.test(question)) { reusePromptShown = true; return true; }
         if (/overwrite it/i.test(question)) return true;
         return true; // includes "Apply this Terraform plan?"
@@ -2078,6 +2100,22 @@ describe('wizard.mjs — runWizard (full local flow, mocked exec/fetch)', () => 
       if (cmd === 'terraform' && args[0] === 'plan') {
         return { stdout: 'Plan: 3 to add, 0 to change, 0 to destroy.\n' };
       }
+      if (cmd === 'terraform' && args[0] === 'show') {
+        const after = { name: 'cc-azure-kv' };
+        const changes = [{
+          address: 'module.secrets.azurerm_key_vault.main',
+          change: { actions: [fullStackApplied ? 'no-op' : 'create'], before: fullStackApplied ? after : null, after },
+        }];
+        if (fullStackApplied) changes.push({
+          address: 'module.storage.azurerm_storage_account.main',
+          change: { actions: ['create'], after: { name: 'ccazureaa5f' } },
+        }, {
+          address: 'module.database.azurerm_postgresql_flexible_server.main',
+          change: { actions: ['create'], after: { name: 'cc-azure-pg' } },
+        });
+        return { stdout: JSON.stringify({ resource_changes: changes }) };
+      }
+      if (cmd === 'az' && args[0] === 'rest') return { stdout: '{"nameAvailable":true}' };
       if (cmd === 'terraform' && args[0] === 'output') {
         if (!fullStackApplied) {
           // Targeted (Key Vault-only) pass output — only the two fields
@@ -2099,6 +2137,7 @@ describe('wizard.mjs — runWizard (full local flow, mocked exec/fetch)', () => 
             key_vault_name: { value: 'cc-azure-kv' },
             app_env_secret_name: { value: 'cc-azure-app-env' },
             storage_account_name: { value: 'ccazureaa5f' },
+            db_server_name: { value: 'cc-azure-pg' },
             storage_container_name: { value: 'cc-media' },
             db_secret_name: { value: 'cc-azure-db-credentials' },
             appgw_public_ip: { value: '9.9.9.9' },

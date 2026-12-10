@@ -1,16 +1,15 @@
 "use client";
 import { useEffect, useState } from "react";
+import { CircleCheck, TriangleAlert } from "lucide-react";
 import {
-  CircleCheck,
-  TriangleAlert,
-  GitBranch,
-  ListChecks,
-  SquarePen,
-  Database,
-  MessageCircle,
-  SquareCheckBig,
-  MessagesSquare,
-} from "lucide-react";
+  IconGitBranch,
+  IconCheck,
+  IconEdit,
+  IconChevronRight,
+} from "@tabler/icons-react";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import WorkflowItemFields, { WorkflowRowText } from "./WorkflowItemFields";
+import { itemFields } from "./workflow-item-fields.mjs";
 import { useUiText } from "@/components/i18n/use-ui-text";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -154,28 +153,59 @@ function Status({ bad }) {
     <CircleCheck className="size-4 shrink-0 text-emerald-600 dark:text-telnyx-green" />
   );
 }
-function Column({ title, icon: Icon, children, className = "" }) {
+function Column({
+  title,
+  icon: Icon,
+  children,
+  className = "",
+  details = false,
+}) {
   return (
-    <section
-      className={
-        "flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border bg-card shadow-sm " +
-        className
-      }
+    <Card
+      className={"flex min-h-0 min-w-0 flex-col overflow-hidden " + className}
     >
-      <h3 className="flex h-14 shrink-0 items-center gap-2 border-b px-4 text-sm font-semibold">
-        <Icon className="size-4" />
-        <span className="truncate">{title}</span>
-      </h3>
-      <div className="min-h-0 flex-1 overflow-y-auto p-2">{children}</div>
-    </section>
+      <CardHeader className="flex h-14 shrink-0 justify-center border-b px-4 py-3">
+        <CardTitle className="flex min-w-0 items-center gap-2 text-sm font-medium">
+          <Icon className="size-4 shrink-0" />
+          <span className="line-clamp-2 break-words" title={title}>
+            {title}
+          </span>
+        </CardTitle>
+      </CardHeader>
+      <CardContent
+        className={
+          "min-h-0 flex-1 overflow-y-auto " +
+          (details ? "p-0" : "space-y-1 p-2")
+        }
+      >
+        {children}
+      </CardContent>
+    </Card>
   );
 }
-function choice(active) {
+
+function PreviewRow({ active, title, subtitle, bad, onClick }) {
   return (
-    "flex w-full items-start gap-2 rounded-xl border px-2.5 py-3.5 text-left text-sm " +
-    (active
-      ? "border-emerald-500 bg-emerald-500/10"
-      : "border-transparent hover:bg-muted")
+    <button
+      type="button"
+      aria-pressed={active}
+      onClick={onClick}
+      className={
+        "flex w-full min-w-0 items-center gap-2 rounded-md p-2 text-left transition-colors " +
+        (active
+          ? "border border-telnyx-green bg-telnyx-green/10"
+          : "hover:bg-muted")
+      }
+    >
+      <Status bad={bad} />
+      <WorkflowRowText title={title} subtitle={subtitle} />
+      <IconChevronRight
+        className={
+          "size-4 shrink-0 " +
+          (active ? "text-telnyx-green" : "text-muted-foreground")
+        }
+      />
+    </button>
   );
 }
 export default function WorkflowProposal({
@@ -189,26 +219,6 @@ export default function WorkflowProposal({
   const { s, k, tab } = selection;
   const stage = draft.stages[s],
     item = stage.items[k];
-  const types = {
-    action: [SquareCheckBig, tUi("Action")],
-    slot: [Database, tUi("Data Slot")],
-    question: [MessageCircle, tUi("Question")],
-    topic: [MessagesSquare, tUi("Topic")],
-  };
-  const speaker = {
-    agent: tUi("Agent"),
-    customer: tUi("Customer"),
-    either: tUi("Either"),
-  };
-  const kind = {
-    text: tUi("Text"),
-    select: tUi("Select (options)"),
-    number: tUi("Number"),
-    email: tUi("Email"),
-    phone: tUi("Phone"),
-    date: tUi("Date"),
-    boolean: tUi("Yes/No"),
-  };
   const detail = tab === "details";
   useEffect(() => {
     if (detail)
@@ -216,37 +226,11 @@ export default function WorkflowProposal({
         .querySelector("[data-lookup]")
         ?.scrollIntoView({ block: "nearest" });
   }, [k, s, detail]);
-  const row = (name, value) =>
-    value ? (
-      <div>
-        <dt className="mb-1.5 text-xs font-medium">{name}</dt>
-        <dd className="rounded-lg border bg-muted/35 p-2 text-sm [overflow-wrap:anywhere]">
-          {value}
-        </dd>
-      </div>
-    ) : null;
-  const chips = (arr) =>
-    arr?.length ? (
-      <div className="flex flex-wrap gap-1">
-        {arr.map((v, n) => (
-          <span className="rounded-md bg-muted px-2 py-1 text-xs" key={n}>
-            {v}
-          </span>
-        ))}
-      </div>
-    ) : null;
   return (
     <div
       className="@container flex h-full min-w-0 flex-1 flex-col gap-2"
       data-workflow-preview
     >
-      <div className="flex flex-wrap items-center gap-2 text-sm">
-        <b>{draft.name}</b>
-        <span className="rounded-md border border-emerald-500 px-2 py-0.5 text-xs">
-          {locked ? tUi("Draft") : tUi("Preview changes")}
-        </span>
-        <span className="text-xs text-muted-foreground">{tUi("Inactive")}</span>
-      </div>
       <Tabs
         className="@[820px]:hidden"
         value={tab}
@@ -262,37 +246,26 @@ export default function WorkflowProposal({
           </TabsTrigger>
         </TabsList>
       </Tabs>
-      <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 @[520px]:grid-cols-[0.9fr_1.25fr] @[820px]:grid-cols-[0.9fr_1fr_1.3fr]">
+      <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 @[520px]:grid-cols-2 @[820px]:grid-cols-3">
         <Column
           title={tUi("Stages")}
-          icon={GitBranch}
+          icon={IconGitBranch}
           className={tab === "stages" ? "" : "@max-[520px]:hidden"}
         >
           {draft.stages.map((a, j) => (
-            <button
+            <PreviewRow
               key={j}
-              className={choice(s === j)}
+              active={s === j}
+              title={a.name}
+              subtitle={String(a.items.length) + tUi(" items")}
+              bad={a.items.some(needsMapping)}
               onClick={() => select({ s: j, k: 0, tab: "items" })}
-            >
-              <span className="rounded-md bg-muted px-2 py-0.5 text-xs">
-                {j + 1}
-              </span>
-              <span className="min-w-0 flex-1 break-words font-medium">
-                {a.name}
-                <span className="mt-1 block text-xs font-normal text-muted-foreground">
-                  {a.description}
-                </span>
-                <span className="mt-1 block text-xs text-muted-foreground">
-                  {tUi("Items")} · {a.items.length}
-                </span>
-              </span>
-              <Status bad={a.items.some(needsMapping)} />
-            </button>
+            />
           ))}
         </Column>
         <Column
-          title={stage.name}
-          icon={ListChecks}
+          title={tUi('Items in "{value0}"', { value0: stage.name })}
+          icon={IconCheck}
           className={
             detail
               ? "@max-[820px]:hidden"
@@ -302,85 +275,50 @@ export default function WorkflowProposal({
           }
         >
           {!stage.items.length && (
-            <p className="p-2 text-sm text-muted-foreground">
+            <p className="flex h-full items-center justify-center text-sm text-muted-foreground">
               {tUi("No items in this stage")}
             </p>
           )}
-          {stage.items.map((i, n) => {
-            const [Icon, label] = types[i.type];
-            return (
-              <button
-                key={n}
-                className={choice(n === k)}
-                onClick={() => select({ s, k: n, tab: "details" })}
-              >
-                <span className="min-w-0 flex-1 break-words font-medium">
-                  <span
-                    className={
-                      "mb-1 flex items-center gap-1 text-xs " +
-                      (i.type === "slot"
-                        ? "text-violet-600 dark:text-violet-300"
-                        : "text-emerald-700 dark:text-telnyx-green")
-                    }
-                  >
-                    <Icon className="size-3.5" />
-                    {label}
-                  </span>
-                  {i.label}
-                  <span className="mt-1 block text-xs font-normal text-muted-foreground">
-                    {i.is_required ? tUi("Required") : tUi("Optional")} ·{" "}
-                    {speaker[i.completion_trigger]}
-                  </span>
-                  <code className="text-xs font-normal text-muted-foreground">
-                    {i.slot_name}
-                  </code>
-                </span>
-                <Status bad={needsMapping(i)} />
-              </button>
-            );
-          })}
+          {stage.items.map((i, n) => (
+            <PreviewRow
+              key={n}
+              active={n === k}
+              title={i.label}
+              subtitle={i.description}
+              bad={needsMapping(i)}
+              onClick={() => select({ s, k: n, tab: "details" })}
+            />
+          ))}
         </Column>
         <Column
           title={tUi("Item Details")}
-          icon={SquarePen}
+          details
+          icon={IconEdit}
           className={detail ? "" : "@max-[820px]:hidden"}
+          key={s + "-" + k}
         >
           {item && (
-            <dl className="space-y-3 p-2" key={s + "-" + k}>
+            <>
               {item.lookup && !locked && (
-                <Mapping
-                  item={item}
-                  update={(b) => {
-                    const next = structuredClone(draft);
-                    next.stages[s].items[k].mcp_binding = b;
-                    onChange(next);
-                  }}
-                />
-              )}
-              {row(tUi("Type"), types[item.type][1])}
-              {row(tUi("Label"), item.label)}
-              {row(tUi("Description"), item.description)}
-              <div className="grid grid-cols-2 gap-2">
-                {row(
-                  tUi("Required"),
-                  item.is_required ? tUi("Yes") : tUi("No"),
-                )}
-                {row(
-                  tUi("Completion Trigger"),
-                  speaker[item.completion_trigger],
-                )}
-              </div>
-              {item.slot_name && (
-                <div className="grid grid-cols-2 gap-2">
-                  {row(tUi("Slot Name"), item.slot_name)}
-                  {row(tUi("Data Type"), kind[item.slot_type])}
+                <div className="p-4 pb-0">
+                  <Mapping
+                    item={item}
+                    update={(b) => {
+                      const next = structuredClone(draft);
+                      next.stages[s].items[k].mcp_binding = b;
+                      onChange(next);
+                    }}
+                  />
                 </div>
               )}
-              {row(tUi("Options"), chips(item.slot_options))}
-              {row(tUi("Validation"), item.slot_validation)}
-              {row(tUi("Prompt Hints"), chips(item.hints))}
-              {row(tUi("MCP Tool Binding"), item.mcp_binding?.tool_name)}
-            </dl>
+              <WorkflowItemFields form={itemFields(item)} itemId={item.id}>
+                {item.mcp_binding?.tool_name && (
+                  <p className="break-words text-sm">
+                    {tUi("MCP Tool Binding")} · {item.mcp_binding.tool_name}
+                  </p>
+                )}
+              </WorkflowItemFields>
+            </>
           )}
         </Column>
       </div>

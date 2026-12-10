@@ -15,20 +15,21 @@ const callFlowList = readFileSync(
   "utf8"
 );
 
-test("automation editors keep the Automations rail visible", () => {
-  assert.match(
-    callFlowEditor,
-    /<AutomationsSectionPage activeId="call-app-flows">/
-  );
-  assert.match(
-    workflowEditor,
-    /<AutomationsSectionPage activeId="workflows">/
-  );
-});
+const rail = readFileSync(new URL("../components/admin/AutomationsSectionNav.jsx", import.meta.url), "utf8");
+const workspace = readFileSync(new URL("../components/admin/WorkflowCopilotWorkspace.jsx", import.meta.url), "utf8");
 
-test("call flow editor relies on the rail instead of an Exit action", () => {
-  assert.doesNotMatch(callFlowEditor, />\s*Exit\s*</);
-  assert.doesNotMatch(callFlowEditor, /handleBackClick/);
+test("editor rails pin Exit above permission-gated Copilot and leave section links on lists", () => {
+  assert.match(rail, /id: "exit", label: "Exit", icon: IconLogout, tone: "exit"/);
+  assert.match(rail, /fixedItems=\{\[EXIT\]\}[\s\S]*items=\{onToggleCopilot \? \[COPILOT\] : \[\]\}/);
+  assert.match(rail, /items=\{AUTOMATION_ITEMS\}[\s\S]*screenGroup="admin.automations"/);
+  assert.doesNotMatch(rail, /Prompt templates|max-lg:hidden/);
+  for (const source of [callFlowEditor, workflowEditor, workspace]) {
+    const shells = source.match(/<AutomationsSectionPage\b[^>]+/g);
+    assert.ok(shells?.length && shells.every(shell => /\beditor\b/.test(shell)));
+    assert.doesNotMatch(source, /id:\s*"templates"/);
+  }
+  assert.match(callFlowEditor, /exitHref=\{`\/admin\/call-flows\?kind=\$\{activeFlowTab\}/);
+  assert.match(workspace, /onNavigate=\{navigate\}/);
 });
 
 test("workflow editor exposes actions in the main header without duplicate Back/name row", () => {

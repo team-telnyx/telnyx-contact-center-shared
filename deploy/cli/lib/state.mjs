@@ -104,6 +104,7 @@ export function defaultState() {
       appTargetGroupArn: null,
       streamingWsTargetGroupArn: null,
       storageBucket: null,
+      dbInstanceName: null,
       dbSecretName: null,
       appEnvSecretName: null,
       // AWS single-node only — null until runAwsDnsStep resolves it (true = ALB +
@@ -196,6 +197,7 @@ export function defaultState() {
       // instanceName field has over instanceIds[0]).
       vmName: null,
       keyVaultName: null,
+      azureDbServerName: null,
       // Azure Blob Storage equivalent of storageBucket — kept as a
       // separate field (not reusing storageBucket) since Storage Account
       // name and Container name are two distinct Azure identifiers (see
@@ -385,7 +387,11 @@ export function hasIncompleteDeployment(state) {
  * user to recognize "yes, that's the run that crashed" versus "no, start over".
  */
 export function describeIncompleteDeployment(state, orderedSteps = DEFAULT_ORDERED_STEPS) {
-  const pending = nextPendingStep(state, orderedSteps) || 'summary';
+  const relevantSteps = state.target === 'local' ? orderedSteps : orderedSteps.filter(step => step !== 'port-conflict');
+  let pending = nextPendingStep(state, relevantSteps) || 'summary';
+  if (state.target === 'azure' && state.infra?.lbEnabled && !state.infra.keyVaultName && isStepDone(state, 'preflight')) {
+    pending = 'Azure Key Vault bootstrap';
+  }
   const when = state.updatedAt ? new Date(state.updatedAt).toLocaleString() : 'an earlier run';
   const doneParts = [];
   if (state.telnyx?.subSteps) {

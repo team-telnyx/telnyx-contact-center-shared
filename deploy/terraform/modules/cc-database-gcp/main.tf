@@ -1,5 +1,6 @@
 locals {
-  name_prefix = var.deployment_name
+  name_prefix   = var.deployment_name
+  instance_name = coalesce(var.db_instance_name, "${var.deployment_name}-pg")
   common_labels = merge({
     deployment = var.deployment_name
     managed-by = "terraform"
@@ -31,7 +32,7 @@ resource "random_password" "db" {
 # gcp/single-node/main.tf) to force the ordering explicitly.
 
 resource "google_sql_database_instance" "main" {
-  name                = "${local.name_prefix}-pg"
+  name                = local.instance_name
   project             = var.project_id
   region              = var.region
   database_version    = var.db_version
@@ -74,7 +75,7 @@ resource "google_sql_database_instance" "main" {
       value = "300"
     }
 
-    user_labels = merge(local.common_labels, { name = "${local.name_prefix}-pg" })
+    user_labels = merge(local.common_labels, { name = local.instance_name })
   }
 
   lifecycle {

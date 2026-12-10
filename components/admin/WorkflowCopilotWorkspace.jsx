@@ -3,7 +3,6 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   MessageCircle,
-  BookOpen,
   Eraser,
   X,
   Check,
@@ -19,6 +18,7 @@ import {
 import { AutomationsSectionPage } from "./AutomationsSectionNav";
 import WorkflowProposal from "./WorkflowProposal";
 import { workflowPromptGroups } from "./workflow-copilot-prompts.mjs";
+import { PromptTemplateSheet } from "@/components/ui/prompt-template-sheet";
 import { BuilderComposer } from "@/components/ui/builder-composer";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarImage } from "@/components/ui/avatar";
@@ -74,7 +74,6 @@ export default function WorkflowCopilotWorkspace({
     can("workflows:ai") &&
     can(existing ? "workflows:update" : "workflows:create");
   const [open, setOpen] = useState(false),
-    [library, setLibrary] = useState(false),
     [model, setModel] = useState(""),
     [prompt, setPrompt] = useState(""),
     [messages, setMessages] = useState([]),
@@ -123,10 +122,14 @@ export default function WorkflowCopilotWorkspace({
       ),
     ) || [];
   const add = (m) => setMessages((prev) => [...prev, m]);
-  const review = !!draft;
+  const exitWarning = draft
+    ? tUi("Discard the unsaved workflow proposal?")
+    : !existing && (workflow.name || workflow.description || workflow.category)
+      ? tUi("You have unsaved changes. Are you sure you want to leave? All unsaved changes will be lost.")
+      : null;
   useEffect(() => {
-    onReview(review);
-  }, [review, onReview]);
+    onReview(draft ? { name: draft.name, proposal: !!proposal } : null);
+  }, [draft, proposal, onReview]);
   useEffect(() => () => pending.current?.abort(), []);
   useEffect(() => {
     if (!open) return;
@@ -145,7 +148,7 @@ export default function WorkflowCopilotWorkspace({
     if (log.current) log.current.scrollTop = log.current.scrollHeight;
   }, [open, messages, busy, proposal, applied]);
   useEffect(() => {
-    if (!review) return;
+    if (!exitWarning) return;
     const guard = (e) => {
       e.preventDefault();
       e.returnValue = "";
@@ -173,7 +176,7 @@ export default function WorkflowCopilotWorkspace({
         (url.pathname === location.pathname && url.search === location.search)
       )
         return;
-      if (!window.confirm(tUi("Discard the unsaved workflow proposal?"))) {
+      if (!window.confirm(exitWarning)) {
         e.preventDefault();
         e.stopPropagation();
       }
@@ -184,22 +187,7 @@ export default function WorkflowCopilotWorkspace({
       window.removeEventListener("beforeunload", guard);
       document.removeEventListener("click", guardLink, true);
     };
-  }, [review, tUi]);
-  const editorTools = enabled
-    ? {
-        items: [
-          { id: "copilot", label: "AI Copilot", icon: MessageCircle },
-          { id: "templates", label: "Prompt templates", icon: BookOpen },
-        ],
-        activeId: open ? "copilot" : null,
-        onSelect: (id) => {
-          if (id === "templates") {
-            setLibrary(true);
-            setOpen(true);
-          } else setOpen((v) => !v);
-        },
-      }
-    : undefined;
+  }, [exitWarning]);
   function chooseTemplate(text) {
     const suffix = lastTemplate.current;
     const prefix = (
@@ -209,7 +197,6 @@ export default function WorkflowCopilotWorkspace({
     ).trimEnd();
     lastTemplate.current = text;
     setPrompt(prefix ? prefix + "\n" + text : text);
-    setLibrary(false);
     requestAnimationFrame(() => input.current?.focus());
   }
   function discard() {
@@ -309,17 +296,19 @@ export default function WorkflowCopilotWorkspace({
       setPrevious(null);
       onReview(false);
       if (id === workflow.id) {
-        await onSaved();
+        await onSaved(selection);
         setSaving(false);
         add({ text: tUi("Draft saved.") });
-      } else router.push("/admin/workflows/" + id);
+      } else {
+        router.push(`/admin/workflows/${id}?focus=${selection.s}.${selection.k}`);
+      }
     } catch (err) {
       add({ error: true, text: err.message });
       setSaving(false);
     }
   }
   const navigate = (href) => {
-    if (!draft || window.confirm(tUi("Discard the unsaved workflow proposal?")))
+    if (!exitWarning || window.confirm(exitWarning))
       onNavigate ? onNavigate(href) : router.push(href);
   };
   const action = (Icon, title, fn, disabled = false) => (
@@ -338,7 +327,9 @@ export default function WorkflowCopilotWorkspace({
   return (
     <AutomationsSectionPage
       activeId="workflows"
-      editorTools={editorTools}
+      editor
+      copilotOpen={open}
+      onToggleCopilot={enabled ? () => setOpen(value => !value) : undefined}
       onNavigate={navigate}
     >
       <div className="relative flex h-full min-h-0 min-w-0 gap-3">
@@ -347,17 +338,6 @@ export default function WorkflowCopilotWorkspace({
             "min-h-0 min-w-0 flex-1 flex-col " + (draft ? "hidden" : "flex")
           }
         >
-          {enabled && (
-            <Button
-              size="sm"
-              className="mb-2 self-start lg:hidden"
-              variant="outline"
-              onClick={() => setOpen(true)}
-            >
-              <MessageCircle />
-              {tUi("AI Copilot")}
-            </Button>
-          )}
           {children}
         </div>
         {draft && (
@@ -397,9 +377,7 @@ export default function WorkflowCopilotWorkspace({
                   {draft?.name || workflow.name || tUi("Agent Assist")}
                 </p>
               </div>
-              {action(BookOpen, tUi("Prompt templates"), () =>
-                setLibrary(true),
-              )}
+              <PromptTemplateSheet title={tUi("Workflow")} groups={groups} icons={groupIcons} onChoose={chooseTemplate} input={input} />
               {action(
                 Eraser,
                 tUi("Clear conversation"),
@@ -574,8 +552,6 @@ export default function WorkflowCopilotWorkspace({
             <BuilderComposer
               {...{
                 open,
-                library,
-                setLibrary,
                 groups,
                 groupIcons,
                 chooseTemplate,
@@ -590,7 +566,6 @@ export default function WorkflowCopilotWorkspace({
                 pending,
               }}
               canSelectModel={can("ai_models:read")}
-              title={tUi("Workflow")}
               disabled={saving || blocked}
               id="workflow-copilot-prompt"
               placeholder={tUi("Describe the workflow or ask for a change…")}

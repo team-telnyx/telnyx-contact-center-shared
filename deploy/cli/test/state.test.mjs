@@ -10,6 +10,7 @@ import {
   markStep,
   isStepDone,
   nextPendingStep,
+  describeIncompleteDeployment,
   STATE_VERSION,
 } from '../lib/state.mjs';
 
@@ -89,6 +90,18 @@ describe('state.mjs', () => {
     state = markStep(state, 'size', 'skipped');
     state = markStep(state, 'region', 'done');
     assert.strictEqual(nextPendingStep(state, order), null);
+  });
+
+  it('shows the pending Azure bootstrap instead of the local port conflict on resume', () => {
+    const state = defaultState();
+    state.target = 'azure';
+    for (const step of ['consent', 'target', 'size', 'region', 'params']) state.steps[step] = 'done';
+    assert.strictEqual(describeIncompleteDeployment(state).nextStep, 'preflight');
+    state.steps.preflight = 'done';
+    state.infra.lbEnabled = true;
+    assert.strictEqual(describeIncompleteDeployment(state).nextStep, 'Azure Key Vault bootstrap');
+    state.infra.keyVaultName = 'cc-main-kv';
+    assert.strictEqual(describeIncompleteDeployment(state).nextStep, 'telnyx');
   });
 
   it('resume: saved partial progress is picked up on next loadState (simulating interrupted run)', async () => {

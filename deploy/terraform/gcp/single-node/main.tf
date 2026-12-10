@@ -14,6 +14,7 @@ module "network" {
 module "database" {
   source = "../../modules/cc-database-gcp"
 
+  db_instance_name  = var.db_instance_name
   project_id        = var.project_id
   region            = var.region
   deployment_name   = var.deployment_name
@@ -33,6 +34,7 @@ module "database" {
 module "storage" {
   source = "../../modules/cc-storage-gcp"
 
+  bucket_name     = var.storage_bucket_name
   project_id      = var.project_id
   deployment_name = var.deployment_name
   location        = var.region

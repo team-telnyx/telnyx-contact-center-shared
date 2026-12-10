@@ -25,6 +25,7 @@ module "network" {
 module "secrets" {
   source = "../../modules/cc-secrets-azure"
 
+  key_vault_name      = var.key_vault_name
   resource_group_name = azurerm_resource_group.main.name
   location            = var.location
   deployment_name     = var.deployment_name
@@ -33,6 +34,7 @@ module "secrets" {
 module "database" {
   source = "../../modules/cc-database-azure"
 
+  db_server_name      = var.db_server_name
   resource_group_name = azurerm_resource_group.main.name
   location            = var.location
   deployment_name     = var.deployment_name
@@ -68,12 +70,13 @@ module "database" {
 module "storage" {
   source = "../../modules/cc-storage-azure"
 
-  resource_group_name = azurerm_resource_group.main.name
-  location            = var.location
-  deployment_name     = var.deployment_name
-  key_vault_id        = module.secrets.key_vault_id
-  domain              = var.domain
-  uploader_object_id  = var.uploader_object_id
+  storage_account_name = var.storage_account_name
+  resource_group_name  = azurerm_resource_group.main.name
+  location             = var.location
+  deployment_name      = var.deployment_name
+  key_vault_id         = module.secrets.key_vault_id
+  domain               = var.domain
+  uploader_object_id   = var.uploader_object_id
 
   # Same cross-module RBAC-propagation dependency as module.database above:
   # this module's azurerm_key_vault_secret.storage_connection_string needs

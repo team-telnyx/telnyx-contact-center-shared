@@ -44,7 +44,16 @@ async function GET_handler(request) {
     const { searchParams } = new URL(request.url);
     const includeStages = searchParams.get("includeStages") === "true";
     const category = searchParams.get("category");
-    const isActive = searchParams.get("isActive");
+    const isActive = searchParams.get("isActive") ?? searchParams.get("active");
+    const search = searchParams.get("q")?.trim();
+    // Selectors and exports that omit paging still need the entire result.
+    const paged = searchParams.has("page") || searchParams.has("pageSize");
+    const pageSize = Number(searchParams.get("pageSize") ?? 10);
+    const requestedPage = Number(searchParams.get("page") ?? 1);
+    if (paged && (!Number.isSafeInteger(requestedPage) || requestedPage < 1 ||
+        !Number.isInteger(pageSize) || pageSize < 1 || pageSize > 100)) {
+      return NextResponse.json({ error: "Invalid pagination" }, { status: 400 });
+    }
 
     let query = `
       SELECT 
@@ -63,23 +72,34 @@ async function GET_handler(request) {
          WHERE s.workflow_id = w.id) as items_count
       FROM aa_workflows w
       LEFT JOIN users u ON w.created_by = u.id
-      WHERE 1=1
     `;
 
     const params = [];
-    let paramIndex = 1;
+    const conditions = [];
 
     if (category) {
-      query += ` AND w.category = $${paramIndex++}`;
-      params.push(category);
+      conditions.push(`w.category = $${params.push(category)}`);
     }
 
-    if (isActive !== null && isActive !== undefined) {
-      query += ` AND w.is_active = $${paramIndex++}`;
-      params.push(isActive === "true");
+    if (isActive === "true" || isActive === "false") {
+      conditions.push(`w.is_active = $${params.push(isActive === "true")}`);
     }
-
-    query += " ORDER BY w.created_at DESC";
+    if (search) {
+      const term = `$${params.push(search)}`;
+      conditions.push(`(strpos(lower(w.name), lower(${term})) > 0 OR strpos(lower(w.description), lower(${term})) > 0)`);
+    }
+    const where = conditions.length ? " WHERE " + conditions.join(" AND ") : "";
+    query += where + " ORDER BY w.created_at DESC, w.id DESC";
+    let pagination;
+    if (paged) {
+      const { rows: [summary] } = await pool.query(
+        `SELECT count(*)::int AS total,
+          ARRAY(SELECT DISTINCT category FROM aa_workflows WHERE category <> '' ORDER BY category) AS categories
+         FROM aa_workflows w${where}`, params);
+      const page = Math.min(requestedPage, Math.max(1, Math.ceil(summary.total / pageSize)));
+      pagination = { ...summary, page, pageSize };
+      query += ` LIMIT $${params.push(pageSize)} OFFSET $${params.push((page - 1) * pageSize)}`;
+    }
 
     const { rows: workflows } = await pool.query(query, params);
 
@@ -109,7 +129,8 @@ async function GET_handler(request) {
     return NextResponse.json({
       ok: true,
       workflows,
-      count: workflows.length,
+      count: pagination?.total ?? workflows.length,
+      ...pagination,
     });
   } catch (error) {
     workflowLogger.error("admin_workflow_error", { ...agentAssistRuntimePayload({ workflowId: typeof workflowId !== "undefined" ? workflowId : undefined, stageId: typeof stageId !== "undefined" ? stageId : undefined, itemId: typeof itemId !== "undefined" ? itemId : undefined, error: typeof error !== "undefined" ? error : typeof err !== "undefined" ? err : typeof syncErr !== "undefined" ? syncErr : undefined }) });

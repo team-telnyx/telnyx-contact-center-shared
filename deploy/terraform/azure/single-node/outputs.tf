@@ -34,6 +34,10 @@ output "resource_group_name" {
   value = azurerm_resource_group.main.name
 }
 
+output "db_server_name" {
+  value = module.database.db_server_name
+}
+
 output "db_fqdn" {
   value = module.database.db_fqdn
 }

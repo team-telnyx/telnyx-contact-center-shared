@@ -13,6 +13,24 @@ variable "deployment_name" {
   type        = string
 }
 
+variable "key_vault_name" {
+  description = "Optional globally unique vault name selected by the wizard when the deployment-based name is taken."
+  type        = string
+  default     = null
+}
+
+variable "storage_account_name" {
+  description = "Optional globally unique storage account name selected by the wizard."
+  type        = string
+  default     = null
+}
+
+variable "db_server_name" {
+  description = "Optional globally unique PostgreSQL Flexible Server name selected by the wizard."
+  type        = string
+  default     = null
+}
+
 variable "domain" {
   description = "Public domain for the app (e.g. \"cc.example.com\"), or empty string when no domain is configured yet. When lb_enabled=false (default), there is no Application Gateway — the app is reached directly over plain HTTP on the instance's public IP; the operator's own DNS/reverse-proxy/CDN is responsible for HTTPS, same as the AWS no-ALB / GCP no-LB path. When lb_enabled=true, this is REQUIRED."
   type        = string

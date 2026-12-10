@@ -10,6 +10,16 @@ variable "deployment_name" {
   type = string
 }
 
+variable "db_server_name" {
+  type    = string
+  default = null
+
+  validation {
+    condition     = var.db_server_name == null || can(regex("^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$", var.db_server_name))
+    error_message = "PostgreSQL server names must contain 3–63 lowercase letters, digits or hyphens and start and end with a letter or digit."
+  }
+}
+
 variable "db_subnet_id" {
   description = "Delegated subnet id for private VNet-integrated access (cc-network-azure's db_subnet_id output)."
   type        = string

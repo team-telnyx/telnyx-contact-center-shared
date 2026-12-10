@@ -1,5 +1,6 @@
 locals {
-  name_prefix = var.deployment_name
+  name_prefix   = var.deployment_name
+  instance_name = coalesce(var.db_instance_name, "${var.deployment_name}-pg")
   common_tags = merge({
     Name       = var.deployment_name
     Deployment = var.deployment_name
@@ -41,7 +42,7 @@ resource "aws_db_parameter_group" "pg17" {
 }
 
 resource "aws_db_instance" "main" {
-  identifier     = "${local.name_prefix}-pg"
+  identifier     = local.instance_name
   engine         = "postgres"
   engine_version = var.db_engine_version
   instance_class = var.db_instance_class
@@ -66,20 +67,20 @@ resource "aws_db_instance" "main" {
   # account — that's not appropriate for an external user's own AWS account).
   publicly_accessible = false
 
-  backup_retention_period  = var.backup_retention_days
-  skip_final_snapshot      = var.skip_final_snapshot
+  backup_retention_period = var.backup_retention_days
+  skip_final_snapshot     = var.skip_final_snapshot
   # Static identifier (no timestamp()) so `terraform plan` doesn't show a
   # perpetual diff. If you destroy+recreate a deployment with the same name
   # more than once, delete the previous final snapshot manually first
   # (`aws rds delete-db-snapshot --db-snapshot-identifier <name>-pg-final`).
-  final_snapshot_identifier = var.skip_final_snapshot ? null : "${local.name_prefix}-pg-final"
-  deletion_protection      = false
-  apply_immediately        = true
+  final_snapshot_identifier = var.skip_final_snapshot ? null : "${local.instance_name}-final"
+  deletion_protection       = false
+  apply_immediately         = true
 
   performance_insights_enabled = true
   auto_minor_version_upgrade   = true
 
-  tags = merge(local.common_tags, { Name = "${local.name_prefix}-pg" })
+  tags = merge(local.common_tags, { Name = local.instance_name })
 }
 
 # Secrets Manager: full connection string + individual fields. This secret is

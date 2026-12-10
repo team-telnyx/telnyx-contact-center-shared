@@ -2,6 +2,7 @@ import { execFile as execFileCb, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { failedCloudApply, planCloudNames } from './cloud-names.mjs';
 import {
   writeTfvars, terraformInit, terraformPlan, terraformApply, terraformDestroy, terraformOutputs, terraformVersion,
   createTerraformLineFilter,
@@ -122,6 +123,8 @@ export async function writeAwsTfvars({
   const commonVars = {
     region: state.region,
     deployment_name: state.deploymentName,
+    storage_bucket_name: state.infra?.storageBucket || null,
+    db_instance_name: state.infra?.dbInstanceName || null,
     domain: state.domain || '',
     admin_ssh_cidrs: state.awsAdminSshCidrs || [],
     portainer_agent_enabled: Boolean(state.portainer?.agentEnabled),
@@ -217,10 +220,13 @@ export async function provisionAwsInfra({
   const planStep = (io.longStep || io.step)('Running terraform plan...');
   let plan;
   try {
-    plan = await terraformPlan({ cwd: root, execImpl });
+    plan = await planCloudNames({ target: 'aws', state, cwd: root, execImpl, fetchImpl, step: planStep });
     planStep.succeed(`Plan ready: ${plan.summary ? `${plan.summary.toAdd} to add, ${plan.summary.toChange} to change, ${plan.summary.toDestroy} to destroy` : 'see output'}`);
   } catch (err) {
-    planStep.fail(`terraform plan failed: ${err.message}`);
+    const hint = /No valid credential sources found/i.test(err.message)
+      ? '\nIf aws sts get-caller-identity succeeds after aws login, select a separate AWS profile with credential_process as described in deploy/README.md.'
+      : '';
+    planStep.fail(`terraform plan failed: ${err.message}${hint}`);
     return { state, aborted: true };
   }
 
@@ -245,8 +251,7 @@ export async function provisionAwsInfra({
     });
     applyStep.succeed('Infrastructure created');
   } catch (err) {
-    applyStep.fail(`terraform apply failed: ${err.message}`);
-    return { state, aborted: true };
+    return failedCloudApply({ target: 'aws', state, cwd: root, execImpl, step: applyStep, err });
   }
 
   const outputs = await terraformOutputs({ cwd: root, execImpl });
@@ -265,6 +270,7 @@ export async function provisionAwsInfra({
       appTargetGroupArn: outputs.app_target_group_arn || null,
       streamingWsTargetGroupArn: outputs.streaming_ws_target_group_arn || null,
       storageBucket: outputs.storage_bucket || null,
+      dbInstanceName: outputs.db_instance_name || null,
       dbSecretName: outputs.db_secret_name || null,
       appEnvSecretName: outputs.app_env_secret_name || null,
     },
@@ -377,10 +383,11 @@ export async function provisionAwsInfra({
   // Build + ship + deploy the image.
   const repoRoot = REPO_ROOT_FROM_DEPLOY_DIR(deployDir);
   const imageTag = `telnyx-contact-center:${state.deploymentName}-${Date.now().toString(36)}`;
-  const buildStep = (io.longStep || io.step)('Building Docker image locally (first build can take 1-3 min)...', { timeoutMs: 5 * 60_000 });
+  const buildStep = (io.longStep || io.step)('Building and packaging the Docker image locally...');
   let artifact;
   try {
     artifact = await buildAndPackageImage({
+      onProgress: message => buildStep.info?.(message),
       repoRoot, imageTag, outDir: repoRoot, execImpl,
       buildArgs: {
         NEXT_PUBLIC_BASE_URL: nextState.infra.appUrl,
@@ -389,7 +396,7 @@ export async function provisionAwsInfra({
     });
     buildStep.succeed('Image built and packaged');
   } catch (err) {
-    buildStep.fail(`Docker build failed: ${err.message}`);
+    buildStep.fail(`Docker image build or packaging failed: ${err.message}`);
     return { state: nextState, aborted: true };
   }
 
@@ -546,10 +553,11 @@ export async function redeployAwsApp({
 
   const repoRoot = REPO_ROOT_FROM_DEPLOY_DIR(deployDir);
   const imageTag = `telnyx-contact-center:${state.deploymentName}-${Date.now().toString(36)}`;
-  const buildStep = (io.longStep || io.step)('Building Docker image locally (first build can take 1-3 min)...', { timeoutMs: 5 * 60_000 });
+  const buildStep = (io.longStep || io.step)('Building and packaging the Docker image locally...');
   let artifact;
   try {
     artifact = await buildAndPackageImage({
+      onProgress: message => buildStep.info?.(message),
       repoRoot, imageTag, outDir: repoRoot, execImpl,
       // Every NEXT_PUBLIC_* var the Dockerfile declares as a build ARG
       // (docker/production/Dockerfile: BASE_URL, RECAPTCHA_SITE_KEY,
@@ -574,7 +582,7 @@ export async function redeployAwsApp({
     });
     buildStep.succeed('Image built and packaged');
   } catch (err) {
-    buildStep.fail(`Docker build failed: ${err.message}`);
+    buildStep.fail(`Docker image build or packaging failed: ${err.message}`);
     return { aborted: true };
   }
 
