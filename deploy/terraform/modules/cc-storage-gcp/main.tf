@@ -28,7 +28,7 @@ locals {
 # module (media/ | logs/ | deploy-artifacts/ prefixes in a single bucket)
 # rather than three separate buckets — simpler IAM, simpler teardown.
 resource "google_storage_bucket" "main" {
-  name     = "${local.name_prefix}-${random_id.bucket_suffix.hex}"
+  name     = var.bucket_name != null ? var.bucket_name : "${local.name_prefix}-${random_id.bucket_suffix.hex}"
   project  = var.project_id
   location = var.location
 

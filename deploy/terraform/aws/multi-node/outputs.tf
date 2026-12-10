@@ -30,6 +30,10 @@ output "app_env_secret_name" {
   value = module.secrets.app_env_secret_name
 }
 
+output "db_instance_name" {
+  value = module.database.db_instance_name
+}
+
 output "storage_bucket" {
   value = module.storage.bucket_name
 }

@@ -10,6 +10,16 @@ variable "deployment_name" {
   type = string
 }
 
+variable "storage_account_name" {
+  type    = string
+  default = null
+
+  validation {
+    condition     = var.storage_account_name == null || can(regex("^[a-z0-9]{3,24}$", var.storage_account_name))
+    error_message = "Storage account names must contain 3–24 lowercase letters or digits."
+  }
+}
+
 variable "key_vault_id" {
   description = "Shared per-deployment Key Vault id to write the storage connection-string secret into (cc-secrets-azure's key_vault_id output)."
   type        = string

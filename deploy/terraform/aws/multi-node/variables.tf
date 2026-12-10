@@ -6,6 +6,18 @@ variable "deployment_name" {
   type = string
 }
 
+variable "storage_bucket_name" {
+  description = "Bucket name checked by the wizard. Direct Terraform runs default to the module's random suffix."
+  type        = string
+  default     = null
+}
+
+variable "db_instance_name" {
+  description = "Optional database instance name selected by the wizard on a name conflict."
+  type        = string
+  default     = null
+}
+
 variable "domain" {
   description = "Public domain for the app (REQUIRED for multi-node/HA — see plan §4c, ALB+ACM always needs a real domain)."
   type        = string

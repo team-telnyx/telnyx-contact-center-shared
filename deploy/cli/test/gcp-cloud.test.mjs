@@ -1,4 +1,5 @@
 import assert from 'node:assert';
+import { trackedCloudPlan } from './cloud-name-fixtures.mjs';
 import { describe, it } from 'node:test';
 import { mkdtemp, rm, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -284,6 +285,7 @@ describe('gcp-cloud.mjs — provisionGcpInfra', () => {
   function baseExecImpl({ repoRoot } = {}) {
     return async (cmd, args) => {
       if (cmd === 'terraform' && args[0] === 'init') return { stdout: '' };
+      if (cmd === 'terraform' && args[0] === 'show') return trackedCloudPlan('gcp');
       if (cmd === 'terraform' && args[0] === 'output') {
         const outputs = {
           public_ip: { value: '1.2.3.4' },
@@ -291,6 +293,7 @@ describe('gcp-cloud.mjs — provisionGcpInfra', () => {
           instance_name: { value: 'cc-main-app' },
           instance_id: { value: '123456789' },
           storage_bucket: { value: 'cc-main-abcd' },
+          db_instance_name: { value: 'cc-main-pg' },
           db_secret_name: { value: 'projects/1/secrets/cc-main-db-credentials' },
           app_env_secret_name: { value: 'projects/1/secrets/cc-main-app-env' },
           storage_hmac_secret_name: { value: 'projects/1/secrets/cc-main-storage-hmac' },
@@ -341,6 +344,7 @@ describe('gcp-cloud.mjs — provisionGcpInfra', () => {
     const execImpl = async (cmd, args) => {
       if (args[0] === 'init') return { stdout: '' };
       if (args[0] === 'plan') return { stdout: 'Plan: 8 to add, 0 to change, 0 to destroy.\n' };
+      if (cmd === 'terraform' && args[0] === 'show') return trackedCloudPlan('gcp');
       throw new Error(`should not reach apply: ${args.join(' ')}`);
     };
     const io = makeIo({ confirm: async () => false });
@@ -366,6 +370,7 @@ describe('gcp-cloud.mjs — provisionGcpInfra', () => {
       deployDir, execImpl, spawnImpl: fakeSpawnFactory(), sleep: async () => {},
     });
     assert.strictEqual(result.aborted, false);
+    assert.strictEqual(result.state.infra.dbInstanceName, 'cc-main-pg');
     assert.strictEqual(result.state.infra.publicIp, '1.2.3.4');
     assert.strictEqual(result.state.infra.instanceName, 'cc-main-app');
     assert.strictEqual(result.state.infra.appEnvSecretName, 'projects/1/secrets/cc-main-app-env');
@@ -495,6 +500,7 @@ describe('gcp-cloud.mjs — provisionGcpInfra', () => {
             instance_name: { value: 'cc-main-app' },
             instance_id: { value: '123456789' },
             storage_bucket: { value: 'cc-main-abcd' },
+            db_instance_name: { value: 'cc-main-pg' },
             db_secret_name: { value: 'projects/1/secrets/cc-main-db-credentials' },
             app_env_secret_name: { value: 'projects/1/secrets/cc-main-app-env' },
             storage_hmac_secret_name: { value: 'projects/1/secrets/cc-main-storage-hmac' },

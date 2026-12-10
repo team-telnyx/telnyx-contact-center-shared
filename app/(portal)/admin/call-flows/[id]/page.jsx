@@ -1,5 +1,5 @@
 "use client";
-import { MessageCircle, BookOpen, ChevronsLeft, CircleCheck, TriangleAlert } from "lucide-react";
+import { CircleCheck, TriangleAlert } from "lucide-react";
 import { FlowCopilotPanel } from "@/components/flows/FlowCopilotPanel";
 import AiDecisionNodeEditor from "@/components/voice-flow/AiDecisionNodeEditor";
 import {useAuth} from "@/components/auth-provider";
@@ -1241,11 +1241,6 @@ function VariableCard({
   const tUi = useUiText();
   const [editingName, setEditingName] = useState(varName);
 
-  // Sync editingName when varName changes (after successful rename)
-  useEffect(() => {
-    setEditingName(varName);
-  }, [varName]);
-
   // Check for duplicate variable name
   const duplicateCheck = useMemo(() => {
     return checkDuplicateVariableName(
@@ -1463,15 +1458,14 @@ export default function FlowBuilderPage() {
   const setVariableEditorRef = useRef(null);
   const shouldAutoSaveRef = useRef(false);
   const [copilotOpen,setCopilotOpen]=useState(false);
-  const [library,setLibrary]=useState(false);
   const [proposal,setProposal]=useState(null);
   const [issuesOpen,setIssuesOpen]=useState(false);
   useEffect(()=>{
-    if(!copilotOpen||library)return;
+    if(!copilotOpen)return;
     const close=e=>{if(e.key==="Escape"&&!e.defaultPrevented&&!document.querySelector('[role="dialog"],[role="listbox"]'))setCopilotOpen(false)};
     window.addEventListener("keydown",close);
     return ()=>window.removeEventListener("keydown",close);
-  },[copilotOpen,library]);
+  },[copilotOpen]);
   const [contextMenuPosition, setContextMenuPosition] = useState(null);
   const [contextMenuSearchQuery, setContextMenuSearchQuery] = useState("");
   const [showMonitor, setShowMonitor] = useState(false);
@@ -1883,6 +1877,7 @@ export default function FlowBuilderPage() {
   }, []);
 
   const revision = useMemo(()=>JSON.stringify(createCallFlowDirtySnapshot({nodes,edges})),[nodes,edges]);
+  const hasPendingChanges = hasUnsavedChanges || proposal?.revision === revision;
   const preview = copilotOpen && proposal?.revision===revision ? proposal : null;
   const validation = useMemo(()=>validateFlow({
     nodes:preview?.nodes||nodes,edges:preview?.edges||edges,flowKind
@@ -2041,7 +2036,7 @@ export default function FlowBuilderPage() {
   // Warn before closing browser tab/window
   useEffect(() => {
     const handleBeforeUnload = (e) => {
-      if (hasUnsavedChanges && !navigationConfirmedRef.current) {
+      if (hasPendingChanges && !navigationConfirmedRef.current) {
         e.preventDefault();
         e.returnValue = "";
         return "";
@@ -2050,11 +2045,11 @@ export default function FlowBuilderPage() {
 
     window.addEventListener("beforeunload", handleBeforeUnload);
     return () => window.removeEventListener("beforeunload", handleBeforeUnload);
-  }, [hasUnsavedChanges]);
+  }, [hasPendingChanges]);
 
   useEffect(() => {
     const handleDocumentNavigation = (event) => {
-      if (!hasUnsavedChanges || navigationConfirmedRef.current) return;
+      if (!hasPendingChanges || navigationConfirmedRef.current) return;
       const anchor = event.target?.closest?.("a[href]");
       if (!anchor || anchor.target || anchor.hasAttribute("download")) return;
       const href = anchor.getAttribute("href");
@@ -2066,7 +2061,7 @@ export default function FlowBuilderPage() {
 
     document.addEventListener("click", handleDocumentNavigation, true);
     return () => document.removeEventListener("click", handleDocumentNavigation, true);
-  }, [hasUnsavedChanges]);
+  }, [hasPendingChanges]);
 
   // Load existing monitoring data from server on mount (if any)
   useEffect(() => {
@@ -2355,13 +2350,13 @@ export default function FlowBuilderPage() {
   }
 
   const requestNavigation = useCallback((href) => {
-    if (hasUnsavedChanges && !navigationConfirmedRef.current) {
+    if (hasPendingChanges && !navigationConfirmedRef.current) {
       setPendingNavigation(href);
       setShowExitDialog(true);
       return;
     }
     router.push(href);
-  }, [hasUnsavedChanges, router]);
+  }, [hasPendingChanges, router]);
 
   const confirmExit = useCallback(() => {
     const target = pendingNavigation || "/admin/call-flows";
@@ -2748,17 +2743,12 @@ export default function FlowBuilderPage() {
     return {nodes:nextNodes,edges:nextEdges};
   }
   const review={issues:validation.issues||[],changes:new Map(preview?.changes.map(c=>[c.id,c.action])),configure:configureNode,preview:!!preview};
-  const editorTools=canBuild?{
-    items:[{id:"copilot",label:"AI Copilot",icon:MessageCircle},{id:"templates",label:"Prompt templates",icon:BookOpen}],
-    activeId:copilotOpen?"copilot":null,
-    onSelect:id=>{if(id==="templates"){setCopilotOpen(true);setLibrary(true)}else setCopilotOpen(v=>!v)}
-  }:undefined;
   // Show loading state while checking authorization
   if (checkingAuth || !isAuthorized) {
     return (
       <AdminPageShell>
         <AdminPageHeader title={tUi("Call Flow Editor")} badges={<Badge variant="secondary">{tUi("Authorizing")}</Badge>} />
-        <AutomationsSectionPage activeId="call-app-flows">
+        <AutomationsSectionPage activeId="call-app-flows" editor>
           <AdminPageContent>
             <Card className="w-full">
               <CardContent className="space-y-4 pt-6">
@@ -2778,7 +2768,7 @@ export default function FlowBuilderPage() {
     return (
       <AdminPageShell>
         <AdminPageHeader title={tUi("Call Flow Editor")} badges={<Badge variant="secondary">{tUi("Loading")}</Badge>} />
-        <AutomationsSectionPage activeId="call-app-flows">
+        <AutomationsSectionPage activeId="call-app-flows" editor>
           <AdminPageContent>
             <div className="grid h-full grid-cols-[1fr_3fr_1fr] gap-3" aria-label={tUi("Loading flow...")}>
               <Skeleton className="h-full"/><div className="space-y-3"><Skeleton className="h-14"/><Skeleton className="h-96"/></div><Skeleton className="h-full"/>
@@ -2803,7 +2793,14 @@ export default function FlowBuilderPage() {
           <Badge variant="outline" className="border-emerald-500 text-emerald-700 dark:text-emerald-300">{tUi("Saved")}</Badge>
         )}
       />
-      <AutomationsSectionPage activeId="call-app-flows" onNavigate={requestNavigation} editorTools={editorTools}>
+      <AutomationsSectionPage
+        activeId="call-app-flows"
+        editor
+        exitHref={`/admin/call-flows?kind=${activeFlowTab}`}
+        onNavigate={requestNavigation}
+        copilotOpen={copilotOpen}
+        onToggleCopilot={canBuild ? () => setCopilotOpen(value => !value) : undefined}
+      >
         <div className="relative flex h-full min-w-0 gap-3">
         <Card className="h-full min-w-0 flex-1 overflow-hidden">
         <CardContent className="p-0 h-full">
@@ -2864,7 +2861,6 @@ export default function FlowBuilderPage() {
             <div className="flex-1 min-w-0 flex flex-col">
               {/* Top Toolbar */}
               <div className="border-b bg-card p-3 flex flex-wrap gap-2 items-center justify-between">
-                {canBuild&&<Button size="sm" variant="outline" className="lg:hidden" onClick={()=>setCopilotOpen(v=>!v)}><MessageCircle/>AI Copilot<ChevronsLeft/></Button>}
                 {preview&&<Badge variant="outline" className="border-emerald-500 text-emerald-700 dark:text-emerald-300">{tUi("Preview changes")}</Badge>}
                 <div className="flex items-center gap-4 flex-1">
                   <div className="flex items-center gap-2 flex-1 max-w-md">
@@ -4471,7 +4467,7 @@ export default function FlowBuilderPage() {
         kind={activeFlowTab} flowId={flowId} name={flowName} selectedId={selectedNode?.id}
         nodes={nodes} edges={edges} revision={revision} saving={saving} preview={proposal}
         setPreview={setProposal} validation={validation} onApply={applyGraph}
-        onConfigure={configureNode} library={library} setLibrary={setLibrary}/>}
+        onConfigure={configureNode}/>}
       </div>
       {assistantDestination.dialog}
       <AlertDialog open={showExitDialog} onOpenChange={setShowExitDialog}>

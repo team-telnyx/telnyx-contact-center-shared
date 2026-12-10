@@ -24,6 +24,7 @@ data "aws_availability_zones" "available" {
 module "database" {
   source = "../../modules/cc-database"
 
+  db_instance_name      = var.db_instance_name
   deployment_name       = var.deployment_name
   vpc_id                = module.network.vpc_id
   private_subnet_ids    = module.network.private_subnet_ids
@@ -37,6 +38,7 @@ module "database" {
 module "storage" {
   source = "../../modules/cc-storage"
 
+  bucket_name     = var.storage_bucket_name
   deployment_name = var.deployment_name
   domain          = var.domain
 }

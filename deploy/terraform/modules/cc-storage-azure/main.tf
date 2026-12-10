@@ -80,7 +80,7 @@ resource "azurerm_role_assignment" "deployer_storage_blob_contributor_uploader" 
 }
 
 resource "azurerm_storage_account" "main" {
-  name                     = local.sa_name
+  name                     = coalesce(var.storage_account_name, local.sa_name)
   resource_group_name      = var.resource_group_name
   location                 = var.location
   account_tier             = var.account_tier

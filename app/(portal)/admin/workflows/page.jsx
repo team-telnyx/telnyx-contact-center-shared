@@ -54,53 +54,60 @@ import { Can } from "@/components/auth-provider";
 export default function AdminWorkflowsPage() {
   const tUi = useUiText();
   const router = useRouter();
-  const [items, setItems] = useState([]);
+  const [result, setResult] = useState(null);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
-  const [total, setTotal] = useState(0);
-  const [filters, setFilters] = useState({
+  const [refresh, setRefresh] = useState(0);
+  const [filters, updateFilters] = useState({
     active: "all",
     category: "all",
     q: "",
   });
-  const [loading, setLoading] = useState(false);
+  function setFilters(next) {
+    setPage(1);
+    updateFilters(next);
+  }
 
   const query = useMemo(() => {
     const sp = new URLSearchParams();
     sp.set("page", String(page));
     sp.set("pageSize", String(pageSize));
     if (filters.active && filters.active !== "all")
-      sp.set("active", filters.active);
+      sp.set("isActive", filters.active);
     if (filters.category && filters.category !== "all")
       sp.set("category", filters.category);
     if (filters.q) sp.set("q", filters.q);
     return sp.toString();
   }, [page, pageSize, filters]);
 
-  async function load() {
-    setLoading(true);
-    try {
-      const res = await fetch(`/api/admin/workflows?${query}`, {
-        cache: "no-store",
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data?.error || "Failed to fetch workflows");
-      setItems(data.workflows || data.items || []);
-      setTotal(Number(data.count || data.total || 0));
-    } catch (err) {
-      notify({
-        title: "Load failed",
-        description: String(err.message || err),
-        variant: "error",
-      });
-    } finally {
-      setLoading(false);
-    }
-  }
+  const load = () => setRefresh((value) => value + 1);
+  const loading = result?.query !== query || result?.refresh !== refresh;
+  const { workflows: items = [], total, categories: availableCategories = [] } = result || {};
 
   useEffect(() => {
-    load();
-  }, [query]);
+    const controller = new AbortController();
+    async function fetchPage() {
+      try {
+        const res = await fetch(`/api/admin/workflows?${query}`, {
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) throw new Error("Load failed");
+        if (controller.signal.aborted) return;
+        // The last row may have been deleted while viewing the last page.
+        if (data.page !== page) {
+          setPage(data.page);
+          return;
+        }
+        setResult({ query, refresh, workflows: data.workflows, total: data.total, categories: data.categories });
+      } catch {
+        if (!controller.signal.aborted) setResult({ query, refresh, failed: true });
+      }
+    }
+    fetchPage();
+    return () => controller.abort();
+  }, [query, refresh, page]);
 
   async function onDelete(id) {
     if (!id) return;
@@ -230,16 +237,7 @@ export default function AdminWorkflowsPage() {
     input.click();
   }
 
-  const pageCount = Math.max(1, Math.ceil(total / pageSize));
-
-  // Extract unique categories from current items
-  const availableCategories = useMemo(() => {
-    const categorySet = new Set();
-    items.forEach((item) => {
-      if (item.category) categorySet.add(item.category);
-    });
-    return Array.from(categorySet).sort();
-  }, [items]);
+  const pageCount = Math.max(1, Math.ceil((total ?? 0) / pageSize));
 
   // Format date for display
   function formatDate(dateStr) {
@@ -277,15 +275,15 @@ export default function AdminWorkflowsPage() {
 
   return (
     <AdminPageShell>
-      <AdminPageHeader title={tUi("Workflows")} badges={<Badge variant="secondary">{total}{tUi(" workflows")}</Badge>} actions={headerActions} />
+      <AdminPageHeader title={tUi("Workflows")} badges={loading ? <Skeleton className="h-5 w-24" /> : !result?.failed && <Badge variant="secondary">{total}{tUi(" workflows")}</Badge>} actions={headerActions} />
       <AutomationsSectionPage activeId="workflows">
-        <div className="space-y-4">
-      <Card className="w-full">
-        <CardContent className="space-y-4 pt-6">
-          <div className="grid grid-cols-6 gap-2 items-end">
+      <Card className="flex h-full min-h-0 w-full flex-col overflow-hidden">
+        <CardContent className="flex min-h-0 flex-1 flex-col gap-4 pt-6">
+          <div className="grid shrink-0 grid-cols-3 gap-2 items-end xl:grid-cols-6">
             <div>
-              <label className="text-xs">{tUi("Name")}</label>
+              <label htmlFor="workflow-search" className="text-xs">{tUi("Name")}</label>
               <Input
+                id="workflow-search"
                 value={filters.q}
                 onChange={(e) =>
                   setFilters((f) => ({ ...f, q: e.target.value }))
@@ -294,14 +292,14 @@ export default function AdminWorkflowsPage() {
               />
             </div>
             <div>
-              <label className="text-xs">{tUi("Category")}</label>
+              <label htmlFor="workflow-category" className="text-xs">{tUi("Category")}</label>
               <Select
                 value={filters.category || "all"}
                 onValueChange={(value) =>
                   setFilters((f) => ({ ...f, category: value }))
                 }
               >
-                <SelectTrigger className="w-full">
+                <SelectTrigger id="workflow-category" className="w-full">
                   <SelectValue placeholder={tUi("All")} />
                 </SelectTrigger>
                 <SelectContent>
@@ -315,14 +313,14 @@ export default function AdminWorkflowsPage() {
               </Select>
             </div>
             <div>
-              <label className="text-xs">{tUi("Status")}</label>
+              <label htmlFor="workflow-status" className="text-xs">{tUi("Status")}</label>
               <Select
                 value={filters.active || "all"}
                 onValueChange={(value) =>
                   setFilters((f) => ({ ...f, active: value }))
                 }
               >
-                <SelectTrigger className="w-full">
+                <SelectTrigger id="workflow-status" className="w-full">
                   <SelectValue placeholder={tUi("All")} />
                 </SelectTrigger>
                 <SelectContent>
@@ -344,10 +342,15 @@ export default function AdminWorkflowsPage() {
                 <Skeleton key={i} className="h-10 w-full" />
               ))}
             </div>
+          ) : result?.failed ? (
+            <div className="flex flex-1 items-center justify-center gap-3" role="alert">
+              {tUi("Load failed")}
+              <Button variant="outline" size="sm" onClick={load}>{tUi("Try again")}</Button>
+            </div>
           ) : (
-            <div className="border rounded-md overflow-hidden">
-              <Table className="table-fixed">
-                <TableHeader>
+            <div className="min-h-0 overflow-hidden rounded-md border [&>div]:max-h-full [&>div]:overflow-auto">
+              <Table className="min-w-[760px] table-fixed">
+                <TableHeader className="sticky top-0 z-10 bg-card">
                   <TableRow>
                     <TableHead className="px-[10px] w-[200px]">{tUi("Name")}</TableHead>
                     <TableHead className="px-[10px] w-[120px]">{tUi("Category")}</TableHead>
@@ -363,7 +366,7 @@ export default function AdminWorkflowsPage() {
                     const rowId = workflow.id;
                     return (
                       <Fragment key={rowId}>
-                        <TableRow>
+                        <TableRow data-workflow-id={workflow.id}>
                           <TableCell className="px-[10px] text-xs font-medium">
                             {workflow.name}
                           </TableCell>
@@ -470,7 +473,8 @@ export default function AdminWorkflowsPage() {
             </div>
           )}
         </CardContent>
-        <div className="px-6 pb-6">
+        {loading ? <Skeleton className="mx-6 mb-6 h-8 shrink-0" /> : !result?.failed && (
+        <div className="shrink-0 px-6 pb-6">
           <div className="flex items-center justify-between">
             <div className="text-xs text-muted-foreground">{tUi("Total: ")}{total}</div>
             <div className="flex w-full items-center gap-8 lg:w-fit">
@@ -498,6 +502,7 @@ export default function AdminWorkflowsPage() {
                 <Button
                   variant="outline"
                   size="sm"
+                  aria-label={tUi("Go to first page")}
                   onClick={() => setPage(1)}
                   disabled={page === 1}
                 >
@@ -506,6 +511,7 @@ export default function AdminWorkflowsPage() {
                 <Button
                   variant="outline"
                   size="sm"
+                  aria-label={tUi("Go to previous page")}
                   onClick={() => setPage(page - 1)}
                   disabled={page === 1}
                 >
@@ -516,6 +522,7 @@ export default function AdminWorkflowsPage() {
                 <Button
                   variant="outline"
                   size="sm"
+                  aria-label={tUi("Go to next page")}
                   onClick={() => setPage(page + 1)}
                   disabled={page >= pageCount}
                 >
@@ -524,6 +531,7 @@ export default function AdminWorkflowsPage() {
                 <Button
                   variant="outline"
                   size="sm"
+                  aria-label={tUi("Go to last page")}
                   onClick={() => setPage(pageCount)}
                   disabled={page >= pageCount}
                 >
@@ -533,8 +541,8 @@ export default function AdminWorkflowsPage() {
             </div>
           </div>
         </div>
+        )}
       </Card>
-        </div>
       </AutomationsSectionPage>
     </AdminPageShell>
   );

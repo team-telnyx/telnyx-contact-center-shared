@@ -1,4 +1,5 @@
 import assert from 'node:assert';
+import { trackedCloudPlan } from './cloud-name-fixtures.mjs';
 import { describe, it } from 'node:test';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -298,10 +299,11 @@ describe('aws-cloud.mjs — provisionAwsInfra', () => {
   function baseExecImpl({ topology = 'single', repoRoot } = {}) {
     return async (cmd, args) => {
       if (cmd === 'terraform' && args[0] === 'init') return { stdout: '' };
+      if (cmd === 'terraform' && args[0] === 'show') return trackedCloudPlan('aws');
       if (cmd === 'terraform' && args[0] === 'output') {
         const outputs = topology === 'single'
-          ? { public_ip: { value: '1.2.3.4' }, app_url: { value: 'https://cc.example.com' }, instance_id: { value: 'i-abc' }, storage_bucket: { value: 'cc-main-abcd' }, db_secret_name: { value: 'cc-main/db/credentials' }, app_env_secret_name: { value: 'cc-main/app/env' } }
-          : { instance_ids: { value: ['i-1', 'i-2'] }, alb_dns_name: { value: 'alb.example.com' }, app_target_group_arn: { value: 'arn:app' }, streaming_ws_target_group_arn: { value: 'arn:ws' }, storage_bucket: { value: 'cc-main-abcd' }, db_secret_name: { value: 'cc-main/db/credentials' }, app_env_secret_name: { value: 'cc-main/app/env' } };
+          ? { public_ip: { value: '1.2.3.4' }, app_url: { value: 'https://cc.example.com' }, instance_id: { value: 'i-abc' }, db_instance_name: { value: 'cc-main-pg' }, storage_bucket: { value: 'cc-main-abcd' }, db_secret_name: { value: 'cc-main/db/credentials' }, app_env_secret_name: { value: 'cc-main/app/env' } }
+          : { instance_ids: { value: ['i-1', 'i-2'] }, alb_dns_name: { value: 'alb.example.com' }, app_target_group_arn: { value: 'arn:app' }, streaming_ws_target_group_arn: { value: 'arn:ws' }, db_instance_name: { value: 'cc-main-pg' }, storage_bucket: { value: 'cc-main-abcd' }, db_secret_name: { value: 'cc-main/db/credentials' }, app_env_secret_name: { value: 'cc-main/app/env' } };
         return { stdout: JSON.stringify(outputs) };
       }
       if (cmd === 'aws' && args[0] === 'secretsmanager') {
@@ -353,6 +355,7 @@ describe('aws-cloud.mjs — provisionAwsInfra', () => {
     const execImpl = async (cmd, args) => {
       if (args[0] === 'init') return { stdout: '' };
       if (args[0] === 'plan') return { stdout: 'Plan: 5 to add, 0 to change, 0 to destroy.\n' };
+      if (cmd === 'terraform' && args[0] === 'show') return trackedCloudPlan('aws');
       throw new Error(`should not reach apply: ${args.join(' ')}`);
     };
     const io = makeIo({ confirm: async () => false });
@@ -378,6 +381,7 @@ describe('aws-cloud.mjs — provisionAwsInfra', () => {
       deployDir, execImpl, spawnImpl: fakeSpawnFactory(), sleep: async () => {},
     });
     assert.strictEqual(result.aborted, false);
+    assert.strictEqual(result.state.infra.dbInstanceName, 'cc-main-pg');
     assert.strictEqual(result.state.infra.publicIp, '1.2.3.4');
     assert.strictEqual(result.state.infra.instanceIds.length, 1);
     assert.strictEqual(result.state.infra.appEnvSecretName, 'cc-main/app/env');

@@ -18,6 +18,18 @@ variable "deployment_name" {
   type        = string
 }
 
+variable "storage_bucket_name" {
+  description = "Bucket name checked by the wizard. Direct Terraform runs default to the module's random suffix."
+  type        = string
+  default     = null
+}
+
+variable "db_instance_name" {
+  description = "Optional database instance name selected by the wizard on a name conflict."
+  type        = string
+  default     = null
+}
+
 variable "domain" {
   description = "Public domain for the app (e.g. \"cc.example.com\"), or empty string when no domain is configured yet. When lb_enabled=false (default), there is no HTTPS Load Balancer — the app is reached directly over plain HTTP on the instance's public IP; the operator's own DNS/reverse-proxy/CDN is responsible for HTTPS, same as the AWS no-ALB path. When lb_enabled=true, this is REQUIRED — it's the exact hostname the Google-managed SSL certificate is issued for (see cc-compute-single-gcp's HTTPS Load Balancer section)."
   type        = string

@@ -17,11 +17,17 @@ test("the workflow item editor exposes an MCP binding editor for slot items", as
 test("the binding survives the form round trip", async () => {
   const page = await read("app/(portal)/admin/workflows/[id]/page.jsx");
 
-  // Loaded into form state, reset when a different item is selected, and
-  // compared for unsaved changes - otherwise Save stays disabled after editing
-  // only the binding.
-  assert.match(page, /mcp_binding: item\.mcp_binding \|\| null/);
-  assert.match(page, /JSON\.stringify\(form\.mcp_binding \?\? null\) !== JSON\.stringify\(item\.mcp_binding \?\? null\)/);
+  const {itemFields, itemChanged} = await import("../components/admin/workflow-item-fields.mjs");
+  assert.match(page, /useState\(\(\) => itemFields\(item\)\)/);
+  assert.match(page, /hasChanges = itemChanged\(form, item\)/);
+  assert.match(page, /key=\{selectedItem.id/);
+  const item = { type: "slot", mcp_binding: { server_id: "one", tool_name: "get_order" } };
+  const form = itemFields(item);
+  assert.deepEqual(form.mcp_binding, item.mcp_binding);
+  assert.equal(itemChanged(form, item), false);
+  assert.equal(itemChanged({ ...form, mcp_binding: null }, item), true);
+  assert.equal(itemChanged({ ...form, mcp_binding: { ...form.mcp_binding, server_id: "two" } }, item), true);
+  assert.equal(itemFields({ type: "slot" }).mcp_binding, null);
 });
 
 test("the binding editor drives server and tool selection from the MCP registry", async () => {

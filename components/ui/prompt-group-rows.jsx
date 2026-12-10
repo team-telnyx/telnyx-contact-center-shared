@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { ListChecks } from 'lucide-react';
 import { useUiText } from '@/components/i18n/use-ui-text';
 
-const palettes = [
+export const promptGroupPalettes = [
   'bg-teal-100 text-teal-950 dark:bg-teal-950 dark:text-teal-200',
   'bg-violet-100 text-violet-950 dark:bg-violet-950 dark:text-violet-200',
   'bg-amber-100 text-amber-950 dark:bg-amber-950 dark:text-amber-200',
@@ -33,7 +33,7 @@ export function PromptGroupRows({ groups, icons, onChoose }) {
               key={entry.id}
               type="button"
               aria-pressed={group.id === entry.id}
-              className={palettes[index % palettes.length] + " inline-flex h-9 shrink-0 items-center gap-2 rounded-full border border-transparent px-3.5 text-xs font-semibold hover:border-current aria-pressed:ring-2 aria-pressed:ring-current focus-visible:outline-2 focus-visible:outline-offset-2"}
+              className={promptGroupPalettes[index % promptGroupPalettes.length] + " inline-flex h-9 shrink-0 items-center gap-2 rounded-full border border-transparent px-3.5 text-xs font-semibold hover:border-current aria-pressed:ring-2 aria-pressed:ring-current focus-visible:outline-2 focus-visible:outline-offset-2"}
               onClick={(event) => {
                 event.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' });
                 setSelected(entry.id);

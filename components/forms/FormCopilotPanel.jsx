@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { flattenFieldTree, normalizeFormDefinition } from "@/lib/forms/form-schema";
+import { PromptTemplateSheet } from "@/components/ui/prompt-template-sheet";
 import { PromptGroupRows } from "@/components/ui/prompt-group-rows";
 import { formPromptGroups } from "./form-copilot-prompts.mjs";
 
@@ -132,6 +133,7 @@ export function FormCopilotPanel({ open, onClose, form, page, selectedField, sav
         <h2 className="font-semibold">{tUi("AI Copilot")}</h2>
         <p className="truncate text-xs text-muted-foreground">{page.title}{selectedField && ` · ${selectedField.label}`}</p>
       </div>
+      <PromptTemplateSheet title={tUi("Forms")} groups={groups} icons={groupIcons} onChoose={chooseTemplate} input={input} />
       <Button size="icon" className="size-8 shrink-0" variant="ghost" aria-label={tUi("Clear conversation")} title={tUi("Clear conversation")}
         disabled={busy || !messages.length} onClick={() => { setMessages([]); setUndo(null); compose(""); }}><Eraser /></Button>
       <Button size="icon" className="size-8 shrink-0" variant="ghost" aria-label={tUi("Close")} onClick={onClose}><X /></Button>

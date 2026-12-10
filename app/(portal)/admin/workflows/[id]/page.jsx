@@ -8,7 +8,9 @@ import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { useRouter, useParams } from "next/navigation";
 import { AdminPageContent, AdminPageHeader, AdminPageShell } from "@/components/contact-center/WorkspacePageLayout";
 import { CHIT_CHAT_INTENT, DEFAULT_TURN_ANALYSIS, dictionaryLabels, isChitChat, validateTurnAnalysis } from "@/lib/agent-assist/turn-analysis-config.mjs";
-import { identifierRules, validMask, withIdentifierMask } from "@/lib/agent-assist/identifier-format.mjs";
+import { itemFields, itemChanged } from "@/components/admin/workflow-item-fields.mjs";
+import WorkflowItemFields, { OptionBadges, WorkflowRowText } from "@/components/admin/WorkflowItemFields";
+import { identifierRules, validMask } from "@/lib/agent-assist/identifier-format.mjs";
 import SlotMcpBindingEditor from "@/components/admin/SlotMcpBindingEditor";
 import { AutomationsSectionPage } from "@/components/admin/AutomationsSectionNav";
 import { Button } from "@/components/ui/button";
@@ -267,7 +269,7 @@ export default function WorkflowEditorPage() {
   }
 
   // Load workflow
-  const loadWorkflow = useCallback(async () => {
+  const loadWorkflow = useCallback(async (selection) => {
     try {
       const res = await fetch(`/api/admin/workflows/${workflowId}`, {
         cache: "no-store",
@@ -292,9 +294,21 @@ export default function WorkflowEditorPage() {
       const workflowStages = data.workflow.stages || data.stages || [];
       setStages(workflowStages);
 
-      // Select first stage if none selected
-      if (!selectedStageId && workflowStages.length > 0) {
-        setSelectedStageId(workflowStages[0].id);
+      // Generated rows receive their permanent IDs on save. Restore the preview
+      // selection by position once, after reading back those IDs.
+      const url = new URL(window.location.href);
+      const focus = /^(\d+)\.(\d+)$/.exec(url.searchParams.get("focus") || "");
+      if (focus) {
+        selection = { s: Number(focus[1]), k: Number(focus[2]) };
+        url.searchParams.delete("focus");
+        window.history.replaceState(window.history.state, "", url);
+      }
+      if (selection && workflowStages[selection.s]) {
+        const stage = workflowStages[selection.s];
+        setSelectedStageId(stage.id);
+        setSelectedItemId(stage.items?.[selection.k]?.id ?? null);
+      } else {
+        setSelectedStageId((id) => workflowStages.some((s) => s.id === id) ? id : workflowStages[0]?.id ?? null);
       }
     } catch (err) {
       notify({
@@ -306,7 +320,7 @@ export default function WorkflowEditorPage() {
     } finally {
       setLoading(false);
     }
-  }, [workflowId, selectedStageId, router]);
+  }, [workflowId, router]);
 
   async function loadDataActions() {
     setDataActionsLoading(true);
@@ -962,13 +976,13 @@ export default function WorkflowEditorPage() {
       if (!res.ok) throw new Error(data?.error || "Failed to update item");
 
       // Update stages with updated item
-      setStages(
-        stages.map((s) =>
+      setStages((current) =>
+        current.map((s) =>
           s.id === selectedStageId
             ? {
                 ...s,
                 items: s.items.map((i) =>
-                  i.id === itemId ? { ...i, ...updates } : i
+                  i.id === itemId ? data.item : i
                 ),
               }
             : s
@@ -979,6 +993,7 @@ export default function WorkflowEditorPage() {
         description: "Changes have been saved.",
         variant: "success",
       });
+      return data.item;
     } catch (err) {
       notify({
         title: "Update failed",
@@ -1074,7 +1089,7 @@ export default function WorkflowEditorPage() {
     return (
       <AdminPageShell>
         <AdminPageHeader title={tUi("Workflow Editor")} badges={<Badge variant="secondary">{tUi("Loading")}</Badge>} />
-        <AutomationsSectionPage activeId="workflows">
+        <AutomationsSectionPage activeId="workflows" editor>
           <AdminPageContent>
             <div className="space-y-4">
               <Skeleton className="h-8 w-48" />
@@ -1164,6 +1179,7 @@ export default function WorkflowEditorPage() {
           ) : (
             <Badge className="border-gray-400 text-gray-500" variant="outline">{tUi("Inactive")}</Badge>
           )}
+          {review && <Badge variant="outline" className="border-telnyx-green">{review.proposal ? tUi("Preview changes") : tUi("Draft")}</Badge>}
           {hasUnsavedChanges ? (
             <Badge variant="outline" className="border-orange-500 text-orange-700 dark:text-orange-300">{tUi("Unsaved")}</Badge>
           ) : null}
@@ -1334,6 +1350,7 @@ export default function WorkflowEditorPage() {
             ) : (
               <div className="flex-1 min-h-0 overflow-hidden">
                 <ItemEditor
+                  key={selectedItem.id + ":" + selectedItem.updated_at}
                   item={selectedItem}
                   availableSlotNames={allSlotNames}
                   onSave={(updates) => updateItem(selectedItem.id, updates)}
@@ -1993,87 +2010,6 @@ export default function WorkflowEditorPage() {
   );
 }
 
-const SLOT_TYPES = [
-  { value: "text", label: "Text" },
-  { value: "number", label: "Number" },
-  { value: "date", label: "Date" },
-  { value: "email", label: "Email" },
-  { value: "phone", label: "Phone" },
-  { value: "select", label: "Select (options)" },
-  { value: "boolean", label: "Yes/No" },
-];
-
-const ITEM_TYPES = [
-  { value: "action", label: "Action", description: "Agent must perform this action" },
-  { value: "question", label: "Question", description: "Agent must ask this question" },
-  { value: "topic", label: "Topic", description: "Topic to cover in conversation" },
-  { value: "slot", label: "Data Slot", description: "Data to collect from customer" },
-];
-
-const COMPLETION_TRIGGERS = [
-  { value: "agent", label: "Agent", description: "Completed when agent addresses it" },
-  { value: "customer", label: "Customer", description: "Completed when customer responds" },
-  { value: "either", label: "Either", description: "Completed when either party addresses it" },
-];
-
-// Predefined hint colors for variety (border + text only, no background)
-const HINT_COLORS = [
-  { border: "border-blue-500", text: "text-blue-500" },
-  { border: "border-green-500", text: "text-green-500" },
-  { border: "border-purple-500", text: "text-purple-500" },
-  { border: "border-orange-500", text: "text-orange-500" },
-  { border: "border-pink-500", text: "text-pink-500" },
-  { border: "border-cyan-500", text: "text-cyan-500" },
-  { border: "border-amber-500", text: "text-amber-500" },
-  { border: "border-indigo-500", text: "text-indigo-500" },
-];
-
-function getHintColor(index) {
-  return HINT_COLORS[index % HINT_COLORS.length];
-}
-
-function OptionBadges({options, onChange, validate}) {
-  const tUi = useUiText();
-  const [draft, setDraft] = useState("");
-  function add() {
-    const value = draft.trim();
-    if (!value) return;
-    if (options.includes(value)) {
-      notify({title: "Duplicate option", description: "This option already exists", variant: "error"});
-      return;
-    }
-    const next = [...options, value];
-    try {
-      validate?.(next);
-      onChange(next);
-      setDraft("");
-    } catch (error) {
-      notify({title: "Invalid option", description: error.message, variant: "error"});
-    }
-  }
-  return <>
-    {options.length > 0 && <div className="flex flex-wrap gap-2">
-      {options.map((option, index) => {
-        const color = getHintColor(index);
-        return <Badge key={option} variant="outline" className={cn("flex max-w-full items-center gap-1 pr-1 border-2", color.border, color.text)}>
-          <span className="whitespace-normal break-words min-w-0">{option}</span>
-          {onChange && <button type="button" aria-label={tUi("Remove {value0}", {value0: option})}
-            className={cn("ml-1 rounded-full p-0.5 transition-colors hover:bg-destructive hover:text-destructive-foreground", color.text)}
-            onClick={() => onChange(options.filter(v => v !== option))}><IconX className="size-3" /></button>}
-        </Badge>;
-      })}
-    </div>}
-    {onChange && <div className="flex items-center gap-2">
-      <Input aria-label={tUi("Add an option...")} placeholder={tUi("Add an option...")} value={draft}
-        onChange={e => setDraft(e.target.value)} onKeyDown={e => {
-          if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); add(); }
-        }} />
-      <Button type="button" aria-label={tUi("Add option")} variant="outline" size="sm"
-        onClick={add} disabled={!draft.trim()}><IconPlus className="size-4" /></Button>
-    </div>}
-  </>;
-}
-
 function TurnAnalysisSection({config, stages, onChange}) {
   const tUi = useUiText();
   const slots = stages.flatMap(stage => (stage.items || [])
@@ -2149,98 +2085,14 @@ function TurnAnalysisSection({config, stages, onChange}) {
 // Item Editor Component with all slot fields
 function ItemEditor({ item, onSave, onDirtyChange, availableSlotNames = [] }) {
   const tUi = useUiText();
-  // Determine default completion_trigger based on type
-  const getDefaultCompletionTrigger = (itemType) => {
-    if (itemType === "slot") return "customer";
-    return "agent";
-  };
-
-  const [form, setForm] = useState({
-    label: item.label || "",
-    description: item.description || "",
-    type: item.type || "action",
-    is_required: item.is_required !== false,
-    slot_name: item.slot_name || "",
-    slot_type: item.slot_type || "text",
-    slot_options: item.slot_options || [],
-    slot_validation: item.slot_validation || "",
-    hints: item.hints || [],
-    completion_trigger: item.completion_trigger || getDefaultCompletionTrigger(item.type || "action"),
-    mcp_binding: item.mcp_binding || null,
-  });
+  const [form, setForm] = useState(() => itemFields(item));
   const [saving, setSaving] = useState(false);
-  const [hasChanges, setHasChanges] = useState(false);
-  const [newHint, setNewHint] = useState("");
-
-  // Reset form when item changes
-  useEffect(() => {
-    const defaultTrigger = getDefaultCompletionTrigger(item.type || "action");
-    setForm({
-      label: item.label || "",
-      description: item.description || "",
-      type: item.type || "action",
-      is_required: item.is_required !== false,
-      slot_name: item.slot_name || "",
-      slot_type: item.slot_type || "text",
-      slot_options: Array.isArray(item.slot_options) ? item.slot_options : [],
-      slot_validation: item.slot_validation || "",
-      hints: Array.isArray(item.hints) ? item.hints : [],
-      completion_trigger: item.completion_trigger || defaultTrigger,
-      mcp_binding: item.mcp_binding || null,
-    });
-    setHasChanges(false);
-    setNewHint("");
-  }, [item.id]);
-
-  // Check for changes
-  useEffect(() => {
-    const originalOptions = Array.isArray(item.slot_options) ? item.slot_options : [];
-    const originalHints = Array.isArray(item.hints) ? item.hints : [];
-    const defaultTrigger = getDefaultCompletionTrigger(item.type || "action");
-    const changed =
-      form.label !== (item.label || "") ||
-      form.description !== (item.description || "") ||
-      form.type !== (item.type || "action") ||
-      form.is_required !== (item.is_required !== false) ||
-      form.slot_name !== (item.slot_name || "") ||
-      form.slot_type !== (item.slot_type || "text") ||
-      JSON.stringify(form.slot_options) !== JSON.stringify(originalOptions) ||
-      form.slot_validation !== (item.slot_validation || "") ||
-      JSON.stringify(form.hints) !== JSON.stringify(originalHints) ||
-      form.completion_trigger !== (item.completion_trigger || defaultTrigger) ||
-      // Without this, editing only the binding leaves Save disabled.
-      JSON.stringify(form.mcp_binding ?? null) !== JSON.stringify(item.mcp_binding ?? null);
-    setHasChanges(changed);
-  }, [form, item]);
+  const hasChanges = itemChanged(form, item);
 
   useEffect(() => {
     onDirtyChange?.(hasChanges);
     return () => onDirtyChange?.(false);
   }, [hasChanges, onDirtyChange]);
-
-  function addHint() {
-    if (!newHint.trim()) return;
-    if (form.hints.includes(newHint.trim())) {
-      notify({
-        title: "Duplicate hint",
-        description: "This hint already exists",
-        variant: "error",
-      });
-      return;
-    }
-    setForm((f) => ({
-      ...f,
-      hints: [...f.hints, newHint.trim()],
-    }));
-    setNewHint("");
-  }
-
-  function removeHint(hintToRemove) {
-    setForm((f) => ({
-      ...f,
-      hints: f.hints.filter((h) => h !== hintToRemove),
-    }));
-  }
 
   async function handleSave() {
     if (!form.label.trim()) {
@@ -2269,7 +2121,7 @@ function ItemEditor({ item, onSave, onDirtyChange, availableSlotNames = [] }) {
 
     setSaving(true);
     try {
-      await onSave({
+      const saved = await onSave({
         label: form.label.trim(),
         description: form.description.trim(),
         type: form.type,
@@ -2284,250 +2136,16 @@ function ItemEditor({ item, onSave, onDirtyChange, availableSlotNames = [] }) {
         slot_validation: form.type === "slot" ? (form.slot_type === "text" ? form.slot_validation : instructions).trim() : null,
         hints: form.hints.length > 0 ? form.hints : null,
       });
-      setHasChanges(false);
+      if (saved) setForm(itemFields(saved));
     } finally {
       setSaving(false);
     }
   }
 
-  const isSlotType = form.type === "slot";
-  const showOptions = isSlotType && form.slot_type === "select";
-
   return (
     <div className="flex flex-col h-full">
-      {/* Scrollable form content */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-6">
-      {/* Basic Info Section */}
-      <div className="space-y-4">
-        <h4 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">{tUi("Basic Info")}</h4>
-        
-        <div className="space-y-2">
-          <Label htmlFor="item-type">{tUi("Type")}</Label>
-          <Select
-            value={form.type}
-            onValueChange={(value) => setForm((f) => ({ ...f, type: value }))}
-          >
-            <SelectTrigger id="item-type">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {ITEM_TYPES.map((t) => (
-                <SelectItem key={t.value} value={t.value}>
-                  <div className="flex flex-col">
-                    <span>{tUi(t.label)}</span>
-                  </div>
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <p className="text-xs text-muted-foreground">
-            {tUi(ITEM_TYPES.find((t) => t.value === form.type)?.description)}
-          </p>
-        </div>
-
-        <div className="space-y-2">
-          <Label htmlFor="item-label">{tUi("Label")}</Label>
-          <Input
-            id="item-label"
-            value={form.label}
-            onChange={(e) => setForm((f) => ({ ...f, label: e.target.value }))}
-            placeholder={tUi("e.g., Verify customer identity")}
-          />
-        </div>
-
-        <div className="space-y-2">
-          <Label htmlFor="item-description">{tUi("Description")}</Label>
-          <Textarea
-            id="item-description"
-            value={form.description}
-            onChange={(e) =>
-              setForm((f) => ({ ...f, description: e.target.value }))
-            }
-            placeholder={tUi("Additional context for the agent...")}
-            rows={2}
-          />
-        </div>
-
-        <div className="flex items-center justify-between py-2">
-          <div className="space-y-0.5">
-            <Label htmlFor="item-required">{tUi("Required")}</Label>
-            <p className="text-xs text-muted-foreground">{tUi("Agent must complete this item")}</p>
-          </div>
-          <Switch
-            id="item-required"
-            checked={form.is_required}
-            onCheckedChange={(checked) =>
-              setForm((f) => ({ ...f, is_required: checked }))
-            }
-          />
-        </div>
-        
-        <div className="space-y-2">
-          <Label htmlFor="completion-trigger">{tUi("Completion Trigger")}</Label>
-          <Select
-            value={form.completion_trigger}
-            onValueChange={(value) =>
-              setForm((f) => ({ ...f, completion_trigger: value }))
-            }
-          >
-            <SelectTrigger id="completion-trigger">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {COMPLETION_TRIGGERS.map((t) => (
-                <SelectItem key={t.value} value={t.value}>
-                  <div className="flex flex-col">
-                    <span>{tUi(t.label)}</span>
-                    <span className="text-xs text-muted-foreground">
-                      {tUi(t.description)}
-                    </span>
-                  </div>
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <p className="text-xs text-muted-foreground">{tUi("Who needs to speak for this item to be marked complete")}</p>
-        </div>
-      </div>
-
-      {/* Prompt Hints Section */}
-      <div className="space-y-4 border-t pt-4">
-        <h4 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">{tUi("Prompt Hints")}</h4>
-        <p className="text-xs text-muted-foreground -mt-2">{tUi("Keywords or phrases to help AI detect when this item is completed")}</p>
-
-        {/* Current hints as colored badges */}
-        {form.hints.length > 0 && (
-          <div className="flex flex-wrap gap-2">
-            {form.hints.map((hint, index) => {
-              const color = getHintColor(index);
-              return (
-                <Badge
-                  key={hint}
-                  variant="outline"
-                  className={cn(
-                    "flex max-w-full items-start gap-1 whitespace-normal break-words pr-1 text-left leading-relaxed border-2",
-                    color.border,
-                    color.text
-                  )}
-                >
-                  <span className="min-w-0 flex-1 break-words">{hint}</span>
-                  <button
-                    type="button"
-                    onClick={() => removeHint(hint)}
-                    className={cn(
-                      "ml-1 shrink-0 rounded-full p-0.5 transition-colors hover:bg-destructive hover:text-destructive-foreground",
-                      color.text
-                    )}
-                  >
-                    <IconX className="size-3" />
-                  </button>
-                </Badge>
-              );
-            })}
-          </div>
-        )}
-
-        {/* Add new hint */}
-        <div className="flex items-center gap-2">
-          <Input
-            value={newHint}
-            onChange={(e) => setNewHint(e.target.value)}
-            placeholder={tUi("Add a hint...")}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                addHint();
-              }
-            }}
-          />
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={addHint}
-            disabled={!newHint.trim()}
-          >
-            <IconPlus className="size-4" />
-          </Button>
-        </div>
-      </div>
-
-      {/* Slot Configuration Section - Only visible when type is "slot" */}
-      {isSlotType && (
-        <div className="space-y-4 border-t pt-4">
-          <h4 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">{tUi("Slot Configuration")}</h4>
-
-          <div className="space-y-2">
-            <Label htmlFor="slot-name">{tUi("Slot Name")}</Label>
-            <Input
-              id="slot-name"
-              value={form.slot_name}
-              onChange={(e) =>
-                setForm((f) => ({ ...f, slot_name: e.target.value }))
-              }
-              placeholder={tUi("e.g., customer_name, account_number")}
-            />
-            <p className="text-xs text-muted-foreground">{tUi("Identifier used to store the collected value (use snake_case)")}</p>
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="slot-type">{tUi("Data Type")}</Label>
-            <Select
-              value={form.slot_type}
-              onValueChange={(value) =>
-                setForm((f) => ({ ...f, slot_type: value }))
-              }
-            >
-              <SelectTrigger id="slot-type">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {SLOT_TYPES.map((t) => (
-                  <SelectItem key={t.value} value={t.value}>
-                    {tUi(t.label)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        </div>
-      )}
-
-      {/* Options Section - Only visible when slot_type is "select" */}
-      {showOptions && (
-        <div className="space-y-4 border-t pt-4">
-          <h4 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">{tUi("Options")}</h4>
-          <p className="text-xs text-muted-foreground -mt-2">{tUi("Customer must choose one of these options")}</p>
-
-          <OptionBadges key={item.id} options={form.slot_options} onChange={slot_options => setForm(f => ({...f, slot_options}))} />
-        </div>
-      )}
-
-      {/* Validation Section - Only visible when type is "slot" */}
-      {isSlotType && (
-        <div className="space-y-4 border-t pt-4">
-          <h4 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">{tUi("Validation Instructions")}</h4>
-
-          <div className="space-y-2">
-            {form.slot_type === "text" && (
-              <>
-                <Label htmlFor="identifier-mask">{tUi("Identifier format (optional)")}</Label>
-                <Input id="identifier-mask" placeholder="AA-####" maxLength={512}
-                  value={identifierRules(form.slot_validation).mask}
-                  onChange={(e) => setForm((f) => ({ ...f, slot_validation: withIdentifierMask(e.target.value, identifierRules(f.slot_validation).instructions) }))} />
-                <p className="text-xs text-muted-foreground">{tUi("Adaptive workflows can accept exact identifiers. Use A for uppercase, a for lowercase, # for a digit and X for a letter or digit. Separate formats with |. Additional validation instructions require review.")}</p>
-              </>
-            )}
-            <Textarea
-              id="slot-validation"
-              value={identifierRules(form.slot_validation).instructions}
-              onChange={(e) => setForm((f) => ({ ...f, slot_validation: withIdentifierMask(identifierRules(f.slot_validation).mask, e.target.value) }))}
-              placeholder={tUi("Instructions for the AI on how to validate/format this data.\n\nExamples:\n- Format as MM/DD/YYYY\n- Must be a valid US phone number (+1...)\n- Accept full name with at least first and last name")}
-              rows={4}
-            />
-            <p className="text-xs text-muted-foreground">{tUi("LLM instructions for validating and formatting the captured value")}</p>
-          </div>
-
+      <div className="flex-1 overflow-y-auto">
+        <WorkflowItemFields key={item.id} form={form} setForm={setForm} itemId={item.id}>
           <SlotMcpBindingEditor
             value={form.mcp_binding}
             slotName={form.slot_name}
@@ -2535,11 +2153,8 @@ function ItemEditor({ item, onSave, onDirtyChange, availableSlotNames = [] }) {
             availableSlots={availableSlotNames}
             onChange={(next) => setForm((f) => ({ ...f, mcp_binding: next }))}
           />
-        </div>
-      )}
-
+        </WorkflowItemFields>
       </div>
-
       {/* Save Button - Fixed at bottom */}
       <div className="flex-shrink-0 p-4 border-t bg-background">
         <Button onClick={handleSave} disabled={saving || !hasChanges} className="w-full">
@@ -2646,11 +2261,7 @@ function SortableStage({
         </div>
       ) : (
         <>
-          <div className="flex-1 min-w-0">
-            <div className="text-sm font-medium truncate">{stage.name}</div>
-            <div className="text-xs text-muted-foreground">
-              {stage.items?.length || 0}{tUi(" items")}</div>
-          </div>
+          <WorkflowRowText title={stage.name} subtitle={String(stage.items?.length || 0) + tUi(" items")} />
           <div className="hidden group-hover:flex items-center gap-1">
             <Button
               variant="ghost"
@@ -2727,14 +2338,7 @@ function SortableItem({ item, isSelected, onSelect, onDelete }) {
         <IconGripVertical className="size-4 text-muted-foreground flex-shrink-0" />
       </div>
 
-      <div className="flex-1 min-w-0">
-        <div className="text-sm font-medium truncate">{item.label}</div>
-        {item.description && (
-          <div className="text-xs text-muted-foreground truncate">
-            {item.description}
-          </div>
-        )}
-      </div>
+      <WorkflowRowText title={item.label} subtitle={item.description} />
       <div className="hidden group-hover:flex items-center gap-1">
         <Button
           variant="ghost"

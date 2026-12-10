@@ -1,9 +1,10 @@
 import { execFile as execFileCb, spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { promisify } from 'node:util';
 import { join } from 'node:path';
 import {
   writeTfvars, terraformInit, terraformPlan, terraformApply, terraformDestroy, terraformOutputs, terraformVersion,
-  createTerraformLineFilter,
+  createTerraformLineFilter, terraformStateList, terraformPlanWithNames,
 } from './terraform.mjs';
 import {
   buildAndPackageImage,
@@ -238,6 +239,9 @@ export async function writeAzureTfvars({ deployDir, state, execImpl = execFileAs
     subscription_id: state.infra?.azureSubscriptionId,
     location: state.region,
     deployment_name: state.deploymentName,
+    key_vault_name: state.infra?.keyVaultName || null,
+    storage_account_name: state.infra?.storageAccount || null,
+    db_server_name: state.infra?.azureDbServerName || null,
     domain: state.domain || '',
     admin_ssh_source_ranges: [],
     vm_size: state.azureVmSize || 'Standard_D2s_v3',
@@ -270,15 +274,130 @@ export async function writeAzureTfvars({ deployDir, state, execImpl = execFileAs
   return { root, vars };
 }
 
+const keyVault = {
+  label: 'Key Vault',
+  address: 'module.secrets.azurerm_key_vault.main',
+  variable: 'key_vault_name',
+  stateKey: 'keyVaultName',
+  type: 'Microsoft.KeyVault/vaults',
+  version: '2024-11-01',
+  alternative: (slug, hash) => {
+    const prefix = slug.replace(/-+/g, '-').replace(/^(?=\d)/, 'cc-').slice(0, 12).replace(/-+$/, '');
+    return `${prefix}-${hash}-kv`;
+  },
+  conflict: /\bVaultAlreadyExists\b/i,
+};
+
+const storageAccount = {
+  label: 'Storage Account',
+  address: 'module.storage.azurerm_storage_account.main',
+  variable: 'storage_account_name',
+  stateKey: 'storageAccount',
+  type: 'Microsoft.Storage/storageAccounts',
+  version: '2023-05-01',
+  alternative: (slug, hash) => slug.replace(/-/g, '').slice(0, 16) + hash,
+  conflict: /\bStorageAccountAlready(?:Taken|Exists)\b/i,
+};
+
+const postgresServer = {
+  label: 'PostgreSQL Flexible Server',
+  address: 'module.database.azurerm_postgresql_flexible_server.main',
+  variable: 'db_server_name',
+  stateKey: 'azureDbServerName',
+  type: 'Microsoft.DBforPostgreSQL/flexibleServers',
+  version: '2024-08-01',
+  alternative: (slug, hash) => `${slug.replace(/-+$/, '')}-${hash}-pg`,
+  conflict: /\bServerName(?:AlreadyExists|AlreadyUsed|AlreadyInUse|NotAvailable)\b|specified server name is already used/i,
+};
+
+const globalResources = [keyVault, storageAccount, postgresServer];
+
+// Use the ARM provider for the exact resource type. Azure CLI 2.91's
+// "az keyvault check-name" checks Managed HSMs only.
+async function azureNameAvailable(resource, name, subscription, execImpl) {
+  const { label, type, version } = resource;
+  const [provider] = type.split('/');
+  let result;
+  try {
+    const { stdout } = await execImpl('az', [
+      'rest', '--method', 'post', '--subscription', subscription,
+      '--url', `/subscriptions/${encodeURIComponent(subscription)}/providers/${provider}/checkNameAvailability?api-version=${version}`,
+      '--body', JSON.stringify({ name, type }), '--output', 'json',
+    ]);
+    result = JSON.parse(stdout);
+  } catch (err) {
+    throw new Error(`Could not check ${label} name "${name}" in subscription ${subscription}. Check Azure CLI access to ${provider}/checkNameAvailability. ${err.stderr || err.message}`);
+  }
+  if (result?.nameAvailable === true) return true;
+  if (result?.nameAvailable === false && result.reason === 'AlreadyExists') return false;
+  throw new Error(`Azure could not validate ${label} name "${name}": ${result?.message || result?.reason || 'unexpected response'}`);
+}
+
+async function selectAzureName(resource, change, vars, execImpl) {
+  const { label, variable } = resource;
+  const { before, after, actions } = change;
+  const { name } = after;
+  if (before) {
+    // A prior apply may have finished before the wizard saved the name.
+    if (before.name !== name && (before.resource_group_name !== after.resource_group_name || vars[variable])) {
+      throw new Error(`${label} name differs from Terraform state. Check the deployment and restore its matching state before retrying.`);
+    }
+    return before.name;
+  }
+  if (!actions.includes('create')) throw new Error(`Unexpected Terraform action for ${label}.`);
+  const { subscription_id: subscription, deployment_name: slug } = vars;
+  if (await azureNameAvailable(resource, name, subscription, execImpl)) return name;
+  if (vars[variable]) {
+    throw new Error(`Saved ${label} "${name}" is reserved but missing from Terraform state. Check the resource in Azure and restore the matching state before retrying.`);
+  }
+  const hash = createHash('sha256').update(`${subscription.toLowerCase()}/${slug}`).digest('hex').slice(0, 8);
+  const alternative = resource.alternative(slug, hash);
+  if (name === alternative || !await azureNameAvailable(resource, alternative, subscription, execImpl)) {
+    throw new Error(`${label} names "${name}" and "${alternative}" are globally reserved. Check Azure and the Terraform state. For a new stack, choose a unique deployment name.`);
+  }
+  return alternative;
+}
+
+async function planAzure({ state, deployDir, execImpl, targets, step }) {
+  const { root, vars } = await writeAzureTfvars({ deployDir, state, execImpl });
+  return terraformPlanWithNames({
+    cwd: root, targets, execImpl, step,
+    resources: targets?.includes('module.secrets') ? [keyVault] : globalResources,
+    selectName: (resource, change) => selectAzureName(resource, change, vars, execImpl),
+  });
+}
+
+async function failedAzureApply({ state, root, execImpl, applyStep, err }) {
+  const addresses = await terraformStateList({ cwd: root, execImpl });
+  // Terraform can publish a planned name even when creation failed.
+  const outputs = await terraformOutputs({ cwd: root, execImpl }).catch(() => ({}));
+  const infra = { ...state.infra, terraformDir: root };
+  if (addresses.includes('azurerm_resource_group.main')) {
+    infra.azureResourceGroup = outputs.resource_group_name || infra.azureResourceGroup;
+  }
+  // A failed bootstrap must rerun before the certificate step if Azure
+  // has not finished granting access to certificates.
+  for (const resource of globalResources) {
+    if (!addresses.includes(resource.address)) continue;
+    if (resource === keyVault && !addresses.includes('module.secrets.azurerm_role_assignment.deployer_certificates_officer')) continue;
+    if (outputs[resource.variable]) infra[resource.stateKey] = outputs[resource.variable];
+  }
+  const conflicts = globalResources.filter(resource => resource.conflict.test(err.message));
+  if (conflicts.length) {
+    applyStep.fail(`Azure name conflict for ${conflicts.map(r => r.label).join(', ')}. Keep the Terraform state and resume with ./deploy/cc up to check availability again.`);
+  } else {
+    applyStep.fail(err.message);
+  }
+  return { state: { ...state, infra }, aborted: true };
+}
+
 /**
  * Targeted bootstrap pass: creates ONLY the Resource Group + Key Vault
  * (`-target=module.secrets`, which Terraform's own dependency graph
  * automatically expands to include `azurerm_resource_group.main` since
  * cc-secrets-azure depends on it) — a small, fast (~10-30s) apply that
  * exists so the wizard's certificate step (runAzureCertificateStep) can
- * know the real Key Vault NAME (globally-unique, hash-suffixed, only
- * known after Terraform actually creates it — see cc-secrets-azure's
- * local.kv_name) and therefore offer certificate reuse / auto-issue
+ * use the provisioned Key Vault and offer certificate reuse / auto-issue
  * Let's Encrypt / import BEFORE the full stack apply runs, instead of
  * requiring a separate `cc up` re-run after a first pass that fails on
  * the Application Gateway's missing certificate.
@@ -301,7 +420,6 @@ export async function provisionAzureKeyVaultOnly({
   state, io, deployDir, execImpl = execFileAsync, spawnImpl = spawn,
 } = {}) {
   const root = terraformRootFor(deployDir);
-  await writeAzureTfvars({ deployDir, state, execImpl });
 
   const initStep = (io.longStep || io.step)('Running terraform init...');
   try {
@@ -315,21 +433,21 @@ export async function provisionAzureKeyVaultOnly({
   const planStep = (io.longStep || io.step)('Planning Key Vault bootstrap (resource group + Key Vault only)...');
   let plan;
   try {
-    plan = await terraformPlan({ cwd: root, targets: ['module.secrets'], execImpl });
+    plan = await planAzure({ state, deployDir, targets: ['module.secrets'], execImpl, step: planStep });
     planStep.succeed(`Plan ready: ${plan.summary ? `${plan.summary.toAdd} to add, ${plan.summary.toChange} to change, ${plan.summary.toDestroy} to destroy` : 'see output'}`);
   } catch (err) {
     planStep.fail(`terraform plan failed: ${err.message}`);
     return { state, aborted: true };
   }
 
-  io.log('  ℹ About to create: the resource group and Key Vault only (not the full stack yet) — this lets the wizard offer certificate reuse / Let\'s Encrypt in this same run instead of requiring a second `cc up`.');
-  const confirmed = await io.confirm('Create the resource group + Key Vault now?', true);
+  io.log('  ℹ This targeted plan prepares the resource group, Key Vault, access roles and runtime secret. The full plan follows TLS certificate setup.');
+  const confirmed = await io.confirm('Apply this Terraform plan for Key Vault setup?', true);
   if (!confirmed) {
     io.log('Aborted — nothing was created.');
     return { state, aborted: true };
   }
 
-  const applyStep = (io.longStep || io.step)('Creating resource group + Key Vault...', { timeoutMs: 3 * 60_000 });
+  const applyStep = (io.longStep || io.step)('Preparing resource group + Key Vault...', { timeoutMs: 3 * 60_000 });
   try {
     const filterLine = createTerraformLineFilter();
     await terraformApply({
@@ -341,10 +459,9 @@ export async function provisionAzureKeyVaultOnly({
         if (filtered !== null) applyStep.info?.(filtered);
       },
     });
-    applyStep.succeed('Resource group + Key Vault created');
+    applyStep.succeed('Resource group + Key Vault ready');
   } catch (err) {
-    applyStep.fail(`terraform apply failed: ${err.message}`);
-    return { state, aborted: true };
+    return failedAzureApply({ state, root, execImpl, applyStep, err });
   }
 
   const outputs = await terraformOutputs({ cwd: root, execImpl });
@@ -389,7 +506,7 @@ export async function provisionAzureInfra({
   const planStep = (io.longStep || io.step)('Running terraform plan...');
   let plan;
   try {
-    plan = await terraformPlan({ cwd: root, execImpl });
+    plan = await planAzure({ state, deployDir, execImpl, step: planStep });
     planStep.succeed(`Plan ready: ${plan.summary ? `${plan.summary.toAdd} to add, ${plan.summary.toChange} to change, ${plan.summary.toDestroy} to destroy` : 'see output'}`);
   } catch (err) {
     planStep.fail(`terraform plan failed: ${err.message}`);
@@ -417,42 +534,7 @@ export async function provisionAzureInfra({
     });
     applyStep.succeed('Infrastructure created');
   } catch (err) {
-    applyStep.fail(`terraform apply failed: ${err.message}`);
-    // Common real-world case (see runAzureLbStep/runAzureCertificateStep):
-    // apply fails specifically on the Application Gateway step because its
-    // TLS certificate doesn't exist in Key Vault yet — but everything
-    // BEFORE that resource (resource group, network, secrets/Key Vault,
-    // database, storage, compute) already applied successfully and is
-    // real, live infrastructure Terraform's own state file now tracks.
-    // Terraform itself allows `terraform output` to run against a
-    // partially-applied state (it just returns whichever outputs'
-    // dependencies happen to be satisfied), so fetch what's available now
-    // rather than leaving state.infra entirely null — without this, a
-    // resumed `cc up` has no keyVaultName to offer the "reuse an existing
-    // certificate" / "issue via Let's Encrypt" choices against, forcing
-    // the operator through the fully-manual import path even though the
-    // vault they'd import into already exists.
-    let partialOutputs = {};
-    try {
-      partialOutputs = await terraformOutputs({ cwd: root, execImpl });
-    } catch {
-      // terraform output itself can fail on a sufficiently early/broken
-      // apply (e.g. state file corrupt, or literally nothing applied yet)
-      // — that's fine, partialOutputs stays {} and state.infra keeps
-      // whatever it already had from a previous run.
-    }
-    return {
-      state: {
-        ...state,
-        infra: {
-          ...state.infra,
-          terraformDir: root,
-          keyVaultName: partialOutputs.key_vault_name || state.infra?.keyVaultName || null,
-          azureResourceGroup: partialOutputs.resource_group_name || state.infra?.azureResourceGroup || null,
-        },
-      },
-      aborted: true,
-    };
+    return failedAzureApply({ state, root, execImpl, applyStep, err });
   }
 
   const outputs = await terraformOutputs({ cwd: root, execImpl });
@@ -470,6 +552,7 @@ export async function provisionAzureInfra({
       keyVaultName: outputs.key_vault_name || null,
       appEnvSecretName: outputs.app_env_secret_name || null,
       storageAccount: outputs.storage_account_name || null,
+      azureDbServerName: outputs.db_server_name || null,
       storageContainer: outputs.storage_container_name || null,
       dbSecretName: outputs.db_secret_name || null,
       // Phase 3: only present when lb_enabled=true (Terraform outputs are
@@ -556,10 +639,11 @@ export async function provisionAzureInfra({
   // Build + ship + deploy the image.
   const repoRoot = REPO_ROOT_FROM_DEPLOY_DIR(deployDir);
   const imageTag = `telnyx-contact-center:${state.deploymentName}-${Date.now().toString(36)}`;
-  const buildStep = (io.longStep || io.step)('Building Docker image locally (first build can take 1-3 min)...', { timeoutMs: 5 * 60_000 });
+  const buildStep = (io.longStep || io.step)('Building and packaging the Docker image locally...');
   let artifact;
   try {
     artifact = await buildAndPackageImage({
+      onProgress: message => buildStep.info?.(message),
       repoRoot, imageTag, outDir: repoRoot, execImpl,
       buildArgs: {
         // Same baseUrl-over-terraform-output preference as
@@ -572,7 +656,7 @@ export async function provisionAzureInfra({
     });
     buildStep.succeed('Image built and packaged');
   } catch (err) {
-    buildStep.fail(`Docker build failed: ${err.message}`);
+    buildStep.fail(`Docker image build or packaging failed: ${err.message}`);
     return { state: nextState, aborted: true };
   }
 
@@ -655,10 +739,11 @@ export async function redeployAzureApp({
 
   const repoRoot = REPO_ROOT_FROM_DEPLOY_DIR(deployDir);
   const imageTag = `telnyx-contact-center:${state.deploymentName}-${Date.now().toString(36)}`;
-  const buildStep = (io.longStep || io.step)('Building Docker image locally (first build can take 1-3 min)...', { timeoutMs: 5 * 60_000 });
+  const buildStep = (io.longStep || io.step)('Building and packaging the Docker image locally...');
   let artifact;
   try {
     artifact = await buildAndPackageImage({
+      onProgress: message => buildStep.info?.(message),
       repoRoot, imageTag, outDir: repoRoot, execImpl,
       buildArgs: {
         ...Object.fromEntries(Object.entries(currentEnv).filter(([k]) => k.startsWith('NEXT_PUBLIC_'))),
@@ -668,7 +753,7 @@ export async function redeployAzureApp({
     });
     buildStep.succeed('Image built and packaged');
   } catch (err) {
-    buildStep.fail(`Docker build failed: ${err.message}`);
+    buildStep.fail(`Docker image build or packaging failed: ${err.message}`);
     return { aborted: true };
   }
 

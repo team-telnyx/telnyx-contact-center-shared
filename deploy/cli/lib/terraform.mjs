@@ -1,6 +1,6 @@
 import { execFile as execFileCb, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
-import { writeFile, mkdir } from 'node:fs/promises';
+import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
 const execFileAsync = promisify(execFileCb);
@@ -84,6 +84,59 @@ export async function terraformPlan({
     { cwd, maxBuffer: 1024 * 1024 * 32 },
   );
   return { stdout, summary: parsePlanSummary(stdout), planFile };
+}
+
+// Inspect names from the actual plan, including truncation and legacy names.
+// Read only the selected changes and never log the plan JSON (it can contain secrets).
+export async function terraformPlanWithNames({ cwd, targets, resources, selectName, execImpl, step }) {
+  const planOnce = async () => {
+    const plan = await terraformPlan({ cwd, targets, execImpl });
+    const { stdout } = await execImpl('terraform', ['show', '-json', plan.planFile], {
+      cwd, maxBuffer: 32 * 1024 * 1024,
+    });
+    let changes;
+    try {
+      changes = JSON.parse(stdout).resource_changes;
+    } catch {
+      throw new Error('Cannot read the Terraform plan JSON. Run terraform validate and retry.');
+    }
+    const planned = resources.map(resource => {
+      const change = changes?.find(r => r.address === resource.address)?.change;
+      const field = resource.field || 'name';
+      const name = change?.after?.[field];
+      // Older bucket modules derive the name from an apply-time random_id.
+      const generated = resource.generated && change?.after_unknown?.[field] === true;
+      if ((!name && !generated) || !change?.actions?.length) {
+        throw new Error(`Cannot identify the ${resource.label} in the Terraform plan.`);
+      }
+      return { resource, change, name };
+    });
+    return { plan, planned };
+  };
+
+  let { plan, planned } = await planOnce();
+  const tracked = planned.map(({ change, resource }) => change.before?.[resource.field || 'name']);
+  const names = await Promise.all(planned.map(({ resource, change }) => selectName(resource, change)));
+  const overrides = {};
+  for (const [i, { resource, change, name }] of planned.entries()) {
+    if (names[i] === name) continue;
+    overrides[resource.variable] = names[i];
+    if (change.before) step.info?.(`${resource.label}: restoring tracked name "${names[i]}".`);
+    else if (name) step.info?.(`${resource.label}: "${name}" is unavailable. Replanning with "${names[i]}".`);
+  }
+  if (Object.keys(overrides).length) {
+    const vars = JSON.parse(await readFile(tfvarsPath(cwd), 'utf8'));
+    await writeTfvars(cwd, { ...vars, ...overrides });
+    ({ plan, planned } = await planOnce());
+  }
+  for (const [i, { resource, change, name }] of planned.entries()) {
+    if (!name || name !== names[i] || change.actions.includes('delete') ||
+        change.before?.[resource.field || 'name'] !== tracked[i]) {
+      throw new Error(`Terraform would replace the ${resource.label} or use an unexpected name. Review the deployment and Terraform state before retrying.`);
+    }
+    step.info?.(`${resource.label}: ${name}`);
+  }
+  return plan;
 }
 
 export function parsePlanSummary(stdout) {

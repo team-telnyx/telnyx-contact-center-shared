@@ -1,6 +1,6 @@
 import assert from 'node:assert';
 import { describe, it } from 'node:test';
-import { mkdtemp, writeFile, rm } from 'node:fs/promises';
+import { mkdtemp, open, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -56,6 +56,31 @@ describe('cloud-deploy.mjs — REMOTE_SCRIPTS single-node deploy mechanism', () 
 });
 
 describe('cloud-deploy.mjs — buildAndPackageImage', () => {
+  it('streams the entire archive above 2 GiB and writes the standard checksum file', async t => {
+    const dir = await mkdtemp(join(tmpdir(), 'cc-large-archive-'));
+    t.after(() => rm(dir, { recursive: true, force: true }));
+    const progress = [];
+    const result = await buildAndPackageImage({
+      repoRoot: dir, imageTag: 'cc:large', outDir: dir,
+      onProgress: message => progress.push(message),
+      execImpl: async cmd => {
+        if (cmd !== 'bash') return;
+        // A sparse file keeps the fixture small. The final byte proves that
+        // the hash includes data beyond the old readFile boundary.
+        const file = await open(join(dir, 'image.tar.zst'), 'w');
+        try {
+          await file.write(Buffer.from('x'), 0, 1, 2 ** 31);
+        } finally {
+          await file.close();
+        }
+      },
+    });
+    const expected = '4ec7c05249cde176c7277af25f400dc66e87fabf7158179a191562d4338c42d3  image.tar.zst\n';
+    assert.strictEqual(result.checksumLine, expected);
+    assert.strictEqual(readFileSync(result.checksumPath, 'utf8'), expected);
+    assert.match(progress.at(-1), /SHA-256.*2048\.0 MiB/);
+  });
+
   it('runs docker build then docker save|zstd, and returns checksum + manifest', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'cc-cloud-deploy-'));
     const calls = [];

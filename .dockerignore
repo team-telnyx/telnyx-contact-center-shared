@@ -10,14 +10,42 @@ node_modules
 coverage
 logs
 .DS_Store
-.env
-.env.*
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 *.tar
 *.tar.gz
 *.tar.zst
+image.tar.*.sha256
+manifest.json
+
+# Local deployment state, backups, TLS credentials and developer configuration
+# must never reach the builder. The application runs without the host-side CLI.
+deploy/
+**/.env*
+**/.DS_Store
+**/*.pem
+**/*.tfstate*
+**/*.tfplan
+**/*.tfvars*
+**/.terraform
+.aws/
+.ssh/
+.claude/
+.playwright-mcp/
+tests/live-*/
+tools/contact-center-desktop/private/
+
+# Generated desktop installers and local work products can dwarf the image.
+**/node_modules
+tools/contact-center-desktop/dist/
+output/
+tmp/
+out/
+build/
+artifacts/
+.source/
+public/media/video-*
 
 # Private conference recordings and alternate verification build outputs.
 .data

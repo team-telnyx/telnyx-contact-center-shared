@@ -19,7 +19,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { IconArrowLeft, IconGitBranch, IconLoader2 } from "@tabler/icons-react";
+import { IconGitBranch, IconLoader2 } from "@tabler/icons-react";
 import { notify } from "@/components/ToastNotify";
 
 const WORKFLOW_CATEGORIES = [
@@ -95,18 +95,11 @@ export default function NewWorkflowPage() {
 
   return (
     <AdminPageShell>
-      <AdminPageHeader title={review ? tUi("Workflow Editor") : tUi("Create New Workflow")} badges={<Badge variant="secondary">{tUi("Workflow builder")}</Badge>} />
+      <AdminPageHeader title={review?.name || tUi("Create New Workflow")} badges={review ? (
+        <Badge variant="outline" className="border-telnyx-green">{review.proposal ? tUi("Preview changes") : tUi("Draft")}</Badge>
+      ) : <Badge variant="secondary">{tUi("Workflow builder")}</Badge>} />
       <WorkflowCopilotWorkspace workflow={{ ...form, stages: [] }} blocked={saving} onReview={setReview}>
         <div className="mx-auto w-full max-w-2xl space-y-4 overflow-y-auto p-2">
-      <div className="mb-4">
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => router.push("/admin/workflows")}
-        >
-          <IconArrowLeft className="size-4 mr-1" />{tUi("Back to Workflows")}</Button>
-      </div>
-
       <Card className="max-w-2xl">
         <CardHeader>
           <CardTitle className="flex items-center gap-2">

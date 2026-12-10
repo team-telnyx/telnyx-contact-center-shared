@@ -21,7 +21,7 @@ import {
   readGcpEnvSecret, checkGcpCloudPreflight, writeGcpTfvars, provisionGcpInfra, waitForManagedCertificate,
 } from './gcp-cloud.mjs';
 import {
-  readAzureEnvSecret, checkAzureCloudPreflight, writeAzureTfvars, provisionAzureInfra, provisionAzureKeyVaultOnly,
+  readAzureEnvSecret, checkAzureCloudPreflight, provisionAzureInfra, provisionAzureKeyVaultOnly,
 } from './azure-cloud.mjs';
 import { resolveAdminSshCidrs } from './aws-instance-connect-cidrs.mjs';
 import { AZURE_POPULAR_REGIONS, resolveValidAzureRegions } from './azure-regions.mjs';
@@ -2161,8 +2161,6 @@ export async function runAzureCertificateStep({
 export async function runAzureProvisionStep({
   state, io, answers, deployDir, extraEnvUpdates = {}, execImpl, fetchImpl, spawnImpl, sleep,
 }) {
-  await writeAzureTfvars({ deployDir, state });
-
   // Same rationale as runAwsProvisionStep/runGcpProvisionStep: build the
   // full env-values map so provisionAzureInfra's Key Vault write carries
   // every value the app needs, not just the ~4 interactively collected
@@ -2328,6 +2326,7 @@ export function printAzureSummary({ state, answers, io, generatedSecrets = {} })
   io.log(`  Public IP           ${state.infra?.publicIp || '—'}`);
   io.log(`  VM name             ${state.infra?.vmName || '—'}`);
   io.log(`  Storage account     ${state.infra?.storageAccount || '—'}`);
+  io.log(`  PostgreSQL server   ${state.infra?.azureDbServerName || '—'}`);
   io.log('');
   if (state.infra?.lbEnabled) {
     if (state.infra?.azureDnsManaged) {
@@ -2549,6 +2548,7 @@ export function printGcpSummary({ state, answers, io, generatedSecrets = {} }) {
   io.log(`  Public IP      ${state.infra?.publicIp || '—'}`);
   io.log(`  Instance name  ${state.infra?.instanceName || '—'}`);
   io.log(`  Storage bucket ${state.infra?.storageBucket || '—'}`);
+  io.log(`  Cloud SQL      ${state.infra?.dbInstanceName || '—'}`);
   io.log('');
   if (state.infra?.lbEnabled) {
     // Phase 3: HTTPS Load Balancer + Google-managed cert. When Cloud DNS
@@ -3007,6 +3007,7 @@ export function printAwsSummary({ state, answers, io, generatedSecrets = {} }) {
     io.log(`    Instance id    ${state.infra?.instanceIds?.[0] || '—'}`);
   }
   io.log(`    Storage bucket ${state.infra?.storageBucket || '—'}`);
+  io.log(`    RDS instance   ${state.infra?.dbInstanceName || '—'}`);
   io.log('');
   // DNS instructions — only needed when the wizard does NOT manage the
   // record itself (either no Route53 zone was found for this domain, or the

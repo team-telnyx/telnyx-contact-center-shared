@@ -32,7 +32,7 @@ resource "random_password" "db" {
 # ===========================================================================
 
 resource "azurerm_postgresql_flexible_server" "main" {
-  name                = "${local.name_prefix}-pg"
+  name                = coalesce(var.db_server_name, "${local.name_prefix}-pg")
   resource_group_name = var.resource_group_name
   location            = var.location
 

@@ -21,7 +21,6 @@ import {
   Unplug,
   Check,
   TriangleAlert,
-  BookOpen,
   ArrowRight,
 } from "lucide-react";
 import { useAuth } from "@/components/auth-provider";
@@ -29,6 +28,7 @@ import { useUiText } from "@/components/i18n/use-ui-text";
 import { Avatar, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { PromptTemplateSheet } from "@/components/ui/prompt-template-sheet";
 import { BuilderComposer } from "@/components/ui/builder-composer";
 import { flowPromptGroups } from "./flow-copilot-prompts.mjs";
 import { createCallFlowDirtySnapshot } from "@/lib/voice-flow-dirty-state";
@@ -77,8 +77,6 @@ export function FlowCopilotPanel({
   validation,
   onApply,
   onConfigure,
-  library,
-  setLibrary,
 }) {
   const tUi = useUiText();
   const { can } = useAuth();
@@ -118,7 +116,6 @@ export function FlowCopilotPanel({
         ? prompt.slice(0, -suffix.length).trimEnd()
         : prompt.trimEnd();
     lastTemplate.current = text;
-    setLibrary(false);
     compose(draft ? draft + "\n" + text : text);
   }
   function append(message) {
@@ -255,16 +252,7 @@ export function FlowCopilotPanel({
             {kindNames[kind]} · {selected?.data.label || name}
           </p>
         </div>
-        <Button
-          size="icon"
-          className="size-8 shrink-0"
-          variant="ghost"
-          title={tUi("Prompt templates")}
-          aria-label={tUi("Prompt templates")}
-          onClick={() => setLibrary(true)}
-        >
-          <BookOpen />
-        </Button>
+        <PromptTemplateSheet title={kindNames[kind]} groups={groups} icons={groupIcons} onChoose={chooseTemplate} input={input} />
         <Button
           size="icon"
           className="size-8 shrink-0"
@@ -458,8 +446,8 @@ export function FlowCopilotPanel({
           </div>
         )}
       </div>
-      <BuilderComposer {...{open, library, setLibrary, groups, groupIcons, chooseTemplate, send, input, prompt, setPrompt, lastTemplate, canSelectModel, model, setModel, busy, pending}}
-        title={kindNames[kind]} disabled={saving || !!preview} id="flow-copilot-prompt"
+      <BuilderComposer {...{open, groups, groupIcons, chooseTemplate, send, input, prompt, setPrompt, lastTemplate, canSelectModel, model, setModel, busy, pending}}
+        disabled={saving || !!preview} id="flow-copilot-prompt"
         placeholder={tUi("Describe the flow or ask for a change…")} />
     </aside>
   );

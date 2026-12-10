@@ -8,6 +8,18 @@ variable "deployment_name" {
   type        = string
 }
 
+variable "storage_bucket_name" {
+  description = "Bucket name checked by the wizard. Direct Terraform runs default to the module's random suffix."
+  type        = string
+  default     = null
+}
+
+variable "db_instance_name" {
+  description = "Optional database instance name selected by the wizard on a name conflict."
+  type        = string
+  default     = null
+}
+
 variable "domain" {
   description = "Public domain for the app (e.g. \"cc.example.com\"), or empty string for a nip.io fallback (demo-only)."
   type        = string

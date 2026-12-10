@@ -458,6 +458,25 @@ Center?"** — the menu offers four fully-implemented targets:
 | **Azure** | `Azure (VM + Public IP)` | |
 | **GCP** | `GCP (Compute Engine)` | |
 
+### AWS and GCP resource names
+
+S3 bucket names are shared across accounts within an AWS partition. Cloud
+Storage bucket names are global. RDS identifiers must be unique in the
+selected account and region, and Cloud SQL instance names in the project.
+
+Before asking you to apply a plan, `cc up` checks new bucket names with
+HTTP HEAD and queries the database service with `rds:DescribeDBInstances`
+or `cloudsql.instances.list`. It checks a randomly suffixed alternative
+for each confirmed conflict and combines the changes into one revised
+plan. These checks do not reserve names. If creation loses a race, keep
+the Terraform state and resume with `./deploy/cc up`.
+
+The wizard preserves tracked names and stops before replacing a bucket or
+database. If a saved resource or a database tagged for this deployment is
+missing from Terraform state, restore the matching state before retrying.
+For conflicts involving other resources such as IAM roles or secrets,
+check the account or project and use a distinct deployment name for a new stack.
+
 ### Local (Docker)
 
 Runs the full stack (app + Postgres) as Docker containers on your own
@@ -532,6 +551,19 @@ credentials (`aws sts get-caller-identity`), a full IAM permission
 precheck against the exact actions Terraform will need (see
 `deploy/terraform/aws-required-policy.json` for the reference policy), and
 EIP quota headroom for the chosen topology/node count.
+
+If `aws sts get-caller-identity` works after `aws login` but Terraform
+reports `No valid credential sources found`, the AWS provider may need a
+[process credentials profile](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-sign-in.html).
+For a login in the `default` profile, add a separate profile in `~/.aws/config`
+and run `AWS_PROFILE=cc-terraform ./deploy/cc up`. Adjust the source
+profile and region to match your session.
+
+```ini
+[profile cc-terraform]
+region = us-east-2
+credential_process = aws configure export-credentials --profile default --format process
+```
 
 Sizing determines topology automatically: **Small/Medium → single-node**,
 **Large → multi-node/HA** (ALB + ACM become mandatory, one deploy per node
@@ -609,6 +641,21 @@ a Service Principal via `ARM_SUBSCRIPTION_ID` / `ARM_TENANT_ID` /
 `ARM_CLIENT_ID` / `ARM_CLIENT_SECRET` environment variables (Terraform's
 `azurerm` provider prefers the Service Principal env vars when present,
 otherwise falls back to `az`'s own CLI session).
+
+**Global name conflicts.** Azure requires globally unique names for Key
+Vault, Storage Account and PostgreSQL Flexible Server. With Application
+Gateway enabled, the targeted plan checks the vault name before TLS setup.
+The full plan checks each of the three resources scheduled for creation.
+
+For each occupied name, `cc up` checks a second name derived from the
+subscription and deployment. It combines all substitutions into one new
+plan and shows the selected names before confirmation. The wizard preserves
+names tracked by Terraform and stops if the final plan would replace any
+of these resources.
+
+If a name becomes unavailable during apply, keep the Terraform state, run
+`./deploy/cc up` again and select **Continue from where it left off**.
+The wizard rechecks names for resources that still need to be created.
 
 Remote deploy uses `az vm run-command invoke` (synchronous, single call —
 no async send/poll like AWS SSM, no SSH tunnel like GCP). Artifacts ship

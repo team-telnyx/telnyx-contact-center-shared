@@ -4,6 +4,16 @@ import { test } from "node:test";
 
 const dockerfile = await readFile(new URL("../docker/production/Dockerfile", import.meta.url), "utf8");
 
+test("production build context excludes local secrets, deployment state and generated packages", async () => {
+  const rules = (await readFile(new URL("../.dockerignore", import.meta.url), "utf8")).split(/\r?\n/);
+  for (const pattern of [
+    "deploy/", "**/.env*", "**/*.pem", "**/node_modules", "tools/contact-center-desktop/private/",
+    "tools/contact-center-desktop/dist/", "output/", "tmp/", "*.tar.zst", "*.tar.gz",
+  ]) {
+    assert.ok(rules.includes(pattern), `Missing Docker context exclusion for ${pattern}`);
+  }
+});
+
 test("production Docker image is built before container startup", () => {
   assert.match(
     dockerfile,

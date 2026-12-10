@@ -1,8 +1,8 @@
 import { execFile as execFileCb } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createHash } from 'node:crypto';
-import { readFile, writeFile, stat } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
+import { writeFile, stat } from 'node:fs/promises';
+import { createReadStream, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createBuildInfo, dockerBuildMetadata } from '../../../scripts/lib/build-info.mjs';
 import { chromiumSeccomp } from './chromium-policy.mjs';
@@ -114,6 +114,7 @@ export async function buildAndPackageImage({
   buildArgs = {},
   outDir,
   useZstd = true,
+  onProgress,
   execImpl = execFileAsync,
   // Docker Desktop's buildx state occasionally throws a transient
   // "permission denied" / similar filesystem error reading its own
@@ -192,6 +193,7 @@ export async function buildAndPackageImage({
   const compressCmd = useZstd
     ? `set -o pipefail; docker save ${shellQuote(imageTag)} | zstd -f -T0 -3 -o ${shellQuote(archivePath)}`
     : `set -o pipefail; docker save ${shellQuote(imageTag)} | gzip > ${shellQuote(archivePath)}`;
+  onProgress?.('Exporting and compressing the Docker image...');
   await execImpl('bash', ['-c', compressCmd], { cwd: repoRoot, maxBuffer: 1024 * 1024 * 64 });
 
   // Defense in depth beyond pipefail: even a genuinely zero-byte-input
@@ -216,6 +218,7 @@ export async function buildAndPackageImage({
     );
   }
 
+  onProgress?.(`Computing SHA-256 for ${archiveName} (${(archiveStat.size / 1024 ** 2).toFixed(1)} MiB)...`);
   const checksum = await sha256File(archivePath);
   const checksumPath = `${archivePath}.sha256`;
   const checksumLine = `${checksum}  ${archiveName}\n`;
@@ -251,8 +254,10 @@ function shellQuote(value) {
 }
 
 async function sha256File(path) {
-  const buf = await readFile(path);
-  return createHash('sha256').update(buf).digest('hex');
+  // readFile rejects archives over 2 GiB. Keep memory bounded for any image size.
+  const hash = createHash('sha256');
+  for await (const chunk of createReadStream(path)) hash.update(chunk);
+  return hash.digest('hex');
 }
 
 /**

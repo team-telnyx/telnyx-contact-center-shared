@@ -6,12 +6,8 @@ locals {
     component  = "telnyx-contact-center"
   }, var.tags)
 
-  # Key Vault names are GLOBALLY unique, 3-24 chars, alphanumeric + hyphen
-  # only, must start with a letter — tighter than S3/GCS bucket names
-  # (which allow longer, more varied names). Same truncate+hash defensive
-  # strategy as cc-storage-gcp's storage_hmac_account_id: unchanged for
-  # names that already fit, truncated+hashed for names that don't, so two
-  # long deployment names sharing a prefix never collide.
+  # Preserve the original names for existing stacks. The wizard checks
+  # global availability and can override just the vault name on creation.
   kv_suffix    = "-kv"
   kv_full_name = "${local.name_prefix}${local.kv_suffix}"
   kv_name      = length(local.kv_full_name) <= 24 ? local.kv_full_name : "${substr(local.name_prefix, 0, 24 - length(local.kv_suffix) - 5)}-${substr(md5(local.name_prefix), 0, 4)}${local.kv_suffix}"
@@ -41,7 +37,7 @@ data "azurerm_client_config" "current" {}
 # ===========================================================================
 
 resource "azurerm_key_vault" "main" {
-  name                = local.kv_name
+  name                = coalesce(var.key_vault_name, local.kv_name)
   resource_group_name = var.resource_group_name
   location            = var.location
   tenant_id           = data.azurerm_client_config.current.tenant_id

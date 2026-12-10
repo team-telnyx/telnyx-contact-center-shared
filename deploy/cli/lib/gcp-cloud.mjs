@@ -1,6 +1,7 @@
 import { execFile as execFileCb, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { join } from 'node:path';
+import { failedCloudApply, planCloudNames } from './cloud-names.mjs';
 import { writeFile, unlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import {
@@ -175,6 +176,8 @@ export async function writeGcpTfvars({ deployDir, state } = {}) {
     region: state.region,
     zone: state.infra?.gcpZone,
     deployment_name: state.deploymentName,
+    storage_bucket_name: state.infra?.storageBucket || null,
+    db_instance_name: state.infra?.dbInstanceName || null,
     domain: state.domain || '',
     admin_ssh_source_ranges: ['35.235.240.0/20'],
     machine_type: state.gcpMachineType || 'e2-standard-2',
@@ -207,7 +210,7 @@ export async function writeGcpTfvars({ deployDir, state } = {}) {
  */
 export async function provisionGcpInfra({
   state, io, answers, deployDir, extraEnvUpdates = {},
-  execImpl = execFileAsync, spawnImpl = spawn, sleep,
+  execImpl = execFileAsync, fetchImpl = fetch, spawnImpl = spawn, sleep,
   onLine,
 } = {}) {
   const root = terraformRootFor(deployDir);
@@ -224,7 +227,7 @@ export async function provisionGcpInfra({
   const planStep = (io.longStep || io.step)('Running terraform plan...');
   let plan;
   try {
-    plan = await terraformPlan({ cwd: root, execImpl });
+    plan = await planCloudNames({ target: 'gcp', state, cwd: root, execImpl, fetchImpl, step: planStep });
     planStep.succeed(`Plan ready: ${plan.summary ? `${plan.summary.toAdd} to add, ${plan.summary.toChange} to change, ${plan.summary.toDestroy} to destroy` : 'see output'}`);
   } catch (err) {
     planStep.fail(`terraform plan failed: ${err.message}`);
@@ -252,8 +255,7 @@ export async function provisionGcpInfra({
     });
     applyStep.succeed('Infrastructure created');
   } catch (err) {
-    applyStep.fail(`terraform apply failed: ${err.message}`);
-    return { state, aborted: true };
+    return failedCloudApply({ target: 'gcp', state, cwd: root, execImpl, step: applyStep, err });
   }
 
   const outputs = await terraformOutputs({ cwd: root, execImpl });
@@ -268,6 +270,7 @@ export async function provisionGcpInfra({
       instanceName: outputs.instance_name || null,
       instanceIds: [outputs.instance_id].filter(Boolean),
       storageBucket: outputs.storage_bucket || null,
+      dbInstanceName: outputs.db_instance_name || null,
       dbSecretName: outputs.db_secret_name || null,
       appEnvSecretName: outputs.app_env_secret_name || null,
       storageHmacSecretName: outputs.storage_hmac_secret_name || null,
@@ -385,10 +388,11 @@ export async function provisionGcpInfra({
   // Build + ship + deploy the image.
   const repoRoot = REPO_ROOT_FROM_DEPLOY_DIR(deployDir);
   const imageTag = `telnyx-contact-center:${state.deploymentName}-${Date.now().toString(36)}`;
-  const buildStep = (io.longStep || io.step)('Building Docker image locally (first build can take 1-3 min)...', { timeoutMs: 5 * 60_000 });
+  const buildStep = (io.longStep || io.step)('Building and packaging the Docker image locally...');
   let artifact;
   try {
     artifact = await buildAndPackageImage({
+      onProgress: message => buildStep.info?.(message),
       repoRoot, imageTag, outDir: repoRoot, execImpl,
       buildArgs: {
         // Prefer the wizard's resolved external URL (answers.baseUrl —
@@ -411,7 +415,7 @@ export async function provisionGcpInfra({
     });
     buildStep.succeed('Image built and packaged');
   } catch (err) {
-    buildStep.fail(`Docker build failed: ${err.message}`);
+    buildStep.fail(`Docker image build or packaging failed: ${err.message}`);
     return { state: nextState, aborted: true };
   }
 
@@ -601,10 +605,11 @@ export async function redeployGcpApp({
 
   const repoRoot = REPO_ROOT_FROM_DEPLOY_DIR(deployDir);
   const imageTag = `telnyx-contact-center:${state.deploymentName}-${Date.now().toString(36)}`;
-  const buildStep = (io.longStep || io.step)('Building Docker image locally (first build can take 1-3 min)...', { timeoutMs: 5 * 60_000 });
+  const buildStep = (io.longStep || io.step)('Building and packaging the Docker image locally...');
   let artifact;
   try {
     artifact = await buildAndPackageImage({
+      onProgress: message => buildStep.info?.(message),
       repoRoot, imageTag, outDir: repoRoot, execImpl,
       // See redeployAwsApp's identical comment (aws-cloud.mjs) — every
       // NEXT_PUBLIC_* build ARG the Dockerfile declares is unrecoverable
@@ -619,7 +624,7 @@ export async function redeployGcpApp({
     });
     buildStep.succeed('Image built and packaged');
   } catch (err) {
-    buildStep.fail(`Docker build failed: ${err.message}`);
+    buildStep.fail(`Docker image build or packaging failed: ${err.message}`);
     return { aborted: true };
   }
 

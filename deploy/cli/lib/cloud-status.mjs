@@ -198,8 +198,10 @@ export async function printCloudStatus({
     log(`  Instance ids     ${state.infra.instanceIds.join(', ')}`);
   }
   if (state.infra?.storageBucket) log(`  Storage bucket   ${state.infra.storageBucket}`);
+  if (state.infra?.dbInstanceName) log(`  Database         ${state.infra.dbInstanceName}`);
   if (state.infra?.vmName) log(`  VM name          ${state.infra.vmName}`);
   if (state.infra?.storageAccount) log(`  Storage account  ${state.infra.storageAccount}`);
+  if (state.infra?.azureDbServerName) log(`  PostgreSQL server  ${state.infra.azureDbServerName}`);
 
   // Health probe — best-effort, never throws.
   if (appUrl) {
