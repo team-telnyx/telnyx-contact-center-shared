@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { PgDb } from "@/lib/pgdb";
+
 import { authErrorPayload, authUserPayload, logAuthEvent, normalizeAuthEmail } from "@/lib/auth-logging.mjs";
 
 export async function POST(request) {
@@ -55,11 +55,12 @@ export async function POST(request) {
     }
 
     // Activate user account
-    await PgDb.updateUserById(user.id, {
-      verified: true,
-      activation_token: null,
-      activation_token_expires: null,
-    });
+    const changed = await pool.query(
+      `UPDATE users SET verified=true,email_verified_at=now(),activation_token=NULL,activation_token_expires=NULL
+      WHERE id=$1 AND activation_token=$2 AND activation_token_expires>now() AND account_stage IS NULL AND active IS NOT FALSE`,
+      [user.id,token]
+    );
+    if (!changed.rowCount) return NextResponse.json({success:false,error:"Invalid activation token"},{status:400});
 
     logAuthEvent("info", "account_activation_success", { ...authUserPayload(user), source: "api" });
     return NextResponse.json({

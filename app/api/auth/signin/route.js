@@ -1,3 +1,6 @@
+import { requireMfa } from "@/lib/mfa/service.mjs";
+import { MfaError } from "@/lib/mfa/verify.mjs";
+import { reply, failure } from "@/lib/mfa/http.mjs";
 import { randomUUID } from "node:crypto";
 import { mutateRefreshSession } from "@/lib/auth-refresh-sessions.mjs";
 import { NextResponse } from "next/server";
@@ -40,6 +43,9 @@ export async function POST(request) {
         { status: 403 }
       );
     }
+
+    const step = await requireMfa(user, "api:password", body.proof);
+    if (step) return reply(step, 403);
 
     // Check if user has telephony credentials, create if missing
     if (!user.telephony_credentials_id && !user.telephonyCredentialsId) {
@@ -177,6 +183,7 @@ export async function POST(request) {
 
     return response;
   } catch (err) {
+    if (err instanceof MfaError) return failure(err);
     logAuthEvent("error", "signin_failed", { source: "api", reason: "server_error", ...authErrorPayload(err) });
     return NextResponse.json(
       { error: "Server error", message: err.message },

@@ -11142,6 +11142,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"libphonenumber-js@npm:1.13.18":
+  version: 1.13.18
+  resolution: "libphonenumber-js@npm:1.13.18"
+  checksum: 10c0/61e1736b6146f5b888157b258e3270898b668a3ce99802bba560542820a3b5cbd53ac305c9031b4ed5f17b39d3b1f74f735b0bbceb05c96a85e4fbac15189074
+  languageName: node
+  linkType: hard
+
 "lie@npm:~3.3.0":
   version: 3.3.0
   resolution: "lie@npm:3.3.0"
@@ -15707,6 +15714,7 @@ __metadata:
     js-yaml: "npm:^4.3.2"
     jszip: "npm:3.10.2"
     katex: "npm:0.18.10"
+    libphonenumber-js: "npm:1.13.18"
     lucide-react: "npm:^1.55.0"
     mammoth: "npm:1.13.0"
     marked: "npm:^18.0.14"

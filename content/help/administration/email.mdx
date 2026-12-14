@@ -4,7 +4,7 @@ description: Configure Contact Center mailboxes, Telnyx Email transport, deliver
 audiences: [admin, owner]
 keywords: [email, mailbox, domain, DNS, templates, suppression, copilot]
 owner: contact-center
-lastReviewed: 2026-09-13
+lastReviewed: 2026-12-14
 ---
 
 Open **Admin → Email** to manage the email integration. A new installation starts without a mail domain. Add the domains owned by this installation under **Domain & DNS**; mailbox and domain controls are restricted to those domains. Templates and suppression rules are shared by the connected Telnyx account, as indicated in the interface.
@@ -13,12 +13,26 @@ Open **Admin → Email** to manage the email integration. A new installation sta
 
 ## Connect a mailbox
 
-1. Under **Domain & DNS**, enter your domain name and choose **Add domain**. This registers a new inbound-enabled domain or connects the exact domain already in your Telnyx account. Select a configured domain to view its DNS records. Publish the exact DNS records returned by Telnyx in the authoritative DNS zone, then verify the domain. DNS publication is performed outside this screen.
+1. Under **Domain & DNS**, enter your domain name, choose **Sending and receiving** for a queue mailbox and select **Add domain**. Check the current purpose if you connect an existing domain. Select a configured domain to view its DNS records. Publish the exact DNS records returned by Telnyx in the authoritative DNS zone, then verify the domain. DNS publication is performed outside this screen.
 2. Configure the public application URL and Telnyx Ed25519 verification key on the server. Domain registration and **Verify DNS** automatically ensure the email webhook subscription. Its destination is managed by the application and is not editable in this panel. If setup reports an incomplete integration, correct the server configuration and run **Verify DNS** again.
 3. Select the mail domain and create an inbox under **Mailboxes**. Configure its display name and queue mapping. Enable Email in the queue and agent Utilization settings, and assign agents to the queue.
 4. Enable incoming routing and sending when the connection is ready. Incoming synchronization continues while routing is paused. The mailbox card shows pending backlog, last synchronization time and any synchronization error.
 
-The server uses `TELNYX_EMAIL_API_KEY`, falling back to `TELNYX_API_KEY`. Credentials are configured on the server and are never exposed to the browser. Domains added in the interface are stored in this installation’s application settings. `CC_MAIL_DOMAIN` remains an optional explicit legacy configuration; it has no default. Existing mapped mailbox domains remain available. The webhook base uses `TELNYX_WEBHOOK_BASE_URL`, then `APP_BASE_URL`, `NEXT_PUBLIC_BASE_URL` or `NEXTAUTH_URL`, and must be a public HTTPS URL. The main **Email** header contains **Refresh**.
+The server uses `TELNYX_EMAIL_API_KEY`, falling back to `TELNYX_API_KEY`. Credentials are configured on the server and are never exposed to the browser. Domains added in the interface are stored in this installation’s application settings. `CC_MAIL_DOMAIN` selects an explicit domain when needed. Existing mapped mailbox domains remain available. The webhook base uses `TELNYX_WEBHOOK_BASE_URL`, then `APP_BASE_URL`, `NEXT_PUBLIC_BASE_URL` or `NEXTAUTH_URL`, and must be a public HTTPS URL. The main **Email** header contains **Refresh**.
+
+## Account notifications
+
+When upgrading from Mailgun, configure the Telnyx API key and a verified sender first. Check that the public application URL opens the expected site. Test invitation and password reset delivery to a controlled account before removing `EMAIL_API_KEY`, `EMAIL_DOMAIN` and `EMAIL_FROM` from the deployment configuration.
+
+For outbound notifications without a queue inbox, choose **Sending only** in **Domain & DNS**. Publish the DNS records shown for sending and verify the domain. In **System Settings → Security & Authentication**, configure a custom sender on that verified domain. Use a dedicated address outside queue mappings. Shared domains are ineligible. Configure a monitored reply address if users need to respond.
+
+For the automatic technical inbox, choose **Sending and receiving**.
+
+**Mailboxes → Account notifications** shows the technical sender for invitations, account activation, password reset and demo registration. On first use, Contact Center creates or reuses the active Telnyx inbox `cc-notifications@your-domain`. This inbox stays outside agent queues. Monitor replies directly in the technical inbox.
+
+When all mapped mailboxes share one domain, the application selects it automatically. Set `CC_MAIL_DOMAIN` explicitly when you use several domains or need notifications before connecting a queue. The selected Telnyx domain must be verified and support sending and inbound mail. Make sure the configured API key can read domains, list and create inboxes, and send messages. Configure `APP_BASE_URL` with the public HTTPS address before inviting users.
+
+The messages use the name, uploaded logo and light theme colors from **Settings**. A textual brand name is used if a customer logo cannot be rendered. Messages include a plain text version. Account links bypass click tracking and the messages disable open tracking. The mobile app QR code in activation and invitation emails contains connection details only.
 
 ## Content and delivery
 

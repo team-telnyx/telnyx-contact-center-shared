@@ -46,6 +46,14 @@ export async function loadRoute(path, dependencies) {
   const key = `__route_test_${randomUUID()}`;
   const deps = {
     ...sharedPrompts,
+    "@/lib/accounts/policy.mjs": await import("../../lib/accounts/policy.mjs"),
+    "@/lib/accounts/onboarding.mjs": {
+      ...(await import("../../lib/accounts/onboarding.mjs")),
+      provisionAccount: async () => ({}),
+    },
+    "@/lib/mfa/verify.mjs": await import("../../lib/mfa/verify.mjs"),
+    "@/lib/mfa/http.mjs": await import("../../lib/mfa/http.mjs"),
+    "@/lib/mfa/service.mjs": {policyFor: async () => ({}),requireMfa:async()=>null},
     // AI configuration is a separate database boundary; operation tests inject real configuration.
     // The stub follows the runtime contract: explicit model, else the platform default.
     "@/lib/ai-operations/runtime.mjs": {

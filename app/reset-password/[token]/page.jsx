@@ -1,4 +1,5 @@
 "use client";
+import { useMfa } from "@/components/auth/MfaChallenge";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
@@ -14,6 +15,7 @@ import { AuthRightImage } from "@/components/auth-right-image";
 
 export default function ResetPasswordPage() {
   const tUi = useUiText();
+  const mfa = useMfa();
   const params = useParams();
   const router = useRouter();
   const token = params.token;
@@ -32,24 +34,11 @@ export default function ResetPasswordPage() {
       return;
     }
 
-    const strong =
-      /[a-z]/.test(password) &&
-      /[A-Z]/.test(password) &&
-      /[^A-Za-z0-9]/.test(password) &&
-      password.length >= 8;
-
-    if (!strong) {
-      setError(
-        "Password must be 8+ chars with upper, lower and special character"
-      );
-      return;
-    }
-
     setError("");
     setLoading(true);
 
     try {
-      const response = await fetch("/api/auth/reset-password", {
+      const response = await mfa.request("/api/auth/reset-password", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ token, password }),
@@ -139,7 +128,7 @@ export default function ResetPasswordPage() {
                   required
                   disabled={loading}
                 />
-                <p className="text-xs text-muted-foreground">{tUi("At least 8 chars, upper, lower, special")}</p>
+                <p className="text-xs text-muted-foreground">{tUi("Use a long, unique passphrase that meets your organization’s policy.")}</p>
               </div>
               <div className="grid gap-2">
                 <Label htmlFor="confirmPassword">{tUi("Confirm Password")}</Label>
@@ -159,6 +148,7 @@ export default function ResetPasswordPage() {
                 <a href="/signin" className="underline underline-offset-4">{tUi("Back to sign in")}</a>
               </p>
             </form>
+            {mfa.dialog}
           </div>
         </div>
       </div>

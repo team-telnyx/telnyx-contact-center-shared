@@ -196,9 +196,8 @@ export function buildEnvValues({ sampleKeys, answers, target = 'local', postgres
     // to log "Skipping initialization" and leave the cluster without the
     // expected user).
     POSTGRES_VOLUME_NAME: answers.postgresVolumeName || 'main',
-    EMAIL_API_KEY: '',
-    EMAIL_DOMAIN: '',
-    EMAIL_FROM: '',
+    TELNYX_EMAIL_API_KEY: '',
+    CC_MAIL_DOMAIN: '',
     THREAT_NOTIFICATION_ADDRESS: '',
     TELNYX_BASE_PATH: 'https://api.telnyx.com',
     TELNYX_API_KEY: answers.telnyxApiKey || '',

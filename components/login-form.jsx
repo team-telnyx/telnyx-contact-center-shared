@@ -1,4 +1,7 @@
 "use client";
+import Link from "next/link";
+import {useAccountOptions,OnboardingForm} from "@/components/auth/Onboarding";
+import { MfaChallenge } from "@/components/auth/MfaChallenge";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
@@ -17,9 +20,22 @@ const subscribeToHydration = () => () => {};
 const clientReadySnapshot = () => true;
 const serverReadySnapshot = () => false;
 
-export function LoginForm({ className, returnPath = "/signin/phone", ...props }) {
+// A simultaneous initial session read can replace NextAuth's CSRF cookie.
+// Retry only an explicit CSRF redirect, before credentials have been processed.
+async function submitSignIn(provider, options) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const result = await signIn(provider, options);
+    if (!result?.url || new URL(result.url, window.location.origin).searchParams.get("csrf") !== "true") return result;
+  }
+  throw new Error("Verification failed.");
+}
+
+export function LoginForm({ className, resumeMfa = false, returnPath = "/signin/phone", ...props }) {
   const tUi = useUiText();
+  const options=useAccountOptions();
+  const [activation,setActivation]=useState(null);
   const clientReady = useSyncExternalStore(subscribeToHydration, clientReadySnapshot, serverReadySnapshot);
+  const [secondStep, setSecondStep] = useState(resumeMfa);
   const [submitting, setSubmitting] = useState(false);
   const [oauthSubmitting, setOauthSubmitting] = useState(false);
   const [error, setError] = useState(null);
@@ -65,13 +81,22 @@ export function LoginForm({ className, returnPath = "/signin/phone", ...props })
       const form = new FormData(e.currentTarget);
       const username = (form.get("username") || "").toString();
       const password = (form.get("password") || "").toString();
-      const res = await signIn("credentials", {
+      // A temporary password can only open the password-setting flow.
+      if(/^[a-zA-Z0-9_-]{22}!2Az$/.test(password)){
+        const response=await fetch("/api/auth/onboarding",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"begin",kind:"activate",method:"temporary",username,code:password})});
+        const data=await response.json();
+        if(response.ok&&data.step==="password"){setActivation(data);return}
+      }
+      const res = await submitSignIn("credentials", {
         username,
         password,
         callbackUrl: returnPath,
         redirect: false,
       });
-      console.log("[LOGIN] Response:", res);
+      if (res?.url && new URL(res.url, window.location.origin).searchParams.get("mfa") === "1") {
+        setSecondStep(true);
+        return;
+      }
       if (res?.error) {
         handledRef.current = false;
         console.log("[LOGIN] Error:", res.error);
@@ -104,6 +129,18 @@ export function LoginForm({ className, returnPath = "/signin/phone", ...props })
     }
   }
 
+  if(activation)return <OnboardingForm kind="activate" initial={activation}/>;
+  if (secondStep) return <div className="space-y-5">
+    <h1 className="text-center text-2xl font-bold">{tUi("Verify your identity")}</h1>
+    <MfaChallenge onCancel={() => { setSecondStep(false); window.history.replaceState(null, "", "/signin"); }}
+      onVerified={async proof => {
+        const result = await submitSignIn("mfa", { proof, redirect: false, callbackUrl: returnPath });
+        if (!result?.ok || result.error) throw new Error("Verification expired. Start again.");
+        try { localStorage.removeItem("nav-main.selected"); } catch {}
+        window.location.replace(returnPath);
+      }} />
+  </div>;
+
   return (
     <form
       data-testid="signin-form"
@@ -115,16 +152,16 @@ export function LoginForm({ className, returnPath = "/signin/phone", ...props })
     >
       <div className="flex flex-col items-center gap-2 text-center">
         <h1 className="text-2xl font-bold">{tUi("Sign in to your account")}</h1>
-        <p className="text-muted-foreground text-sm text-balance">{tUi("Enter your email below to login to your account")}</p>
+        <p className="text-muted-foreground text-sm text-balance">{tUi("Enter your username or email address")}</p>
       </div>
       <div className="grid gap-6">
         <div className="grid gap-3">
-          <Label htmlFor="username">{tUi("Email")}</Label>
+          <Label htmlFor="username">{tUi("Username or email")}</Label>
           <Input
             id="username"
             name="username"
-            type="email"
-            placeholder={tUi("your email address")}
+            type="text"
+            placeholder={tUi("your username or email")}
             autoComplete="username"
             required
           />
@@ -149,7 +186,7 @@ export function LoginForm({ className, returnPath = "/signin/phone", ...props })
         <Button type="submit" className="w-full" disabled={!clientReady || submitting}>
           {submitting ? tUi("Logging in...") : tUi("Login")}
         </Button>
-        <div className="after:border-border relative text-center text-sm after:absolute after:inset-0 after:top-1/2 after:z-0 after:flex after:items-center after:border-t">
+        {options?.google&&<><div className="after:border-border relative text-center text-sm after:absolute after:inset-0 after:top-1/2 after:z-0 after:flex after:items-center after:border-t">
           <span className="bg-background text-muted-foreground relative z-10 px-2">{tUi("Or")}</span>
         </div>
         <Button
@@ -180,16 +217,17 @@ export function LoginForm({ className, returnPath = "/signin/phone", ...props })
             } else signIn("google", { callbackUrl: returnPath });
           }}
         >
-          <IconBrandGoogleFilled className="mr-2 h-5 w-5" aria-hidden="true" />{tUi("Continue with Google")}</Button>
+          <IconBrandGoogleFilled className="mr-2 h-5 w-5" aria-hidden="true" />{tUi("Continue with Google")}</Button></>}
       </div>
       {desktopCode ? <p role="status" className="rounded-lg border p-3 text-center text-sm">{tUi("Complete sign-in in your browser. Confirm this code:")} <strong className="font-mono">{desktopCode}</strong></p> : null}
       {desktopStatus && !desktopCode ? <div className="rounded-lg border p-3 text-center text-sm space-y-3">
         <p role="status">{desktopStatus === "completing" ? tUi("Completing sign-in...") : tUi("Continue in your browser. This app will open automatically after sign-in.")}</p>
         <Button type="button" variant="outline" onClick={() => window.contactCenterDesktop.cancelSignIn?.()}>{tUi("Cancel")}</Button>
       </div> : null}
-      <div className="text-center text-sm">{tUi("Don't have an account?")}{" "}
+      {(options?.signup||options?.googleSignup)?<div className="text-center text-sm">{tUi("Don't have an account?")}{" "}
         <a href="/signup" className="underline underline-offset-4">{tUi("Sign up")}</a>
-      </div>
+      </div>:options&&<p className="text-center text-sm text-muted-foreground">{tUi("Need an account? Contact your system administrator.")}</p>}
+      <Link className="text-sm text-center underline" href="/activate">{tUi("Activate account or use a temporary password")}</Link>
     </form>
   );
 }

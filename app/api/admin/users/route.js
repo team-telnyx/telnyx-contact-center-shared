@@ -1,3 +1,8 @@
+import {provisionAccount,usernameOK} from "@/lib/accounts/onboarding.mjs";
+import {userTask} from "@/lib/accounts/tasks.mjs";
+import {check,digest,needsMfa} from "@/lib/accounts/policy.mjs";
+import {requireMfa,policyFor} from "@/lib/mfa/service.mjs";
+import {notify} from "@/lib/email-notifications.js";
 import { insertPanelUser } from "@/lib/users/admin-write.mjs";
 import { publicUser } from "@/lib/users/public-user.mjs";
 import { saveAdminSettings } from "@/lib/acd/utilization.mjs";
@@ -9,11 +14,10 @@ import {
   effectiveAgentStatusSql,
   setManualAgentStatus,
 } from "@/lib/acd/agent-state.mjs";
-import { adminRuntimeLogger, contactCenterRuntimeLogger, platformApiLogger, platformDbLogger, runtimePayload, voiceRuntimeLogger } from "@/lib/runtime-logging.mjs";
 import { effectiveAccess, publishAuthzChanged } from "@/lib/authz/effective.mjs";
 import { validateRoleAssignment, recordRoleAssignment } from "@/lib/authz/roles-store.mjs";
 import { withPermission } from "@/lib/authz/guard";
-import { resolveMobileAppBaseUrl } from "@/lib/mobile-app-setup.mjs";
+import { submitStoredInvitation } from "@/lib/email-notifications.js";
 import { agentInScope, agentScopeSql, queueInScope, resolveScopeForKeys } from "@/lib/authz/scope.mjs";
 
 const sameRoleSet = (a = [], b = []) => a.length === b.length && a.every((key) => b.includes(key));
@@ -43,7 +47,7 @@ async function GET_handler(request, _context, authz) {
 
   if (q) {
     where.push(
-      `(u.username ILIKE $${i} OR u.first_name ILIKE $${i} OR u.last_name ILIKE $${i} OR u.nick ILIKE $${i} OR u.mobile ILIKE $${i})`
+      `(u.username ILIKE $${i} OR concat_ws(' ', u.first_name, u.last_name) ILIKE $${i} OR u.nick ILIKE $${i} OR u.mobile ILIKE $${i})`
     );
     vals.push(`%${q}%`);
     i += 1;
@@ -65,6 +69,25 @@ async function GET_handler(request, _context, authz) {
     vals.push(status);
     i += 1;
   }
+  const filter = searchParams.get("accountFilter") || searchParams.get("accountTab") || "all";
+  const attention = "EXISTS(SELECT 1 FROM cc_notifications WHERE entity_type='user' AND entity_id=u.id AND requires_action AND completed_at IS NULL)";
+  const expired = "COALESCE((SELECT expires FROM cc_activation_grants WHERE actor=u.id),u.invite_token_expires) < now()";
+  const accountFilters = {
+    approval: "FALSE",
+    action: attention,
+    pending: "(u.account_stage IS DISTINCT FROM 'suspended' AND (u.account_stage IN ('activation','password','inactive') OR u.invite_status='pending' OR NOT u.verified))",
+    expired: `(NOT u.verified AND u.account_stage IS DISTINCT FROM 'suspended' AND ${expired})`,
+    locked: "u.locked_until > now()",
+    suspended: "u.account_stage='suspended'",
+    email: "u.email_verified_at IS NOT NULL",
+    mobile: "u.mobile_verified_at IS NOT NULL",
+    mfa: "EXISTS(SELECT 1 FROM cc_mfa_factors WHERE actor=u.id AND (phone IS NOT NULL OR secret IS NOT NULL OR email IS NOT NULL))",
+    active: "u.active AND u.verified",
+    disabled: "NOT u.active",
+    temporary: "u.account_stage='password'",
+    invitation: "u.invite_status='pending'",
+  };
+  if (Object.hasOwn(accountFilters, filter)) where.push(accountFilters[filter]);
   if (verified === "true" || verified === "false") {
     where.push(`u.verified=$${i}`);
     vals.push(verified === "true");
@@ -72,18 +95,56 @@ async function GET_handler(request, _context, authz) {
   }
   // Team/queue scope of the granting roles (Phase 3a).
   where.push(...agentScopeSql(authz.scope, "u.id", vals));
-  i = vals.length + 1;
 
+  // Requests have no roles or team membership. Only the Users screen opts into
+  // these rows, and only unrestricted registration reviewers can see them.
+  let registrations = [];
+  let requestCount = 0;
+  if (searchParams.get("includeRegistrations") === "1" &&
+      (!role || role === "all") && !status && !verified && !username &&
+      ["all", "action", "approval", "email", "mobile"].includes(filter) &&
+      authz.can("users:registration.review")) {
+    const scope = await resolveScopeForKeys(pool, user, authz.access, ["users:registration.review"]);
+    if (!scope.restricted) {
+      const result = await pool.query(
+        `WITH pending AS (
+          SELECT id, username, first_name, last_name, mobile, email_checked, mobile_checked, kind, created_at, expires
+          FROM cc_registration_requests
+          WHERE state='approval' AND expires>now()
+            AND ($1::text IS NULL OR concat_ws(' ', first_name, last_name, username, mobile) ILIKE $1)
+            AND ($2 <> 'email' OR email_checked) AND ($2 <> 'mobile' OR mobile_checked)
+        )
+        SELECT (SELECT count(*) FROM pending) AS total,
+          (SELECT json_agg(r) FROM (SELECT * FROM pending ORDER BY created_at, id LIMIT $3 OFFSET $4) r) AS items`,
+        [q ? `%${q}%` : null, filter, pageSize, offset],
+      );
+      requestCount = Number(result.rows[0].total);
+      registrations = (result.rows[0].items || []).map((r) => ({ ...r, registration: true }));
+    }
+  }
+  const userLimit = pageSize - registrations.length;
+  const userOffset = Math.max(0, offset - requestCount);
   const whereSql = where.length ? `WHERE ${where.join(" AND ")}` : "";
   const fromSql = `FROM users u LEFT JOIN acd_agent_state s ON s.agent_id = u.id`;
-  const rowsSql = `SELECT u.id, u.username, u.first_name, u.last_name, u.nick, u.mobile, u.roles, u.verified, u.profile_picture_uri, u.experimental_features, u.headset_controls_enabled, ${effectiveStatusSql} AS status, u.skills, u.created_at, u.updated_at ${fromSql} ${whereSql} ORDER BY u.created_at DESC LIMIT ${pageSize} OFFSET ${offset}`;
+  const rowsSql = `SELECT u.id, u.username, u.first_name, u.last_name, u.nick, u.mobile, u.roles, u.verified, u.active,u.account_stage,u.invite_status,u.invite_token_expires,u.locked_until,u.email_verified_at,u.mobile_verified_at,
+ (SELECT method FROM cc_activation_grants WHERE actor=u.id) as activation_method,
+ (SELECT expires FROM cc_activation_grants WHERE actor=u.id) as activation_expires,
+ EXISTS(SELECT 1 FROM cc_mfa_factors WHERE actor=u.id AND (phone IS NOT NULL OR secret IS NOT NULL OR email IS NOT NULL)) as enrolled,
+ ${attention} as attention, u.profile_picture_uri, u.experimental_features, u.headset_controls_enabled, ${effectiveStatusSql} AS status, u.skills, u.created_at, u.updated_at ${fromSql} ${whereSql} ORDER BY u.created_at DESC, u.id LIMIT ${userLimit} OFFSET ${userOffset}`;
   const [rowsRes, countRes] = await Promise.all([
     pool.query(rowsSql, vals),
     pool.query(`SELECT COUNT(*) AS c ${fromSql} ${whereSql}`, vals),
   ]);
+  const policy=await policyFor(pool);
   return NextResponse.json({
-    rows: rowsRes.rows || [],
-    count: Number(countRes.rows?.[0]?.c || 0),
+    rows: [...registrations, ...rowsRes.rows.map((u) => ({
+      ...u,
+      mfa_required: needsMfa(policy, u),
+      locked: Date.parse(u.locked_until) > Date.now(),
+      activation_expired: Date.parse(u.activation_expires || u.invite_token_expires) < Date.now(),
+    }))],
+    ...(searchParams.get("includeRegistrations") === "1" && { requestCount }),
+    count: requestCount + Number(countRes.rows?.[0]?.c || 0),
   });
 }
 
@@ -100,14 +161,30 @@ async function POST_handler(request, _context, authz) {
       if (typeof body.extensionAssignment !== "object" || !body.extensionAssignment || !("number" in body.extensionAssignment)) return NextResponse.json({ error: "Invalid extension assignment" }, { status: 400 });
     }
     // New user creation flow
-    const username = String(body.username || "").trim();
+    const username = String(body.username || "").trim().toLowerCase();
     const firstName = String(body.firstName || "").trim();
     const lastName = String(body.lastName || "").trim();
     const role = body.role || "agent";
     let roles = body.roles || [role];
     const nick = body.nick || null;
     const mobile = body.mobile || null;
-    const sendInvite = Boolean(body.sendInvite !== false); // default true
+    const method = body.requestId ? "approve" : body.activationMethod || (body.sendInvite === false ? "inactive" : "invite");
+    const sendInvite = method === "invite";
+    check(usernameOK(username)&&(!sendInvite||username.includes("@")),"Enter a valid username or email address.");
+    if (method === "approve") {
+      // Approval uses the reviewer's session. provisionAccount atomically checks
+      // and consumes the matching pending registration inside the create transaction.
+      check(typeof body.requestId === "string" && body.requestId.trim());
+      const permission = "users:registration.approve";
+      const scope = await resolveScopeForKeys(getPostgresPool(), adminUser, authz.access, [permission]);
+      check(authz.can(permission) && !scope.restricted, "Forbidden", 403);
+    } else if (method !== "inactive") {
+      check(authz.can(sendInvite ? "users:invite" : "users:activation.manage"), "Forbidden", 403);
+      const step = await requireMfa(adminUser, "create:" + digest(JSON.stringify({ ...body, proof: undefined })), body.proof);
+      if (step) return NextResponse.json(step, { status: 403 });
+    }
+    let grant,approved;
+    body.active=false;body.verified=false;
     const experimentalFeatures = body.experimentalFeatures === true;
 
     if (!username) {
@@ -150,13 +227,13 @@ async function POST_handler(request, _context, authz) {
 
     // Validate email domain against allowed domains
     const emailDomain = username.split("@")[1]?.toLowerCase();
-    if (!emailDomain) {
+    if (username.includes("@")&&!emailDomain) {
       return NextResponse.json({ error: "Invalid email address" }, { status: 400 });
     }
     const allowedDomains = await pool.query(
       "SELECT domain FROM domains WHERE active=true ORDER BY domain"
     );
-    if (allowedDomains.rows.length > 0) {
+    if (emailDomain&&allowedDomains.rows.length > 0) {
       const domainList = allowedDomains.rows.map((r) => r.domain.toLowerCase());
       if (!domainList.includes(emailDomain)) {
         return NextResponse.json(
@@ -195,30 +272,21 @@ async function POST_handler(request, _context, authz) {
       await saveAdminSettings(pool, { scope: "agent", id, create: true, utilization: body.utilization, actor: String(adminUser.id) }, async (pool) => {
         await insertPanelUser(pool, {id,username,firstName,lastName,nick,mobile,roles,adminUser,body,
           inviteToken,inviteExpires,inviteSentAt,inviteStatus,experimentalFeatures});
+        ({grant,approved}=await provisionAccount(pool,body,{id,username,mobile,roles},method,adminUser.id));
       return { id };
       });
     } catch (error) {
       return NextResponse.json({ error: error.message }, { status: error.status || 400 });
     }
 
-    // Send invite email if requested
-    if (sendInvite && inviteToken) {
-      const baseUrl = resolveMobileAppBaseUrl(process.env);
-      const inviteUrl = `${baseUrl}/set-password/${inviteToken}`;
-      try {
-        const { sendUserInviteEmail } = await import("@/lib/email-notifications.js");
-        await sendUserInviteEmail(
-          { first_name: firstName, last_name: lastName, username },
-          inviteUrl
-        );
-      } catch (emailError) {
-        adminRuntimeLogger.error("runtime_error", { ...runtimePayload({ error: typeof error !== "undefined" ? error : typeof err !== "undefined" ? err : undefined, status: typeof status !== "undefined" ? status : undefined }) });
-        // Don't fail - user was created
-      }
-    }
+    const inviteSubmitted = inviteToken
+      ? await submitStoredInvitation(pool, { id, first_name: firstName, last_name: lastName, username }, inviteToken)
+      : null;
 
+    if(approved)await notify("approved",username,firstName,{});
+    if(inviteSubmitted===false)await userTask(pool,{id,username},"delivery","Invitation delivery failed");
     const newUser = await pool.query("SELECT * FROM users WHERE id=$1", [id]);
-    return NextResponse.json({ ok: true, user: publicUser(newUser.rows?.[0]) }, { status: 201 });
+    return NextResponse.json({ ok: true, grant, inviteSubmitted, user: publicUser(newUser.rows?.[0]) }, { status: 201 });
   }
 
   // Legacy upsert flow (backwards compatible)
@@ -230,7 +298,7 @@ async function POST_handler(request, _context, authz) {
   if (!pool) return NextResponse.json({ error: "Server not ready" }, { status: 500 });
   // The upsert may rewrite an existing account: that needs users:update, and the
   // roles follow the same assignment rules, audit and push as the user sheet.
-  const existingRes = await pool.query(`SELECT id, roles FROM users WHERE LOWER(username) = LOWER($1)`, [username]);
+  const existingRes = await pool.query(`SELECT id, roles, verified FROM users WHERE LOWER(username) = LOWER($1)`, [username]);
   const existing = existingRes.rows?.[0] || null;
   if (existing && (!authz.can("users:update") || !agentInScope(await resolveScopeForKeys(pool, adminUser, authz.access, ["users:update"]), existing.id))) {
     return NextResponse.json({ error: "Forbidden", permission: "users:update" }, { status: 403 });
@@ -259,7 +327,7 @@ async function POST_handler(request, _context, authz) {
     smsNumber: body.smsNumber || "Telnyx",
     voiceNumber: body.voiceNumber || null,
     roles, // validated above
-    verified: Boolean(body.verified),
+    verified: !!existing?.verified,
     authStrategy: body.authStrategy || "local",
     telephonyCredentialsId: body.telephonyCredentialsId || null,
     telephonyUserName: body.telephonyUserName || null,
@@ -267,7 +335,7 @@ async function POST_handler(request, _context, authz) {
   };
 
   try {
-    const id = await PgDb.upsertUserByUsername(username, fields);
+    const id = await PgDb.upsertUserByUsername(username, fields, {preserveCredentials:true});
     if (existing && rolesChange) {
       await recordRoleAssignment(pool, { actor: adminUser, targetUserId: String(id), before: currentRoles, after: roles });
       await publishAuthzChanged({ userIds: [String(id)], reason: "user.roles.update" });

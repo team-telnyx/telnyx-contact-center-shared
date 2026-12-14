@@ -15,9 +15,9 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { subscribeCoreSnapshot } from "@/lib/status-stream-client";
 import DesktopPhoneSetup from "./DesktopPhoneSetup";
 
-export default function CompactPhonePicker({ onChoose, onCancel, currentChoice, busy, setBusy, disabled = false, callActive = false, initial = false }) {
+export default function CompactPhonePicker({ onChoose, onCancel, currentChoice, busy, setBusy, disabled = false, callActive = false, initial = false, initialData = null }) {
   const tUi = useUiText();
-  const [data, setData] = useState(null), [error, setError] = useState("");
+  const [data, setData] = useState(initialData), [error, setError] = useState("");
   const [search, setSearch] = useState(""), [selectedId, setSelectedId] = useState(currentChoice?.station_id || null);
   const [desktop,setDesktop]=useState(false),[nearby,setNearby]=useState(null),[scope,setScope]=useState("nearby"),[setup,setSetup]=useState(false);
   useEffect(()=>{
@@ -32,11 +32,11 @@ export default function CompactPhonePicker({ onChoose, onCancel, currentChoice, 
   }, []);
   useEffect(() => {
     const controller = new AbortController();
-    const first = setTimeout(() => load(controller.signal), 0);
+    const first = initialData ? null : setTimeout(() => load(controller.signal), 0);
     const timer = setInterval(() => load(controller.signal), 10000);
     const unsubscribe = subscribeCoreSnapshot(() => load(controller.signal));
     return () => { unsubscribe(); clearTimeout(first); clearInterval(timer); controller.abort(); };
-  }, [load]);
+  }, [load, initialData]);
   const stations = data?.stations.filter(s => (!desktop || s.kind==="webrtc" || (scope==="nearby"?nearby?.phones.some(p=>p.mac===s.mac):scope==="mine"?!s.shared:s.shared)) && [s.name, s.model, s.extension, s.mac, s.kind].some(value => String(value || "").toLowerCase().includes(search.toLowerCase()))) || [];
   const selected = data?.stations.find(s => s.id === selectedId);
   const choice = currentChoice || data?.choice;

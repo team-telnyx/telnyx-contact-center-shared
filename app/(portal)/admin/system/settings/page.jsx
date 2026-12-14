@@ -43,6 +43,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { notify } from "@/components/ToastNotify";
 import { cn } from "@/lib/utils";
+import MfaSettings, { SecurityOverview, useSecuritySettings } from "@/components/admin/MfaSettings";
+import { ShieldCheck } from "lucide-react";
 import { HeadsetRolloutSettings } from "@/components/admin/HeadsetRolloutSettings";
 import NotificationSoundSettings from "@/components/admin/NotificationSoundSettings";
 import { DEFAULT_NOTIFICATION_SOUNDS, NOTIFICATION_CHANNELS, NOTIFICATION_SOUNDS } from "@/lib/contact-center/notification-sounds.mjs";
@@ -99,12 +101,13 @@ const LIFECYCLE_OPTION = {
 
 const SETTINGS_OPTIONS = [
   ...OPTIONS,
+  { id: "mfa", title:"Security & Authentication",description:"Registration, activation, email notifications, recovery and MFA.", icon: ShieldCheck },
   LIFECYCLE_OPTION,
   { id: "notificationSounds", title: "Interaction sounds", description: "Global sounds for messaging offers. Preview ringtones and configure playback in this panel.", icon: IconBellRinging },
   { id: "sla", title: "Service level agreements", description: "Response targets for each released channel. Changes apply to new measurements. Clock: 24×7.", icon: IconClockHour4 },
 ];
 
-function SettingsSummary({ option, selected, onSelect, children }) {
+function SettingsSummary({ option, selected, onSelect, children, shortcuts }) {
   const tUi = useUiText();
   const Icon = option.icon;
   return <Card className={cn("min-w-0 border bg-card shadow-sm transition-colors hover:border-foreground/30", selected && "border-telnyx-green ring-1 ring-telnyx-green/20")}>
@@ -116,8 +119,9 @@ function SettingsSummary({ option, selected, onSelect, children }) {
           <div className="min-w-0 flex-1"><div className="flex items-center justify-between gap-3"><CardTitle>{tUi(option.title)}</CardTitle>{selected && <IconCheck className="size-5 shrink-0 text-telnyx-green" />}</div><p className="mt-2 text-xs text-muted-foreground">{tUi("Select to edit in the configuration panel.")}</p></div>
         </div>
       </CardHeader>
-      <CardContent>{children}</CardContent>
+      {children && <CardContent>{children}</CardContent>}
     </button>
+    {shortcuts && <CardContent>{shortcuts}</CardContent>}
   </Card>;
 }
 
@@ -142,6 +146,8 @@ export default function SystemSettingsPage() {
   const audioRef = useRef(null);
   const editorRef = useRef(null);
   const sla = useSlaSettings();
+  const security = useSecuritySettings();
+  const editingSecurity = selectedId === "mfa";
   const selected = settings[selectedId];
   const selectedOption = useMemo(() => SETTINGS_OPTIONS.find(option => option.id === selectedId), [selectedId]);
   const lifecycleSelected = selectedId === LIFECYCLE_OPTION.id;
@@ -154,39 +160,56 @@ export default function SystemSettingsPage() {
 
   useEffect(() => stopMedia, [stopMedia]);
 
-  const load = useCallback(async () => {
+  const [reload, setReload] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    async function load() {
+      try {
+        const [settingsResponse, mediaResponse] = await Promise.all([
+          fetch("/api/admin/system-settings", { cache: "no-store", signal }),
+          fetch("/api/admin/media-library?pageSize=1000", { cache: "no-store", signal }),
+        ]);
+        const settingsPayload = await settingsResponse.json();
+        const mediaPayload = await mediaResponse.json().catch(() => ({ items: [] }));
+        if (signal.aborted) return;
+        if (!settingsResponse.ok) throw new Error(settingsPayload?.error || "Could not load settings");
+        setSettings({
+          consultHold: settingsPayload.consultHold || CONSULT_EMPTY,
+          agentHold: settingsPayload.agentHold || AGENT_EMPTY,
+          agentLifecycle: settingsPayload.agentLifecycle || LIFECYCLE_EMPTY,
+          notificationSounds: settingsPayload.notificationSounds || DEFAULT_NOTIFICATION_SOUNDS,
+        });
+        setMedia(Array.isArray(mediaPayload?.items) ? mediaPayload.items : []);
+      } catch (error) {
+        if (signal.aborted) return;
+        setLoadError(error.message);
+        notify({ title: "Settings unavailable", description: error.message, variant: "error" });
+      } finally {
+        if (!signal.aborted) setLoading(false);
+      }
+    }
+    void load();
+    return () => controller.abort();
+  }, [reload]);
+
+  function retry() {
     setLoading(true);
     setLoadError(null);
-    try {
-      const [settingsResponse, mediaResponse] = await Promise.all([
-        fetch("/api/admin/system-settings", { cache: "no-store" }),
-        fetch("/api/admin/media-library?pageSize=1000", { cache: "no-store" }),
-      ]);
-      const settingsPayload = await settingsResponse.json();
-      const mediaPayload = await mediaResponse.json().catch(() => ({ items: [] }));
-      if (!settingsResponse.ok) throw new Error(settingsPayload?.error || "Could not load settings");
-      setSettings({
-        consultHold: settingsPayload.consultHold || CONSULT_EMPTY,
-        agentHold: settingsPayload.agentHold || AGENT_EMPTY,
-        agentLifecycle: settingsPayload.agentLifecycle || LIFECYCLE_EMPTY,
-        notificationSounds: settingsPayload.notificationSounds || DEFAULT_NOTIFICATION_SOUNDS,
-      });
-      setMedia(Array.isArray(mediaPayload?.items) ? mediaPayload.items : []);
-    } catch (error) {
-      setLoadError(error.message);
-      notify({ title: "Settings unavailable", description: error.message, variant: "error" });
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+    setReload(value => value + 1);
+  }
 
-  useEffect(() => { load(); }, [load]);
-
-  function selectSection(id) {
+  function selectSection(id, group) {
     stopMedia();
     setSelectedId(id);
     // Wait for the selected editor to render before measuring its new height.
     window.requestAnimationFrame(() => {
+      const target = group && editorRef.current?.querySelector("#security-" + group);
+      if (target) {
+        target.focus({ preventScroll: true });
+        target.scrollIntoView({ block: "start" });
+        return;
+      }
       editorRef.current?.scrollTo({ top: 0 });
       if (window.matchMedia("(max-width: 1279px)").matches) editorRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
     });
@@ -240,15 +263,33 @@ export default function SystemSettingsPage() {
       <AdminPageHeader
         title={tUi("System Settings")}
         icon={IconSettings}
-        actions={<Button onClick={selectedId === "sla" ? sla.save : save} disabled={loading || saving || sla.saving || Boolean(loadError) || (selectedId === "sla" && !sla.data)}>{saving || sla.saving ? tUi("Saving…") : selectedId === "sla" ? tUi("Save SLA") : tUi("Save settings")}</Button>}
+        actionsClassName="min-w-0 max-w-full"
+        actions={
+          <Button
+            type="button"
+            className="h-auto min-h-10 max-w-full whitespace-normal"
+            onClick={editingSecurity ? security.save : selectedId === "sla" ? sla.save : save}
+            disabled={loading || saving || sla.saving || Boolean(loadError) ||
+              (selectedId === "sla" && !sla.data) || (editingSecurity && !security.canSave)}
+          >
+            {saving || sla.saving || (editingSecurity && security.saving) ? tUi("Saving…")
+              : editingSecurity ? tUi("Save authentication settings")
+              : selectedId === "sla" ? tUi("Save SLA") : tUi("Save settings")}
+          </Button>
+        }
       />
+      {security.dialog}
       <SystemSectionPage activeId="settings">
         {loading ? <div role="status" aria-label={tUi("Loading system settings")} className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
           <div className="space-y-4">{[0, 1, 2].map(index => <Card key={index}><CardHeader><Skeleton className="h-6 w-48" /></CardHeader><CardContent className="space-y-3"><Skeleton className="h-16 w-full" /><Skeleton className="h-16 w-full" /></CardContent></Card>)}</div>
           <Card className="h-fit"><CardHeader><Skeleton className="h-5 w-40" /></CardHeader><CardContent className="space-y-5">{[0, 1, 2].map(index => <Skeleton key={index} className="h-12 w-full" />)}</CardContent></Card>
-        </div> : loadError ? <Card><CardContent className="flex items-center justify-between gap-3 pt-6"><p role="alert" className="text-sm text-destructive">{loadError}</p><Button variant="outline" onClick={load}>{tUi("Retry settings")}</Button></CardContent></Card> :
-        <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto pb-5 pr-1 xl:grid-cols-[minmax(0,1fr)_380px] xl:grid-rows-[minmax(0,1fr)] xl:overflow-hidden">
+        </div> : loadError ? <Card><CardContent className="flex items-center justify-between gap-3 pt-6"><p role="alert" className="text-sm text-destructive">{loadError}</p><Button variant="outline" onClick={retry}>{tUi("Retry settings")}</Button></CardContent></Card> :
+        <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-y-auto pb-5 pr-1 xl:grid-cols-[minmax(0,1fr)_380px] xl:grid-rows-[minmax(0,1fr)] xl:overflow-hidden">
           <section aria-label={tUi("Settings overview")} className="min-w-0 space-y-4 xl:overflow-y-auto xl:p-1">
+            <SettingsSummary option={SETTINGS_OPTIONS.find(option => option.id === "mfa")} selected={editingSecurity}
+              onSelect={() => selectSection("mfa")}
+              shortcuts={<SecurityOverview controller={security} onSelect={group => selectSection("mfa", group)} />}
+            />
             <HeadsetRolloutSettings />
             <SettingsSummary option={SETTINGS_OPTIONS.find(option => option.id === "sla")} selected={selectedId === "sla"} onSelect={() => selectSection("sla")}>
               {!sla.data && !sla.error ? <div role="status" aria-label={tUi("Loading SLA overview")} className="grid gap-2 sm:grid-cols-3">{[0, 1, 2].map(index => <Skeleton key={index} className="h-16 w-full" />)}</div> : sla.error ? <p role="alert" className="text-sm text-destructive">{sla.error}{tUi(" Select this card to reload SLA settings.")}</p> :
@@ -340,15 +381,15 @@ export default function SystemSettingsPage() {
           </section>
 
           <aside id="system-settings-editor" aria-label={tUi("Settings configuration")} ref={editorRef} className="min-w-0 xl:min-h-0 xl:overflow-y-auto xl:p-1">
-          <Card className="border bg-card shadow-sm">
+          <Card className="w-full min-w-0 border bg-card shadow-sm">
             <CardHeader className="pb-4">
-              <CardTitle className="text-base">{tUi("Configure ")}{tUi(selectedOption.title)}</CardTitle>
+              <CardTitle className="text-base leading-snug [overflow-wrap:anywhere]">{tUi("Configure ")}{tUi(selectedOption.title)}</CardTitle>
               <p className="text-xs text-muted-foreground">{tUi(selectedOption.description)}</p>
-              <p className="text-xs text-muted-foreground">{selectedId === "sla" ? tUi("Use Save SLA in the page header. SLA policies are saved separately from other settings.") : tUi("Use Save settings in the page header to apply your changes.")}</p>
+              {selectedId !== "mfa" && <p className="text-xs text-muted-foreground">{selectedId === "sla" ? tUi("Use Save SLA in the page header. SLA policies are saved separately from other settings.") : tUi("Use Save settings in the page header to apply your changes.")}</p>}
             </CardHeader>
             <CardContent className="space-y-5">
               <fieldset disabled={saving || sla.saving} className="min-w-0 space-y-5">
-              {selectedId === "notificationSounds" ? <NotificationSoundSettings value={settings.notificationSounds} onChange={notificationSounds => setSettings(current => ({ ...current, notificationSounds }))} embedded disabled={saving} /> : selectedId === "sla" ? <SlaSettingsFields controller={sla} compact /> :
+              {editingSecurity ? <MfaSettings controller={security} /> : selectedId === "notificationSounds" ? <NotificationSoundSettings value={settings.notificationSounds} onChange={notificationSounds => setSettings(current => ({ ...current, notificationSounds }))} embedded disabled={saving} /> : selectedId === "sla" ? <SlaSettingsFields controller={sla} compact /> :
               lifecycleSelected ? (
                 <div className="divide-y">
                   <section className="space-y-2 pb-5">
