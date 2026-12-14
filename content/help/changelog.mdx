@@ -12,6 +12,18 @@ lastReviewed: 2026-12-14
 Official versions follow [Semantic Versioning](https://semver.org/). These notes
 are also available inside the application through **About Contact Center → Release notes**.
 
+## [2.0.1] - 2026-12-14
+
+**Account activation security**
+
+### Fixed
+
+- **Temporary credentials.** Contact Center now uses a salted PBKDF2 verifier for activation codes and temporary passwords. The password setup screen checks for reuse without computing a fast digest of the new password.
+
+### Upgrade notes
+
+Previously issued, unexpired credentials remain valid and upgrade on successful verification. If you already entered your temporary credential before the upgrade, restart activation with the same credential. Existing account passwords and enrolled MFA methods are unchanged.
+
 ## [2.0.0] - 2026-12-14
 
 **Identity, Security and Account Management**

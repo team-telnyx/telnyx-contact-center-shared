@@ -1,11 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { Pool } from "pg";
 import { accountSchema } from "../lib/accounts/schema.mjs";
 import { mfaSchema } from "../lib/mfa/schema.mjs";
 import { capabilities, validateSecurity, passwordCredentials } from "../lib/accounts/policy.mjs";
-import { advance, begin, publicConfig, provisionAccount } from "../lib/accounts/onboarding.mjs";
+import { advance, begin, issueGrant, publicConfig, provisionAccount } from "../lib/accounts/onboarding.mjs";
 import { methodsFor, requireMfa, respond, consumeProof } from "../lib/mfa/service.mjs";
 import { feed } from "../lib/accounts/tasks.mjs";
 
@@ -49,6 +49,7 @@ test(
       await pool.end();
     });
     await pool.query(`CREATE TABLE users(id text PRIMARY KEY, username text, mobile text, roles text[],active boolean,verified boolean,hash text,salt text,iterations int,auth_strategy text,invite_token text, invite_status text,invite_token_expires timestamptz,activation_token text,reset_password_token text,reset_password_token_expires timestamptz,refresh_tokens jsonb);
+ CREATE TABLE cc_user_sessions(user_id text, logout_at timestamptz);
  CREATE TABLE domains(domain text,active boolean);
  INSERT INTO domains VALUES('example.test',true);
  CREATE TABLE app_settings(id text,brand_name text,brand_logo_uri text,sidebar_logo_uri text,theme_colors_hex jsonb,cc_settings jsonb);
@@ -181,6 +182,29 @@ test(
         await assert.rejects(signup(), { status: 409 });
       },
     );
+
+    await t.test("manual activation upgrades existing grants and rejects secret reuse", async () => {
+      await pool.query("UPDATE cc_mfa_policy SET email=false,sms=false,whatsapp=false,call=false,totp=false; DELETE FROM cc_mfa_limits");
+      const actor = await read();
+      const p = (await pool.query("SELECT * FROM cc_mfa_policy")).rows[0];
+      const stored = async () => (await pool.query("SELECT digest FROM cc_activation_grants WHERE actor='new'")).rows[0].digest;
+      for (const method of ["code", "temporary"]) {
+        const grant = await issueGrant(pool, p, actor, method, "a");
+        assert.match(await stored(), /^pbkdf2-sha256-v1:/);
+        if (method === "temporary") {
+          const legacy = createHash("sha256").update(grant.value).digest("hex");
+          await pool.query("UPDATE cc_activation_grants SET digest=$1 WHERE actor='new'", [legacy]);
+        }
+        const activate = (code) => begin({ kind: "activate", method, username: actor.username, code }, "test");
+        await assert.rejects(activate("invalid"));
+        const { ticket } = await activate(grant.value);
+        assert.match(await stored(), /^pbkdf2-sha256-v1:/);
+        const finish = (password) => advance({ action: "finish", ticket, password }, "test");
+        await assert.rejects(finish(grant.value), /Use a new password/);
+        assert.equal((await finish(randomBytes(18).toString("hex"))).state, "ready");
+        await assert.rejects(activate(grant.value));
+      }
+    });
 
     await t.test("Concurrent claims on the same number have exactly one winner", async () => {
       const claims = await Promise.allSettled([

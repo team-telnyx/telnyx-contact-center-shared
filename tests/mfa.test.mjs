@@ -133,11 +133,12 @@ test("PostgreSQL MFA enrollment, replay, step-up, SMS limits and account binding
   assert.equal(await requireMfa(user, "web:credentials"), null);
   await savePolicy(user, { totp: true, sms: false, whatsapp: false, call: false, revision: 0 });
   await pool.query("UPDATE cc_mfa_policy SET sms=true,profile_id='test',countries='{PL}'");
-  const issue = purpose => requireMfa(user, purpose);
-  const select = (step, method = "totp", provider) => respond({ ...step, method, action: "select" }, "test", provider);
-  const verify = (step, code, method = "totp", provider) => respond({ ...step, code, method, action: "verify" }, "test", provider);
-  const login = await issue("web:credentials");
-  const other = await issue("web:google");
+  // The purpose labels the protected operation. Only the server challenge goes back to respond.
+  const changePurpose = "password";
+  const select = (step, method = "totp", provider) => respond({ challenge: step.challenge, method, action: "select" }, "test", provider);
+  const verify = (step, code, method = "totp", provider) => respond({ challenge: step.challenge, code, method, action: "verify" }, "test", provider);
+  const login = await requireMfa(user, "web:credentials");
+  const other = await requireMfa(user, "web:google");
   const enrollment = await select(login);
   assert.match(enrollment.qr, /^data:image\/png;base64,/);
   const token = new TOTP({ secret: Secret.fromBase32(enrollment.setupKey) });
@@ -147,7 +148,7 @@ test("PostgreSQL MFA enrollment, replay, step-up, SMS limits and account binding
   await assert.rejects(consumeProof(proof, "password", user.id), /expired/);
   const outcomes = await Promise.allSettled([consumeProof(proof, "web"), consumeProof(proof, "web")]);
   assert.equal(outcomes.filter(item => item.status === "fulfilled").length, 1);
-  const reset = await issue("reset");
+  const reset = await requireMfa(user, "reset");
   assert.deepEqual(reset.methods, ["totp"]);
   assert.equal((await select(reset)).setupKey, undefined);
   await assert.rejects(verify(reset, code), /Invalid/);
@@ -168,7 +169,7 @@ test("PostgreSQL MFA enrollment, replay, step-up, SMS limits and account binding
   await assert.rejects(select(sms, "sms", provider), { status: 429 });
   await verify(sms, "123456", "sms", provider);
   await pool.query("UPDATE cc_mfa_policy SET call=true,whatsapp=true,revision=revision+1");
-  const phone = await issue("password");
+  const phone = await requireMfa(user, changePurpose);
   assert.deepEqual(phone.methods, ["totp", "whatsapp", "sms", "call"]);
   await assert.rejects(select(phone, "call", provider), { status: 429 });
   const wait = () => pool.query("UPDATE cc_mfa_limits SET expires=now()");
@@ -180,13 +181,13 @@ test("PostgreSQL MFA enrollment, replay, step-up, SMS limits and account binding
   await assert.rejects(verify(phone, "123456", "whatsapp", provider), /expired/);
   await assert.rejects(verify(phone, "123456", "call", provider), /Invalid/);
   const call = await verify(phone, "654321", "call", provider);
-  await consumeProof(call.proof, "password", user.id);
+  await consumeProof(call.proof, changePurpose, user.id);
   await wait();
-  const voiceReset = await issue("reset");
+  const voiceReset = await requireMfa(user, "reset");
   await select(voiceReset, "call", provider);
   const verified = await verify(voiceReset, "654321", "call", provider);
   await consumeProof(verified.proof, "reset", user.id);
-  const change = await issue("password");
+  const change = await requireMfa(user, changePurpose);
   await select(change);
   for (let n = 0; n < 5; n++) await assert.rejects(verify(change, code), { status: 400 });
   await assert.rejects(verify(change, code), { status: 429 });
