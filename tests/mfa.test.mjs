@@ -134,7 +134,6 @@ test("PostgreSQL MFA enrollment, replay, step-up, SMS limits and account binding
   await savePolicy(user, { totp: true, sms: false, whatsapp: false, call: false, revision: 0 });
   await pool.query("UPDATE cc_mfa_policy SET sms=true,profile_id='test',countries='{PL}'");
   // The purpose labels the protected operation. Only the server challenge goes back to respond.
-  const changePurpose = "password";
   const select = (step, method = "totp", provider) => respond({ challenge: step.challenge, method, action: "select" }, "test", provider);
   const verify = (step, code, method = "totp", provider) => respond({ challenge: step.challenge, code, method, action: "verify" }, "test", provider);
   const login = await requireMfa(user, "web:credentials");
@@ -169,25 +168,28 @@ test("PostgreSQL MFA enrollment, replay, step-up, SMS limits and account binding
   await assert.rejects(select(sms, "sms", provider), { status: 429 });
   await verify(sms, "123456", "sms", provider);
   await pool.query("UPDATE cc_mfa_policy SET call=true,whatsapp=true,revision=revision+1");
-  const phone = await requireMfa(user, changePurpose);
-  assert.deepEqual(phone.methods, ["totp", "whatsapp", "sms", "call"]);
-  await assert.rejects(select(phone, "call", provider), { status: 429 });
   const wait = () => pool.query("UPDATE cc_mfa_limits SET expires=now()");
-  await wait();
-  await select(phone, "whatsapp", provider);
-  await assert.rejects(select(phone, "call", provider), { status: 429 });
-  await wait();
-  await select(phone, "call", provider);
-  await assert.rejects(verify(phone, "123456", "whatsapp", provider), /expired/);
-  await assert.rejects(verify(phone, "123456", "call", provider), /Invalid/);
-  const call = await verify(phone, "654321", "call", provider);
-  await consumeProof(call.proof, changePurpose, user.id);
-  await wait();
-  const voiceReset = await requireMfa(user, "reset");
-  await select(voiceReset, "call", provider);
-  const verified = await verify(voiceReset, "654321", "call", provider);
-  await consumeProof(verified.proof, "reset", user.id);
-  const change = await requireMfa(user, changePurpose);
+  // Phone delivery is independent of the operation. A verified proof is not.
+  for (const [purpose, wrongPurpose] of [["password", "reset"], ["reset", "password"]]) {
+    await t.test(`voice proof is scoped to ${purpose}`, async () => {
+      const phone = await requireMfa(user, purpose);
+      assert.match(phone.challenge, /^[A-Za-z0-9_-]{43}$/);
+      assert.deepEqual(phone.methods, ["totp", "whatsapp", "sms", "call"]);
+      await assert.rejects(select(phone, "call", provider), { status: 429 });
+      await wait();
+      await select(phone, "whatsapp", provider);
+      await assert.rejects(select(phone, "call", provider), { status: 429 });
+      await wait();
+      await select(phone, "call", provider);
+      await assert.rejects(verify(phone, "123456", "whatsapp", provider), /expired/);
+      await assert.rejects(verify(phone, "123456", "call", provider), /Invalid/);
+      const { proof } = await verify(phone, "654321", "call", provider);
+      await assert.rejects(consumeProof(proof, wrongPurpose, user.id), /expired/);
+      await consumeProof(proof, purpose, user.id);
+      await assert.rejects(consumeProof(proof, purpose, user.id), /expired/);
+    });
+  }
+  const change = await requireMfa(user, "web:credentials");
   await select(change);
   for (let n = 0; n < 5; n++) await assert.rejects(verify(change, code), { status: 400 });
   await assert.rejects(verify(change, code), { status: 429 });

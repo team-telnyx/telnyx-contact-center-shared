@@ -3,7 +3,7 @@
 Official versions follow [Semantic Versioning](https://semver.org/). These notes
 are also available inside the application through **About Contact Center → Release notes**.
 
-## [2.0.1] - 2026-12-14
+## [2.0.1] - 2026-12-15
 
 **Account activation security**
 
