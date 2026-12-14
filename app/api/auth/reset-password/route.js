@@ -1,6 +1,11 @@
+import { requireMfa } from "@/lib/mfa/service.mjs";
+import { MfaError } from "@/lib/mfa/verify.mjs";
+import { reply, failure } from "@/lib/mfa/http.mjs";
 import { NextResponse } from "next/server";
 import { PgDb } from "@/lib/pgdb";
-import { randomBytes, pbkdf2Sync } from "crypto";
+import {digest,passwordCredentials} from "@/lib/accounts/policy.mjs";
+import {policyFor} from "@/lib/mfa/service.mjs";
+import {notify} from "@/lib/email-notifications.js";
 import { authErrorPayload, authUserPayload, logAuthEvent, normalizeAuthEmail } from "@/lib/auth-logging.mjs";
 
 export async function POST(request) {
@@ -17,31 +22,11 @@ export async function POST(request) {
       );
     }
 
-    // Validate password strength
-    const strong =
-      /[a-z]/.test(password) &&
-      /[A-Z]/.test(password) &&
-      /[^A-Za-z0-9]/.test(password) &&
-      password.length >= 8;
-
-    if (!strong) {
-      logAuthEvent("warn", "password_reset_failed", { reason: "weak_password", resetToken: "[REDACTED]", source: "api" });
-      return NextResponse.json(
-        {
-          success: false,
-          error:
-            "Password must be at least 8 characters with uppercase, lowercase, and special characters",
-        },
-        { status: 400 }
-      );
-    }
-
-    // Find user by reset token
     const { getPostgresPool } = await import("@/lib/postgres.mjs");
     const pool = getPostgresPool();
     const result = await pool.query(
-      "SELECT * FROM users WHERE reset_password_token=$1 LIMIT 1",
-      [token]
+      "SELECT * FROM users WHERE reset_password_token IN ($1,$2) LIMIT 1",
+      [/^[0-9a-f]{64}$/.test(token)?token:null,"sha256:"+digest(token)]
     );
 
     const user = result.rows?.[0];
@@ -64,27 +49,26 @@ export async function POST(request) {
       );
     }
 
-    // Hash new password
-    const salt = randomBytes(32).toString("hex");
-    const hash = pbkdf2Sync(password, salt, 25000, 64, "sha256").toString(
-      "hex"
-    );
+    if(!((await policyFor()).security?.emailReset??true))return reply({error:"Password reset unavailable."},403);
+    const step = await requireMfa(user, "reset", body.proof);
+    if (step) return reply(step, 403);
 
+    const {hash,salt,iterations,previous}=await passwordCredentials(password,await policyFor(),user);
     // Update user password and clear reset token
-    await PgDb.updateUserById(user.id, {
-      hash,
-      salt,
-      iterations: 25000,
-      reset_password_token: null,
-      reset_password_token_expires: null,
-    });
+    const changed = await pool.query(`UPDATE users SET hash=$1, salt=$2, iterations=$5,password_history=$6,credentials_changed_at=now(),
+      reset_password_token=NULL, reset_password_token_expires=NULL, refresh_tokens='[]'::jsonb, updated_at=now()
+      WHERE id=$3 AND reset_password_token=$4 AND reset_password_token_expires>now() AND active IS NOT FALSE`,
+      [hash, salt, user.id, user.reset_password_token,iterations,JSON.stringify(previous)]);
+    if (!changed.rowCount) return reply({ error: "Invalid or expired reset token" }, 400);
 
+    if(user.email_verified_at)await notify("password",user.username,user.first_name,{});
     logAuthEvent("info", "password_reset_success", { ...authUserPayload(user), source: "api" });
     return NextResponse.json({
       success: true,
       message: "Password reset successful",
     });
   } catch (error) {
+    if (error instanceof MfaError) return failure(error);
     logAuthEvent("error", "password_reset_failed", { reason: "server_error", source: "api", ...authErrorPayload(error) });
     return NextResponse.json(
       { success: false, error: "Server error" },

@@ -404,7 +404,8 @@
       "components/contact-center/assistant-monitor/CallDetails.jsx",
       "components/flows/FlowCopilotPanel.jsx",
       "components/forms/FormEditor.jsx",
-      "components/admin/WorkflowCopilotWorkspace.jsx"
+      "components/admin/WorkflowCopilotWorkspace.jsx",
+      "components/admin/AutomationsSectionNav.jsx"
     ]
   },
   "mea31c356": {
@@ -447,7 +448,9 @@
       "components/contact-center/IncomingInteractionAlert.jsx",
       "app/(portal)/supervisor/outbound-dialer/page.jsx",
       "app/(portal)/supervisor/scheduled-events/page.jsx",
-      "components/scheduled-events/PreviewSheet.jsx"
+      "components/scheduled-events/PreviewSheet.jsx",
+      "components/profile/MfaMethods.jsx",
+      "components/auth/Onboarding.jsx"
     ]
   },
   "ma24bf9ab": {
@@ -674,7 +677,8 @@
       "components/assistants/AssistantCallingSettings.jsx",
       "components/workforce/Data.jsx",
       "components/workforce/Operations.jsx",
-      "components/admin/WorkflowProposal.jsx"
+      "components/admin/WorkflowProposal.jsx",
+      "components/admin/WorkflowItemFields.jsx"
     ]
   },
   "m3c197352": {
@@ -733,7 +737,8 @@
       "components/data-sources/ApiSchemaSheet.jsx",
       "lib/logger/topic-catalog.mjs",
       "lib/i18n/interaction-labels.mjs",
-      "components/assistants/AssistantModelConfiguration.jsx"
+      "components/assistants/AssistantModelConfiguration.jsx",
+      "components/admin/administration-chat/ConnectionHelp.jsx"
     ]
   },
   "m304ff7fb": {
@@ -1240,7 +1245,8 @@
       "components/workforce/AgentWorkforce.jsx",
       "components/auth/McpAuthorization.jsx",
       "components/admin/AiOperationLabPanels.jsx",
-      "components/assistants/AssistantMonitoringSettings.jsx"
+      "components/assistants/AssistantMonitoringSettings.jsx",
+      "components/auth/MfaChallenge.jsx"
     ]
   },
   "m74119e7f": {
@@ -1258,7 +1264,8 @@
       "app/(portal)/admin/system/settings/ai-copilot/page.jsx",
       "app/(portal)/admin/system/settings/page.jsx",
       "app/(portal)/profile/page.jsx",
-      "components/admin/HeadsetRolloutSettings.jsx"
+      "components/admin/HeadsetRolloutSettings.jsx",
+      "components/admin/MfaSettings.jsx"
     ]
   },
   "m4d2d5d68": {
@@ -1424,7 +1431,8 @@
       "config/voice-flow-nodes.js",
       "components/assistants/AgentSettingsPanel.jsx",
       "components/admin/administration-chat/PromptLibrary.jsx",
-      "components/admin/WorkflowProposal.jsx"
+      "components/admin/WorkflowProposal.jsx",
+      "components/admin/WorkflowItemFields.jsx"
     ]
   },
   "m95a2c298": {
@@ -2048,7 +2056,8 @@
   "mab17e5d8": {
     "source": "Action required",
     "files": [
-      "components/ai-widget-status.jsx"
+      "components/ai-widget-status.jsx",
+      "app/(portal)/admin/users/page.jsx"
     ]
   },
   "m38159d3b": {
@@ -2121,7 +2130,8 @@
       "components/workforce/personal-calendar.mjs",
       "components/workforce/PersonalScheduleCalendar.jsx",
       "components/contact-center/live-copilot/LiveAnalysis.jsx",
-      "components/contact-center/live-copilot/ServiceReview.jsx"
+      "components/contact-center/live-copilot/ServiceReview.jsx",
+      "components/workflows/CreateAgentSheet.jsx"
     ]
   },
   "m999029f1": {
@@ -3275,7 +3285,9 @@
       "components/email/EmailMessageStatus.jsx",
       "components/admin/administration-chat/PromptLibrary.jsx",
       "components/admin/WorkflowCopilotWorkspace.jsx",
-      "components/admin/WorkflowProposal.jsx"
+      "components/admin/WorkflowProposal.jsx",
+      "app/(portal)/admin/workflows/[id]/page.jsx",
+      "app/(portal)/admin/workflows/new/page.jsx"
     ]
   },
   "m2a192f19": {
@@ -3315,7 +3327,8 @@
       "components/assistants/AssistantEditor.jsx",
       "components/forms/FormEditor.jsx",
       "app/(portal)/admin/call-flows/[id]/page.jsx",
-      "app/(portal)/admin/workflows/[id]/page.jsx"
+      "app/(portal)/admin/workflows/[id]/page.jsx",
+      "components/admin/WorkflowCopilotWorkspace.jsx"
     ]
   },
   "mad94ade2": {
@@ -3956,7 +3969,8 @@
       "components/ai-reporting/ReportTable.jsx",
       "components/admin/administration-chat/PromptLibrary.jsx",
       "components/contact-center/live-copilot/LiveAnalysis.jsx",
-      "components/admin/WorkflowProposal.jsx"
+      "components/admin/WorkflowProposal.jsx",
+      "components/admin/WorkflowItemFields.jsx"
     ]
   },
   "m48d33564": {
@@ -4216,7 +4230,8 @@
       "config/voice-flow-nodes.js",
       "app/(portal)/supervisor/outbound-dialer/page.jsx",
       "components/processes/ProcessFieldControls.jsx",
-      "components/admin/WorkflowProposal.jsx"
+      "components/admin/WorkflowProposal.jsx",
+      "components/admin/WorkflowItemFields.jsx"
     ]
   },
   "mec95435f": {
@@ -4725,7 +4740,8 @@
       "components/forms/FormEditor.jsx",
       "components/forms/FormRenderer.jsx",
       "components/workforce/Data.jsx",
-      "components/admin/WorkflowProposal.jsx"
+      "components/admin/WorkflowProposal.jsx",
+      "components/admin/WorkflowItemFields.jsx"
     ]
   },
   "m36c5f782": {
@@ -4999,7 +5015,8 @@
       "components/numbers/NumbersInventoryTab.jsx",
       "app/(portal)/admin/queues/page.jsx",
       "app/(portal)/admin/tools-library/page.jsx",
-      "app/(portal)/admin/users/page.jsx"
+      "app/(portal)/admin/users/page.jsx",
+      "app/(portal)/admin/workflows/page.jsx"
     ]
   },
   "m869b2814": {
@@ -5012,7 +5029,8 @@
       "components/numbers/NumbersInventoryTab.jsx",
       "app/(portal)/admin/queues/page.jsx",
       "app/(portal)/admin/tools-library/page.jsx",
-      "app/(portal)/admin/users/page.jsx"
+      "app/(portal)/admin/users/page.jsx",
+      "app/(portal)/admin/workflows/page.jsx"
     ]
   },
   "mbc867588": {
@@ -5025,7 +5043,8 @@
       "components/numbers/NumbersInventoryTab.jsx",
       "app/(portal)/admin/queues/page.jsx",
       "app/(portal)/admin/tools-library/page.jsx",
-      "app/(portal)/admin/users/page.jsx"
+      "app/(portal)/admin/users/page.jsx",
+      "app/(portal)/admin/workflows/page.jsx"
     ]
   },
   "m212e8e4b": {
@@ -5038,7 +5057,8 @@
       "components/numbers/NumbersInventoryTab.jsx",
       "app/(portal)/admin/queues/page.jsx",
       "app/(portal)/admin/tools-library/page.jsx",
-      "app/(portal)/admin/users/page.jsx"
+      "app/(portal)/admin/users/page.jsx",
+      "app/(portal)/admin/workflows/page.jsx"
     ]
   },
   "m23c6f756": {
@@ -5139,7 +5159,8 @@
     "files": [
       "components/assistants/CallingTab.jsx",
       "app/(portal)/admin/logging/page.jsx",
-      "components/admin/administration-chat/OperationReview.jsx"
+      "components/admin/administration-chat/OperationReview.jsx",
+      "components/auth/Onboarding.jsx"
     ]
   },
   "m403c5835": {
@@ -5199,7 +5220,10 @@
       "components/processes/ProcessNodeEditor.jsx",
       "components/ai-elements/ChatCodeBlock.jsx",
       "components/admin/administration-chat/ChatReport.jsx",
-      "components/admin/AiOperationLabPanels.jsx"
+      "components/admin/AiOperationLabPanels.jsx",
+      "components/admin/administration-chat/ConnectionHelp.jsx",
+      "components/email/EmailAdmin.jsx",
+      "components/users/AccountControls.jsx"
     ]
   },
   "m18878c1a": {
@@ -5572,7 +5596,8 @@
       "components/voice-flow/HttpRequestNodeEditor.jsx",
       "components/voice-flow/HttpRequestTestModal.jsx",
       "components/whatsapp/WhatsAppPhoneNumbersSection.jsx",
-      "config/voice-flow-nodes.js"
+      "config/voice-flow-nodes.js",
+      "components/auth/Onboarding.jsx"
     ]
   },
   "ma6be2fe5": {
@@ -5623,7 +5648,9 @@
       "components/contact-center/CobrowseInteractionWorkspace.jsx",
       "components/help/HelpTopicContent.jsx",
       "lib/i18n/interaction-labels.mjs",
-      "components/contact-center/IncomingInteractionAlert.jsx"
+      "components/contact-center/IncomingInteractionAlert.jsx",
+      "components/profile/MfaMethods.jsx",
+      "components/auth/Onboarding.jsx"
     ]
   },
   "mc0fd9085": {
@@ -6195,7 +6222,8 @@
       "app/(portal)/admin/workflows/[id]/page.jsx",
       "components/contact-center/outbound/MessagingSettingsCard.jsx",
       "components/processes/ProcessFieldControls.jsx",
-      "components/admin/WorkflowProposal.jsx"
+      "components/admin/WorkflowProposal.jsx",
+      "components/admin/WorkflowItemFields.jsx"
     ]
   },
   "m16305676": {
@@ -10080,7 +10108,8 @@
       "app/(portal)/supervisor/quality/evaluations/[id]/page.jsx",
       "app/(portal)/admin/workflows/[id]/page.jsx",
       "components/contact-center/live-copilot/LiveAnalysis.jsx",
-      "components/admin/WorkflowProposal.jsx"
+      "components/admin/WorkflowProposal.jsx",
+      "components/admin/WorkflowItemFields.jsx"
     ]
   },
   "mae206561": {
@@ -10528,7 +10557,8 @@
     "files": [
       "components/contact-center/AgentContactsView.jsx",
       "components/contact-center/AgentKbArticlesView.jsx",
-      "components/contact-center/AgentTasksView.jsx"
+      "components/contact-center/AgentTasksView.jsx",
+      "components/ui/prompt-template-sheet.jsx"
     ]
   },
   "m17757415": {
@@ -10632,7 +10662,8 @@
       "components/processes/ProcessFieldControls.jsx",
       "components/voice-flow/AiDecisionNodeEditor.jsx",
       "components/admin/administration-chat/PromptEditor.jsx",
-      "components/admin/administration-chat/ReportParameters.jsx"
+      "components/admin/administration-chat/ReportParameters.jsx",
+      "components/ui/prompt-template-sheet.jsx"
     ]
   },
   "maa6592b8": {
@@ -10733,7 +10764,8 @@
       "lib/authz/permissions.mjs",
       "lib/help/help-registry.js",
       "components/help/HelpTopicContent.jsx",
-      "components/flows/flow-copilot-prompts.mjs"
+      "components/flows/flow-copilot-prompts.mjs",
+      "components/forms/FormCopilotPanel.jsx"
     ]
   },
   "mf02d2f8f": {
@@ -12578,7 +12610,8 @@
   "m356b2e4c": {
     "source": "Six-digit code",
     "files": [
-      "components/contact-center/CobrowseAgentModal.jsx"
+      "components/contact-center/CobrowseAgentModal.jsx",
+      "components/auth/OtpInput.jsx"
     ]
   },
   "m869fc99d": {
@@ -13475,7 +13508,10 @@
       "lib/i18n/interaction-labels.mjs",
       "components/widget-admin/IconPicker.jsx",
       "components/contact-center/CustomerJourney.jsx",
-      "components/admin/WorkflowProposal.jsx"
+      "components/admin/WorkflowProposal.jsx",
+      "components/admin/AccountSettings.jsx",
+      "components/admin/WorkflowItemFields.jsx",
+      "components/users/EditSheet.jsx"
     ]
   },
   "mdd6c0453": {
@@ -14331,7 +14367,8 @@
       "components/assistants/WorkflowExpressionEditor.jsx",
       "lib/ai-reporting/additional-sources.mjs",
       "components/workforce/PersonalScheduleCalendar.jsx",
-      "components/admin/WorkflowProposal.jsx"
+      "components/admin/WorkflowProposal.jsx",
+      "components/email/EmailAdmin.jsx"
     ]
   },
   "m61e6be1a": {
@@ -14350,7 +14387,8 @@
       "components/assistants/WorkflowExpressionEditor.jsx",
       "lib/ai-reporting/additional-sources.mjs",
       "components/workforce/PersonalScheduleCalendar.jsx",
-      "components/admin/WorkflowProposal.jsx"
+      "components/admin/WorkflowProposal.jsx",
+      "components/email/EmailAdmin.jsx"
     ]
   },
   "maf909855": {
@@ -15626,7 +15664,8 @@
       "components/softphone.jsx",
       "components/contact-center/VoiceInteractionActions.jsx",
       "components/contact-center/handoff/HandoffParts.jsx",
-      "components/telephony/PhoneSurface.jsx"
+      "components/telephony/PhoneSurface.jsx",
+      "app/(portal)/admin/users/page.jsx"
     ]
   },
   "mf94ea0ff": {
@@ -16156,7 +16195,8 @@
     "files": [
       "components/contact-center/TelephonyAddress.jsx",
       "components/contact-center/NumberSelectionModal.jsx",
-      "components/contact-center/TransferModal.jsx"
+      "components/contact-center/TransferModal.jsx",
+      "components/workflows/CreateAgentSheet.jsx"
     ]
   },
   "ma162e7f6": {
@@ -17230,7 +17270,8 @@
     "source": "No items in this stage",
     "files": [
       "components/contact-center/WorkflowChecklist.jsx",
-      "app/(portal)/admin/workflows/[id]/page.jsx"
+      "app/(portal)/admin/workflows/[id]/page.jsx",
+      "components/admin/WorkflowProposal.jsx"
     ]
   },
   "m70bb5ffc": {
@@ -17752,7 +17793,8 @@
       "app/(portal)/admin/workflows/[id]/page.jsx",
       "lib/i18n/interaction-labels.mjs",
       "components/processes/ProcessFieldControls.jsx",
-      "components/admin/WorkflowProposal.jsx"
+      "components/admin/WorkflowProposal.jsx",
+      "components/admin/WorkflowItemFields.jsx"
     ]
   },
   "m617a9599": {
@@ -18682,7 +18724,8 @@
       "config/status-icons.js",
       "components/widget-admin/IconPicker.jsx",
       "lib/i18n/interaction-labels.mjs",
-      "components/admin/WorkflowProposal.jsx"
+      "components/admin/WorkflowProposal.jsx",
+      "components/admin/WorkflowItemFields.jsx"
     ]
   },
   "m3e0ba797": {
@@ -19931,7 +19974,8 @@
       "components/sms/SmsAdmin.jsx",
       "components/whatsapp/WhatsAppAdmin.jsx",
       "app/(portal)/admin/workflows/[id]/page.jsx",
-      "components/admin/administration-chat/AdministrationChat.jsx"
+      "components/admin/administration-chat/AdministrationChat.jsx",
+      "components/admin/WorkflowItemFields.jsx"
     ]
   },
   "m2ff9d5dc": {
@@ -20650,7 +20694,8 @@
       "components/voice-flow/SwitchNodeEditor.jsx",
       "components/widget-admin/WidgetStudioControls.jsx",
       "app/(portal)/admin/workflows/[id]/page.jsx",
-      "components/admin/WorkflowProposal.jsx"
+      "components/admin/WorkflowProposal.jsx",
+      "components/admin/WorkflowItemFields.jsx"
     ]
   },
   "m8987413a": {
@@ -23584,7 +23629,8 @@
       "components/permissions/ScreenTree.jsx",
       "app/(portal)/admin/logging/page.jsx",
       "app/(portal)/supervisor/outbound-dialer/page.jsx",
-      "components/contact-center/CustomerJourney.jsx"
+      "components/contact-center/CustomerJourney.jsx",
+      "components/ui/prompt-template-sheet.jsx"
     ]
   },
   "mae821c9e": {
@@ -23608,7 +23654,8 @@
   "m71c52e06": {
     "source": "Expand all",
     "files": [
-      "components/permissions/ScreenTree.jsx"
+      "components/permissions/ScreenTree.jsx",
+      "components/ui/prompt-template-sheet.jsx"
     ]
   },
   "m6df599e8": {
@@ -26478,7 +26525,8 @@
     "source": " items",
     "files": [
       "components/voice-flow/AgentAssistNodeEditor.jsx",
-      "app/(portal)/admin/workflows/[id]/page.jsx"
+      "app/(portal)/admin/workflows/[id]/page.jsx",
+      "components/admin/WorkflowProposal.jsx"
     ]
   },
   "md386a0a4": {
@@ -27710,7 +27758,8 @@
       "components/voice-flow/LogicGateNodeEditor.jsx",
       "app/(portal)/admin/workflows/[id]/page.jsx",
       "config/voice-flow-nodes.js",
-      "components/admin/WorkflowProposal.jsx"
+      "components/admin/WorkflowProposal.jsx",
+      "components/admin/WorkflowItemFields.jsx"
     ]
   },
   "me18d5cf7": {
@@ -30789,7 +30838,8 @@
   "m92d5201d": {
     "source": "Configured",
     "files": [
-      "components/whatsapp/WhatsAppAdmin.jsx"
+      "components/whatsapp/WhatsAppAdmin.jsx",
+      "components/admin/AccountSettings.jsx"
     ]
   },
   "m602d0ce9": {
@@ -30996,7 +31046,9 @@
   "mba2214ab": {
     "source": "Voice call",
     "files": [
-      "components/whatsapp/WhatsAppPhoneNumbersSection.jsx"
+      "components/whatsapp/WhatsAppPhoneNumbersSection.jsx",
+      "components/profile/MfaMethods.jsx",
+      "components/auth/Onboarding.jsx"
     ]
   },
   "m121c8c1e": {
@@ -32217,7 +32269,9 @@
       "components/assistants/InsightsTab.jsx",
       "components/assistants/VoicePicker.jsx",
       "components/contact-center/handoff/DeviceHandoffDialog.jsx",
-      "components/assistants/AssistantEditor.jsx"
+      "components/assistants/AssistantEditor.jsx",
+      "app/(portal)/admin/workflows/page.jsx",
+      "components/workflows/CreateAgentSheet.jsx"
     ]
   },
   "m6c2a109f": {
@@ -38001,7 +38055,8 @@
       "app/(portal)/admin/workflows/[id]/page.jsx",
       "components/contact-center/AgentAssistWorkflow.jsx",
       "components/contact-center/WorkflowHistoryView.jsx",
-      "components/admin/WorkflowProposal.jsx"
+      "components/admin/WorkflowProposal.jsx",
+      "components/admin/WorkflowItemFields.jsx"
     ]
   },
   "m3468032d": {
@@ -40457,7 +40512,8 @@
     "files": [
       "app/(portal)/admin/users/page.jsx",
       "lib/i18n/interaction-labels.mjs",
-      "components/voice-flow/AssistantInviteSettings.jsx"
+      "components/voice-flow/AssistantInviteSettings.jsx",
+      "components/users/EditSheet.jsx"
     ]
   },
   "m187c4780": {
@@ -40640,7 +40696,8 @@
   "m3a96dcc5": {
     "source": "Items in \"{value0}\"",
     "files": [
-      "app/(portal)/admin/workflows/[id]/page.jsx"
+      "app/(portal)/admin/workflows/[id]/page.jsx",
+      "components/admin/WorkflowProposal.jsx"
     ]
   },
   "m291d21a6": {
@@ -41052,119 +41109,138 @@
   "mcf6db703": {
     "source": "Basic Info",
     "files": [
-      "app/(portal)/admin/workflows/[id]/page.jsx"
+      "app/(portal)/admin/workflows/[id]/page.jsx",
+      "components/admin/WorkflowItemFields.jsx"
     ]
   },
   "m30b7e810": {
     "source": "e.g., Verify customer identity",
     "files": [
-      "app/(portal)/admin/workflows/[id]/page.jsx"
+      "app/(portal)/admin/workflows/[id]/page.jsx",
+      "components/admin/WorkflowItemFields.jsx"
     ]
   },
   "m98b16b08": {
     "source": "Additional context for the agent...",
     "files": [
-      "app/(portal)/admin/workflows/[id]/page.jsx"
+      "app/(portal)/admin/workflows/[id]/page.jsx",
+      "components/admin/WorkflowItemFields.jsx"
     ]
   },
   "m0556e349": {
     "source": "Agent must complete this item",
     "files": [
-      "app/(portal)/admin/workflows/[id]/page.jsx"
+      "app/(portal)/admin/workflows/[id]/page.jsx",
+      "components/admin/WorkflowItemFields.jsx"
     ]
   },
   "m58782ec3": {
     "source": "Completion Trigger",
     "files": [
       "app/(portal)/admin/workflows/[id]/page.jsx",
-      "components/admin/WorkflowProposal.jsx"
+      "components/admin/WorkflowProposal.jsx",
+      "components/admin/WorkflowItemFields.jsx"
     ]
   },
   "m07df2bc8": {
     "source": "Who needs to speak for this item to be marked complete",
     "files": [
-      "app/(portal)/admin/workflows/[id]/page.jsx"
+      "app/(portal)/admin/workflows/[id]/page.jsx",
+      "components/admin/WorkflowItemFields.jsx"
     ]
   },
   "m412b33f5": {
     "source": "Prompt Hints",
     "files": [
       "app/(portal)/admin/workflows/[id]/page.jsx",
-      "components/admin/WorkflowProposal.jsx"
+      "components/admin/WorkflowProposal.jsx",
+      "components/admin/WorkflowItemFields.jsx"
     ]
   },
   "m8b1fb7d5": {
     "source": "Keywords or phrases to help AI detect when this item is completed",
     "files": [
-      "app/(portal)/admin/workflows/[id]/page.jsx"
+      "app/(portal)/admin/workflows/[id]/page.jsx",
+      "components/admin/WorkflowItemFields.jsx"
     ]
   },
   "me5179b1e": {
     "source": "Add a hint...",
     "files": [
-      "app/(portal)/admin/workflows/[id]/page.jsx"
+      "app/(portal)/admin/workflows/[id]/page.jsx",
+      "components/admin/WorkflowItemFields.jsx"
     ]
   },
   "md68ca51b": {
     "source": "Slot Configuration",
     "files": [
-      "app/(portal)/admin/workflows/[id]/page.jsx"
+      "app/(portal)/admin/workflows/[id]/page.jsx",
+      "components/admin/WorkflowItemFields.jsx"
     ]
   },
   "m1f17a5c8": {
     "source": "Slot Name",
     "files": [
       "app/(portal)/admin/workflows/[id]/page.jsx",
-      "components/admin/WorkflowProposal.jsx"
+      "components/admin/WorkflowProposal.jsx",
+      "components/admin/WorkflowItemFields.jsx"
     ]
   },
   "m06fb52ea": {
     "source": "e.g., customer_name, account_number",
     "files": [
-      "app/(portal)/admin/workflows/[id]/page.jsx"
+      "app/(portal)/admin/workflows/[id]/page.jsx",
+      "components/admin/WorkflowItemFields.jsx"
     ]
   },
   "mb5b703cb": {
     "source": "Identifier used to store the collected value (use snake_case)",
     "files": [
-      "app/(portal)/admin/workflows/[id]/page.jsx"
+      "app/(portal)/admin/workflows/[id]/page.jsx",
+      "components/admin/WorkflowItemFields.jsx"
     ]
   },
   "m353e0d45": {
     "source": "Options",
     "files": [
       "app/(portal)/admin/workflows/[id]/page.jsx",
-      "components/admin/WorkflowProposal.jsx"
+      "components/admin/WorkflowProposal.jsx",
+      "components/admin/WorkflowItemFields.jsx"
     ]
   },
   "m418d424d": {
     "source": "Customer must choose one of these options",
     "files": [
-      "app/(portal)/admin/workflows/[id]/page.jsx"
+      "app/(portal)/admin/workflows/[id]/page.jsx",
+      "components/admin/WorkflowItemFields.jsx"
     ]
   },
   "mf3b7f386": {
     "source": "Add an option...",
     "files": [
-      "app/(portal)/admin/workflows/[id]/page.jsx"
+      "app/(portal)/admin/workflows/[id]/page.jsx",
+      "components/admin/WorkflowItemFields.jsx"
     ]
   },
   "m0c760243": {
     "source": "Validation Instructions",
     "files": [
-      "app/(portal)/admin/workflows/[id]/page.jsx"
+      "app/(portal)/admin/workflows/[id]/page.jsx",
+      "components/admin/WorkflowItemFields.jsx"
     ]
   },
   "m92599426": {
     "source": "Instructions for the AI on how to validate/format this data.\n\nExamples:\n- Format as MM/DD/YYYY\n- Must be a valid US phone number (+1...)\n- Accept full name with at least first and last name",
     "files": [
-      "app/(portal)/admin/workflows/[id]/page.jsx"
+      "app/(portal)/admin/workflows/[id]/page.jsx",
+      "components/admin/WorkflowItemFields.jsx"
     ]
   },
   "m12bd4d6d": {
     "source": "LLM instructions for validating and formatting the captured value",
     "files": [
-      "app/(portal)/admin/workflows/[id]/page.jsx"
+      "app/(portal)/admin/workflows/[id]/page.jsx",
+      "components/admin/WorkflowItemFields.jsx"
     ]
   },
   "m39962cd2": {
@@ -45681,7 +45757,8 @@
     "files": [
       "app/forgot-password/page.jsx",
       "app/reset-password/[token]/page.jsx",
-      "app/set-password/[token]/page.jsx"
+      "app/set-password/[token]/page.jsx",
+      "components/auth/Onboarding.jsx"
     ]
   },
   "md5f6fa0b": {
@@ -45853,7 +45930,8 @@
     "source": "Check your email",
     "files": [
       "app/signup/page.jsx",
-      "app/forgot-password/page.jsx"
+      "app/forgot-password/page.jsx",
+      "components/auth/Onboarding.jsx"
     ]
   },
   "m2aa2c42d": {
@@ -45919,7 +45997,8 @@
   "mc06f3bf2": {
     "source": "Sign up with Google",
     "files": [
-      "app/signup/page.jsx"
+      "app/signup/page.jsx",
+      "components/auth/Onboarding.jsx"
     ]
   },
   "m55f06dea": {
@@ -46067,7 +46146,8 @@
     "source": "Failed to load flows",
     "files": [
       "app/(portal)/admin/call-flows/page.jsx",
-      "components/forms/FormEditor.jsx"
+      "components/forms/FormEditor.jsx",
+      "components/workflows/CreateAgentSheet.jsx"
     ]
   },
   "mf7538fb2": {
@@ -47306,27 +47386,32 @@
       "components/forms/FormEditor.jsx",
       "components/ai-reporting/Workspace.jsx",
       "components/ai-reporting/ReportTable.jsx",
-      "components/admin/WorkflowProposal.jsx"
+      "components/admin/WorkflowProposal.jsx",
+      "components/NotificationCenter.jsx",
+      "components/admin/WorkflowItemFields.jsx"
     ]
   },
   "mb808cd7c": {
     "source": "Select (options)",
     "files": [
       "app/(portal)/admin/workflows/[id]/page.jsx",
-      "components/admin/WorkflowProposal.jsx"
+      "components/admin/WorkflowProposal.jsx",
+      "components/admin/WorkflowItemFields.jsx"
     ]
   },
   "mb5165362": {
     "source": "Yes/No",
     "files": [
       "app/(portal)/admin/workflows/[id]/page.jsx",
-      "components/admin/WorkflowProposal.jsx"
+      "components/admin/WorkflowProposal.jsx",
+      "components/admin/WorkflowItemFields.jsx"
     ]
   },
   "me95e7000": {
     "source": "Agent must perform this action",
     "files": [
-      "app/(portal)/admin/workflows/[id]/page.jsx"
+      "app/(portal)/admin/workflows/[id]/page.jsx",
+      "components/admin/WorkflowItemFields.jsx"
     ]
   },
   "m00a70065": {
@@ -47335,81 +47420,94 @@
       "app/(portal)/admin/workflows/[id]/page.jsx",
       "components/contact-center/AgentAssistWorkflow.jsx",
       "components/contact-center/WorkflowHistoryView.jsx",
-      "components/admin/WorkflowProposal.jsx"
+      "components/admin/WorkflowProposal.jsx",
+      "components/admin/WorkflowItemFields.jsx"
     ]
   },
   "m9eea628a": {
     "source": "Agent must ask this question",
     "files": [
-      "app/(portal)/admin/workflows/[id]/page.jsx"
+      "app/(portal)/admin/workflows/[id]/page.jsx",
+      "components/admin/WorkflowItemFields.jsx"
     ]
   },
   "m57383788": {
     "source": "Topic to cover in conversation",
     "files": [
-      "app/(portal)/admin/workflows/[id]/page.jsx"
+      "app/(portal)/admin/workflows/[id]/page.jsx",
+      "components/admin/WorkflowItemFields.jsx"
     ]
   },
   "m037ffed3": {
     "source": "Data Slot",
     "files": [
       "app/(portal)/admin/workflows/[id]/page.jsx",
-      "components/admin/WorkflowProposal.jsx"
+      "components/admin/WorkflowProposal.jsx",
+      "components/admin/WorkflowItemFields.jsx"
     ]
   },
   "m03f87588": {
     "source": "Data to collect from customer",
     "files": [
-      "app/(portal)/admin/workflows/[id]/page.jsx"
+      "app/(portal)/admin/workflows/[id]/page.jsx",
+      "components/admin/WorkflowItemFields.jsx"
     ]
   },
   "ma657508c": {
     "source": "Completed when agent addresses it",
     "files": [
-      "app/(portal)/admin/workflows/[id]/page.jsx"
+      "app/(portal)/admin/workflows/[id]/page.jsx",
+      "components/admin/WorkflowItemFields.jsx"
     ]
   },
   "ma0525e54": {
     "source": "Completed when customer responds",
     "files": [
-      "app/(portal)/admin/workflows/[id]/page.jsx"
+      "app/(portal)/admin/workflows/[id]/page.jsx",
+      "components/admin/WorkflowItemFields.jsx"
     ]
   },
   "m8b582b34": {
     "source": "Either",
     "files": [
       "app/(portal)/admin/workflows/[id]/page.jsx",
-      "components/admin/WorkflowProposal.jsx"
+      "components/admin/WorkflowProposal.jsx",
+      "components/admin/WorkflowItemFields.jsx"
     ]
   },
   "m8a46cdf4": {
     "source": "Completed when either party addresses it",
     "files": [
-      "app/(portal)/admin/workflows/[id]/page.jsx"
+      "app/(portal)/admin/workflows/[id]/page.jsx",
+      "components/admin/WorkflowItemFields.jsx"
     ]
   },
   "mf2f53357": {
     "source": "Duplicate option",
     "files": [
-      "app/(portal)/admin/workflows/[id]/page.jsx"
+      "app/(portal)/admin/workflows/[id]/page.jsx",
+      "components/admin/WorkflowItemFields.jsx"
     ]
   },
   "macbf1caa": {
     "source": "This option already exists",
     "files": [
-      "app/(portal)/admin/workflows/[id]/page.jsx"
+      "app/(portal)/admin/workflows/[id]/page.jsx",
+      "components/admin/WorkflowItemFields.jsx"
     ]
   },
   "m188643ef": {
     "source": "Duplicate hint",
     "files": [
-      "app/(portal)/admin/workflows/[id]/page.jsx"
+      "app/(portal)/admin/workflows/[id]/page.jsx",
+      "components/admin/WorkflowItemFields.jsx"
     ]
   },
   "me05a549e": {
     "source": "This hint already exists",
     "files": [
-      "app/(portal)/admin/workflows/[id]/page.jsx"
+      "app/(portal)/admin/workflows/[id]/page.jsx",
+      "components/admin/WorkflowItemFields.jsx"
     ]
   },
   "mf956c8d8": {
@@ -47604,7 +47702,8 @@
     "source": "Notifications",
     "files": [
       "app/(portal)/profile/page.jsx",
-      "lib/logger/topic-catalog.mjs"
+      "lib/logger/topic-catalog.mjs",
+      "components/NotificationCenter.jsx"
     ]
   },
   "md36deeee": {
@@ -49190,7 +49289,8 @@
     "files": [
       "components/admin/SystemSectionNav.jsx",
       "components/assistants/AssistantEditor.jsx",
-      "components/forms/FormEditor.jsx"
+      "components/forms/FormEditor.jsx",
+      "components/admin/AutomationsSectionNav.jsx"
     ]
   },
   "mafc2402d": {
@@ -49244,7 +49344,8 @@
   "m987a75e2": {
     "source": "Could not copy connection details",
     "files": [
-      "components/ai-widget-status.jsx"
+      "components/ai-widget-status.jsx",
+      "components/admin/administration-chat/ConnectionHelp.jsx"
     ]
   },
   "md61bd733": {
@@ -50427,7 +50528,8 @@
       "components/contact-center/MonitorSectionNav.jsx",
       "components/widget-admin/WidgetTestHostPage.jsx",
       "components/contact-center/CustomerJourney.jsx",
-      "components/contact-center/live-copilot/LiveCopilotPanel.jsx"
+      "components/contact-center/live-copilot/LiveCopilotPanel.jsx",
+      "components/admin/AccountSettings.jsx"
     ]
   },
   "m2c5cd740": {
@@ -69161,7 +69263,9 @@
     "source": "Done",
     "files": [
       "lib/i18n/interaction-labels.mjs",
-      "components/contact-center/handoff/DeviceHandoffDialog.jsx"
+      "components/contact-center/handoff/DeviceHandoffDialog.jsx",
+      "components/profile/MfaMethods.jsx",
+      "components/users/AccountControls.jsx"
     ]
   },
   "m11b34f9b": {
@@ -84825,14 +84929,16 @@
   "m24273429": {
     "source": "Invalid option",
     "files": [
-      "app/(portal)/admin/workflows/[id]/page.jsx"
+      "app/(portal)/admin/workflows/[id]/page.jsx",
+      "components/admin/WorkflowItemFields.jsx"
     ]
   },
   "m3729c3e5": {
     "source": "Add option",
     "files": [
       "app/(portal)/admin/workflows/[id]/page.jsx",
-      "components/processes/ProcessFieldControls.jsx"
+      "components/processes/ProcessFieldControls.jsx",
+      "components/admin/WorkflowItemFields.jsx"
     ]
   },
   "m05dd47cc": {
@@ -86496,7 +86602,8 @@
   "m1a954e05": {
     "source": "Minimum length",
     "files": [
-      "components/processes/ProcessFieldControls.jsx"
+      "components/processes/ProcessFieldControls.jsx",
+      "components/auth/Onboarding.jsx"
     ]
   },
   "m55110d7b": {
@@ -88706,12 +88813,6 @@
       "components/admin/administration-chat/ConnectionHelp.jsx"
     ]
   },
-  "mf3e2c492": {
-    "source": "Sign in in your browser and approve the requested access. Each tool uses your current permissions and data scope.",
-    "files": [
-      "components/admin/administration-chat/ConnectionHelp.jsx"
-    ]
-  },
   "me4725c78": {
     "source": "Scopes for this workspace",
     "files": [
@@ -88724,80 +88825,8 @@
       "components/admin/administration-chat/ConnectionHelp.jsx"
     ]
   },
-  "m8297b618": {
-    "source": "Get the registered public client ID from your identity administrator and replace the placeholder.",
-    "files": [
-      "components/admin/administration-chat/ConnectionHelp.jsx"
-    ]
-  },
-  "maeda6a07": {
-    "source": "Run these commands in the terminal. The second command opens browser authorization.",
-    "files": [
-      "components/admin/administration-chat/ConnectionHelp.jsx"
-    ]
-  },
-  "m5abccef0": {
-    "source": "Add this entry to your Codex config.toml. The callback returns the browser to the local Codex client.",
-    "files": [
-      "components/admin/administration-chat/ConnectionHelp.jsx"
-    ]
-  },
-  "m8463d7e7": {
-    "source": "$CODEX_HOME/config.toml",
-    "files": [
-      "components/admin/administration-chat/ConnectionHelp.jsx"
-    ]
-  },
-  "m793c28c9": {
-    "source": "Sign in with the scopes for this workspace.",
-    "files": [
-      "components/admin/administration-chat/ConnectionHelp.jsx"
-    ]
-  },
-  "ma426edea": {
-    "source": "If Contact Center is published in your ChatGPT workspace, open it in Apps, select Connect and sign in to Contact Center.",
-    "files": [
-      "components/admin/administration-chat/ConnectionHelp.jsx"
-    ]
-  },
-  "m51530a13": {
-    "source": "For a new app, a workspace administrator or authorized developer opens Workspace settings → Apps → Create, enters the MCP server URL and selects OAuth.",
-    "files": [
-      "components/admin/administration-chat/ConnectionHelp.jsx"
-    ]
-  },
   "m73bbd5d4": {
     "source": "OAuth client ID",
-    "files": [
-      "components/admin/administration-chat/ConnectionHelp.jsx"
-    ]
-  },
-  "mae672520": {
-    "source": "The ChatGPT client has not been configured for this installation.",
-    "files": [
-      "components/admin/administration-chat/ConnectionHelp.jsx"
-    ]
-  },
-  "ma8a5e863": {
-    "source": "The installation administrator registers the exact HTTPS callback shown by ChatGPT and supplies the client secret privately during app setup. Each user authorizes their own connection.",
-    "files": [
-      "components/admin/administration-chat/ConnectionHelp.jsx"
-    ]
-  },
-  "m9d0e251f": {
-    "source": "ChatGPT needs a reachable HTTPS endpoint or a configured Secure MCP Tunnel. This address is local.",
-    "files": [
-      "components/admin/administration-chat/ConnectionHelp.jsx"
-    ]
-  },
-  "m12b3aaca": {
-    "source": "Test the connection",
-    "files": [
-      "components/admin/administration-chat/ConnectionHelp.jsx"
-    ]
-  },
-  "m02b5741f": {
-    "source": "Ask “Which tools can I use?” Review or revoke your connection in AI Copilot → MCP access.",
     "files": [
       "components/admin/administration-chat/ConnectionHelp.jsx"
     ]
@@ -88924,7 +88953,8 @@
   "m246d6d9e": {
     "source": "Search templates",
     "files": [
-      "components/admin/administration-chat/PromptLibrary.jsx"
+      "components/admin/administration-chat/PromptLibrary.jsx",
+      "components/ui/prompt-template-sheet.jsx"
     ]
   },
   "mf67cf54b": {
@@ -90583,24 +90613,6 @@
       "lib/admin-chat/catalog.mjs"
     ]
   },
-  "m17bf621c": {
-    "source": "Each application has its own client ID, shared by its users. Each person signs in and approves access with their own Contact Center account.",
-    "files": [
-      "components/admin/administration-chat/ConnectionHelp.jsx"
-    ]
-  },
-  "m965fdca0": {
-    "source": "In Claude Desktop, add a custom connector with the MCP server URL above. Choose “Use your own OAuth client”.",
-    "files": [
-      "components/admin/administration-chat/ConnectionHelp.jsx"
-    ]
-  },
-  "md4ffd0e0": {
-    "source": "Ask your identity administrator for the Claude Desktop client ID.",
-    "files": [
-      "components/admin/administration-chat/ConnectionHelp.jsx"
-    ]
-  },
   "m2fc2191b": {
     "source": "Leave the client secret field empty.",
     "files": [
@@ -90610,7 +90622,8 @@
   "m65437145": {
     "source": "OAuth redirect URL",
     "files": [
-      "components/admin/administration-chat/ConnectionHelp.jsx"
+      "components/admin/administration-chat/ConnectionHelp.jsx",
+      "components/auth/McpAuthorization.jsx"
     ]
   },
   "med1b89ca": {
@@ -90700,73 +90713,85 @@
   "m7750e92c": {
     "source": "Read Contact Center documentation",
     "files": [
-      "components/auth/McpAuthorization.jsx"
+      "components/auth/McpAuthorization.jsx",
+      "components/admin/administration-chat/ConnectionHelp.jsx"
     ]
   },
   "m0112e714": {
     "source": "Read your performance and schedule",
     "files": [
-      "components/auth/McpAuthorization.jsx"
+      "components/auth/McpAuthorization.jsx",
+      "components/admin/administration-chat/ConnectionHelp.jsx"
     ]
   },
   "m8f7d94e0": {
     "source": "View queue activity within your monitoring scope",
     "files": [
-      "components/auth/McpAuthorization.jsx"
+      "components/auth/McpAuthorization.jsx",
+      "components/admin/administration-chat/ConnectionHelp.jsx"
     ]
   },
   "mbf3ec7c4": {
     "source": "Read reports within your scope",
     "files": [
-      "components/auth/McpAuthorization.jsx"
+      "components/auth/McpAuthorization.jsx",
+      "components/admin/administration-chat/ConnectionHelp.jsx"
     ]
   },
   "md2d6e93f": {
     "source": "Read configuration",
     "files": [
-      "components/auth/McpAuthorization.jsx"
+      "components/auth/McpAuthorization.jsx",
+      "components/admin/administration-chat/ConnectionHelp.jsx"
     ]
   },
   "md1c23744": {
     "source": "Read configuration directories",
     "files": [
-      "components/auth/McpAuthorization.jsx"
+      "components/auth/McpAuthorization.jsx",
+      "components/admin/administration-chat/ConnectionHelp.jsx"
     ]
   },
   "ma399e392": {
     "source": "Read interaction traces and delivery records",
     "files": [
-      "components/auth/McpAuthorization.jsx"
+      "components/auth/McpAuthorization.jsx",
+      "components/admin/administration-chat/ConnectionHelp.jsx"
     ]
   },
   "me81c444f": {
     "source": "Propose configuration changes for review",
     "files": [
-      "components/auth/McpAuthorization.jsx"
+      "components/auth/McpAuthorization.jsx",
+      "components/admin/administration-chat/ConnectionHelp.jsx"
     ]
   },
   "md6eb2b36": {
     "source": "Propose changes to connected Telnyx services",
     "files": [
-      "components/auth/McpAuthorization.jsx"
+      "components/auth/McpAuthorization.jsx",
+      "components/admin/administration-chat/ConnectionHelp.jsx"
     ]
   },
   "m5f90931d": {
     "source": "Propose queue description changes",
     "files": [
-      "components/auth/McpAuthorization.jsx"
+      "components/auth/McpAuthorization.jsx",
+      "components/admin/administration-chat/ConnectionHelp.jsx"
     ]
   },
   "mbeeb2ba7": {
     "source": "Keep access between sessions",
     "files": [
-      "components/auth/McpAuthorization.jsx"
+      "components/auth/McpAuthorization.jsx",
+      "components/admin/administration-chat/ConnectionHelp.jsx"
     ]
   },
   "m9f04536e": {
     "source": "Identify your Contact Center account",
     "files": [
-      "components/auth/McpAuthorization.jsx"
+      "components/auth/McpAuthorization.jsx",
+      "components/admin/administration-chat/ConnectionHelp.jsx"
     ]
   },
   "mc6aedb21": {
@@ -90785,7 +90810,8 @@
     "source": "Read aggregate Telnyx assistant analytics",
     "files": [
       "components/auth/McpAuthorization.jsx",
-      "lib/admin-chat/workspace-prompts.mjs"
+      "lib/admin-chat/workspace-prompts.mjs",
+      "components/admin/administration-chat/ConnectionHelp.jsx"
     ]
   },
   "mc11b5017": {
@@ -90939,14 +90965,16 @@
     "source": "Download report charts and documents",
     "files": [
       "components/auth/McpAuthorization.jsx",
-      "lib/admin-chat/workspace-prompts.mjs"
+      "lib/admin-chat/workspace-prompts.mjs",
+      "components/admin/administration-chat/ConnectionHelp.jsx"
     ]
   },
   "mb00b0d5a": {
     "source": "Generate illustrations with the configured image provider",
     "files": [
       "components/auth/McpAuthorization.jsx",
-      "lib/admin-chat/workspace-prompts.mjs"
+      "lib/admin-chat/workspace-prompts.mjs",
+      "components/admin/administration-chat/ConnectionHelp.jsx"
     ]
   },
   "mebbf9b39": {
@@ -93270,7 +93298,8 @@
       "components/flows/FlowCopilotPanel.jsx",
       "app/(portal)/admin/call-flows/[id]/page.jsx",
       "components/admin/WorkflowCopilotWorkspace.jsx",
-      "components/ui/builder-composer.jsx"
+      "components/ui/builder-composer.jsx",
+      "components/ui/prompt-template-sheet.jsx"
     ]
   },
   "m3e445b99": {
@@ -93315,7 +93344,9 @@
       "components/flows/FlowCopilotPanel.jsx",
       "app/(portal)/admin/call-flows/[id]/page.jsx",
       "components/admin/WorkflowCopilotWorkspace.jsx",
-      "components/admin/WorkflowProposal.jsx"
+      "components/admin/WorkflowProposal.jsx",
+      "app/(portal)/admin/workflows/[id]/page.jsx",
+      "app/(portal)/admin/workflows/new/page.jsx"
     ]
   },
   "mef50eb03": {
@@ -93344,7 +93375,8 @@
     "source": "Choose a template and edit the prompt before sending.",
     "files": [
       "components/flows/FlowCopilotPanel.jsx",
-      "components/ui/builder-composer.jsx"
+      "components/ui/builder-composer.jsx",
+      "components/ui/prompt-template-sheet.jsx"
     ]
   },
   "mbba00a39": {
@@ -93411,13 +93443,15 @@
   "m9d431ef4": {
     "source": "Identifier format (optional)",
     "files": [
-      "app/(portal)/admin/workflows/[id]/page.jsx"
+      "app/(portal)/admin/workflows/[id]/page.jsx",
+      "components/admin/WorkflowItemFields.jsx"
     ]
   },
   "m2591422c": {
     "source": "Adaptive workflows can accept exact identifiers. Use A for uppercase, a for lowercase, # for a digit and X for a letter or digit. Separate formats with |. Additional validation instructions require review.",
     "files": [
-      "app/(portal)/admin/workflows/[id]/page.jsx"
+      "app/(portal)/admin/workflows/[id]/page.jsx",
+      "components/admin/WorkflowItemFields.jsx"
     ]
   },
   "m77caf295": {
@@ -94347,7 +94381,8 @@
   "mc5dc6aaa": {
     "source": "AA-####",
     "files": [
-      "app/(portal)/admin/workflows/[id]/page.jsx"
+      "app/(portal)/admin/workflows/[id]/page.jsx",
+      "components/admin/WorkflowItemFields.jsx"
     ]
   },
   "mf5f59646": {
@@ -94750,6 +94785,1844 @@
     "source": "Remove repeated questions and shorten agent instructions. Preserve required fields, their keys and dependency order.",
     "files": [
       "components/admin/workflow-copilot-prompts.mjs"
+    ]
+  },
+  "m1eb343f4": {
+    "source": "Register the exact redirect URL with your OAuth provider.",
+    "files": [
+      "components/admin/administration-chat/ConnectionHelp.jsx"
+    ]
+  },
+  "m745bad84": {
+    "source": "If the app requires a client ID, paste its exact HTTPS or local loopback redirect URL here.",
+    "files": [
+      "components/admin/administration-chat/ConnectionHelp.jsx"
+    ]
+  },
+  "mf7643c9e": {
+    "source": "Complete the first sign-in within 24 hours.",
+    "files": [
+      "components/admin/administration-chat/ConnectionHelp.jsx"
+    ]
+  },
+  "m48c3a325": {
+    "source": "Create client ID",
+    "files": [
+      "components/admin/administration-chat/ConnectionHelp.jsx"
+    ]
+  },
+  "me3f4fe3e": {
+    "source": "Could not register the client. Check the redirect URL and try again.",
+    "files": [
+      "components/admin/administration-chat/ConnectionHelp.jsx"
+    ]
+  },
+  "m1589a6e1": {
+    "source": "This client registered automatically. Only approve access if you trust the redirect address.",
+    "files": [
+      "components/auth/McpAuthorization.jsx"
+    ]
+  },
+  "md733790f": {
+    "source": "Paste the server URL into your app and choose automatic registration. Sign in to Contact Center and choose which permissions to grant.",
+    "files": [
+      "components/admin/administration-chat/ConnectionHelp.jsx"
+    ]
+  },
+  "m1bca635f": {
+    "source": "Paste the server URL into your app and follow the sign-in instructions from your OAuth provider.",
+    "files": [
+      "components/admin/administration-chat/ConnectionHelp.jsx"
+    ]
+  },
+  "m2583c824": {
+    "source": "Available permissions",
+    "files": [
+      "components/admin/administration-chat/ConnectionHelp.jsx"
+    ]
+  },
+  "m1cc2b3f0": {
+    "source": "Review or revoke connections in AI Copilot → MCP access.",
+    "files": [
+      "components/admin/administration-chat/ConnectionHelp.jsx"
+    ]
+  },
+  "m1eb4158c": {
+    "source": "Advanced settings",
+    "files": [
+      "components/admin/administration-chat/ConnectionHelp.jsx"
+    ]
+  },
+  "m7e05330d": {
+    "source": "Two-step verification",
+    "files": [
+      "app/(portal)/admin/system/settings/page.jsx",
+      "components/profile/MfaMethods.jsx"
+    ]
+  },
+  "m558fbfd3": {
+    "source": "Require a one-time code for sign-in and password changes.",
+    "files": [
+      "app/(portal)/admin/system/settings/page.jsx"
+    ]
+  },
+  "m744f34d3": {
+    "source": "Authenticator app",
+    "files": [
+      "components/admin/MfaSettings.jsx",
+      "components/auth/MfaChallenge.jsx",
+      "components/admin/AccountSettings.jsx"
+    ]
+  },
+  "m3f1ab51d": {
+    "source": "Scan a QR code to register an app that generates codes offline.",
+    "files": [
+      "components/admin/MfaSettings.jsx"
+    ]
+  },
+  "m3650c523": {
+    "source": "SMS via Telnyx Verify",
+    "files": [
+      "components/admin/MfaSettings.jsx"
+    ]
+  },
+  "mcb85781a": {
+    "source": "PL, DE",
+    "files": [
+      "components/admin/MfaSettings.jsx"
+    ]
+  },
+  "m99dc3dfc": {
+    "source": "Saved Verify profile",
+    "files": [
+      "components/admin/MfaSettings.jsx"
+    ]
+  },
+  "m8e47cfce": {
+    "source": "All users must verify at their next sign-in. Existing sessions stay active.",
+    "files": [
+      "components/admin/MfaSettings.jsx"
+    ]
+  },
+  "m008cb289": {
+    "source": "Save authentication settings",
+    "files": [
+      "components/admin/MfaSettings.jsx"
+    ]
+  },
+  "mb738e329": {
+    "source": "Reload settings",
+    "files": [
+      "components/admin/MfaSettings.jsx"
+    ]
+  },
+  "mdbcce295": {
+    "source": "Authentication settings saved.",
+    "files": [
+      "components/admin/MfaSettings.jsx"
+    ]
+  },
+  "m4e99175b": {
+    "source": "Send SMS code",
+    "files": [
+      "components/auth/MfaChallenge.jsx"
+    ]
+  },
+  "m0f798ccb": {
+    "source": "Scan this QR code with your authenticator app, then enter its first code.",
+    "files": [
+      "components/auth/MfaChallenge.jsx"
+    ]
+  },
+  "m1ce0ac5d": {
+    "source": "Authenticator setup QR code",
+    "files": [
+      "components/auth/MfaChallenge.jsx"
+    ]
+  },
+  "mac13cbcc": {
+    "source": "Enter setup key manually",
+    "files": [
+      "components/auth/MfaChallenge.jsx"
+    ]
+  },
+  "mf87cc1b2": {
+    "source": "It expires in five minutes.",
+    "files": [
+      "components/auth/MfaChallenge.jsx"
+    ]
+  },
+  "mb811fece": {
+    "source": "Enter a fresh code from your authenticator app.",
+    "files": [
+      "components/auth/MfaChallenge.jsx"
+    ]
+  },
+  "m33c367ce": {
+    "source": "Verify and continue",
+    "files": [
+      "components/auth/MfaChallenge.jsx"
+    ]
+  },
+  "ma4b74dd7": {
+    "source": "Resend code",
+    "files": [
+      "components/auth/MfaChallenge.jsx",
+      "components/auth/Onboarding.jsx"
+    ]
+  },
+  "ma741be20": {
+    "source": "Use another method",
+    "files": [
+      "components/auth/MfaChallenge.jsx"
+    ]
+  },
+  "m0a493729": {
+    "source": "Verification cancelled.",
+    "files": [
+      "components/auth/MfaChallenge.jsx"
+    ]
+  },
+  "macc742bb": {
+    "source": "Verify your identity",
+    "files": [
+      "components/auth/MfaChallenge.jsx",
+      "components/login-form.jsx",
+      "components/auth/Onboarding.jsx"
+    ]
+  },
+  "m0b1527c0": {
+    "source": "Use a one-time code to continue.",
+    "files": [
+      "components/auth/MfaChallenge.jsx"
+    ]
+  },
+  "m545b6c24": {
+    "source": "Authenticator app connected",
+    "files": [
+      "components/profile/MfaMethods.jsx"
+    ]
+  },
+  "ma87bc20a": {
+    "source": "Sign in again to set up verification.",
+    "files": [
+      "components/profile/MfaMethods.jsx"
+    ]
+  },
+  "me10a3ce8": {
+    "source": "Add authenticator app",
+    "files": [
+      "components/profile/MfaMethods.jsx"
+    ]
+  },
+  "m6f42fead": {
+    "source": "Cannot reach Telnyx Verify. Try again later.",
+    "files": [
+      "lib/mfa/verify.mjs"
+    ]
+  },
+  "m91c2dc87": {
+    "source": "Invalid Telnyx Verify resource.",
+    "files": [
+      "lib/mfa/verify.mjs"
+    ]
+  },
+  "m59f60988": {
+    "source": "Enter two-letter country codes, for example PL, DE.",
+    "files": [
+      "lib/mfa/verify.mjs"
+    ]
+  },
+  "m5c7333fa": {
+    "source": "Telnyx Verify profile settings could not be confirmed.",
+    "files": [
+      "lib/mfa/verify.mjs"
+    ]
+  },
+  "md167d463": {
+    "source": "Verification expired. Start again.",
+    "files": [
+      "lib/mfa/service.mjs"
+    ]
+  },
+  "mf45ef5ae": {
+    "source": "Authentication settings unavailable.",
+    "files": [
+      "lib/mfa/service.mjs"
+    ]
+  },
+  "mbae349eb": {
+    "source": "No eligible verification method. Contact your administrator.",
+    "files": [
+      "lib/mfa/service.mjs"
+    ]
+  },
+  "m9dbeb375": {
+    "source": "Too many attempts. Wait and try again.",
+    "files": [
+      "lib/mfa/service.mjs"
+    ]
+  },
+  "m19a4c190": {
+    "source": "Invalid or expired code. Use a fresh code.",
+    "files": [
+      "lib/mfa/service.mjs"
+    ]
+  },
+  "mbe1c336d": {
+    "source": "Invalid authentication settings.",
+    "files": [
+      "lib/mfa/service.mjs"
+    ]
+  },
+  "m37513b5e": {
+    "source": "Configure SECRETS_ENCRYPTION_KEY before enabling authenticator apps.",
+    "files": [
+      "lib/mfa/service.mjs"
+    ]
+  },
+  "m2b23d7f2": {
+    "source": "Settings changed. Reload this page.",
+    "files": [
+      "lib/mfa/service.mjs"
+    ]
+  },
+  "ma6700918": {
+    "source": "Users still depend on this method. Have them add another method first.",
+    "files": [
+      "lib/mfa/service.mjs"
+    ]
+  },
+  "m2a9809e1": {
+    "source": "Verification unavailable. Try again later.",
+    "files": [
+      "lib/mfa/http.mjs"
+    ]
+  },
+  "mb22be92d": {
+    "source": "Invalid request.",
+    "files": [
+      "lib/mfa/http.mjs"
+    ]
+  },
+  "mb3f31ebf": {
+    "source": "Verification failed.",
+    "files": [
+      "components/auth/MfaChallenge.jsx"
+    ]
+  },
+  "m8f0b38db": {
+    "source": "Cannot load verification methods.",
+    "files": [
+      "components/profile/MfaMethods.jsx"
+    ]
+  },
+  "m9b835993": {
+    "source": "Cannot load authentication settings.",
+    "files": [
+      "components/admin/MfaSettings.jsx"
+    ]
+  },
+  "m64d5b225": {
+    "source": "Authenticator app and Telnyx Verify channels",
+    "files": [
+      "app/(portal)/admin/system/settings/page.jsx"
+    ]
+  },
+  "mfbdffc76": {
+    "source": "WhatsApp via Telnyx Verify",
+    "files": [
+      "components/admin/MfaSettings.jsx"
+    ]
+  },
+  "ma4d67bba": {
+    "source": "Voice call via Telnyx Verify",
+    "files": [
+      "components/admin/MfaSettings.jsx"
+    ]
+  },
+  "m2a4b0b6e": {
+    "source": "Users choose a channel for their registered mobile number. Codes expire after five minutes.",
+    "files": [
+      "components/admin/MfaSettings.jsx"
+    ]
+  },
+  "m9a76488e": {
+    "source": "WhatsApp uses the default Telnyx Verify sender and template.",
+    "files": [
+      "components/admin/MfaSettings.jsx"
+    ]
+  },
+  "m704174b3": {
+    "source": "Allowed destinations for all Verify channels",
+    "files": [
+      "components/admin/MfaSettings.jsx"
+    ]
+  },
+  "m0f4a5ea6": {
+    "source": "Use two-letter country codes. Saving creates or reuses a dedicated Verify profile.",
+    "files": [
+      "components/admin/MfaSettings.jsx"
+    ]
+  },
+  "mce9dc1c5": {
+    "source": "Check that each destination supports the SMS sender ID Telnyx.",
+    "files": [
+      "components/admin/MfaSettings.jsx"
+    ]
+  },
+  "mb172e67a": {
+    "source": "All methods are off. Sign-in will not require a second factor.",
+    "files": [
+      "components/admin/MfaSettings.jsx"
+    ]
+  },
+  "m21d3c37c": {
+    "source": "Send WhatsApp code",
+    "files": [
+      "components/auth/MfaChallenge.jsx"
+    ]
+  },
+  "ma46bba9b": {
+    "source": "Enter the WhatsApp code sent to your mobile ending in",
+    "files": [
+      "components/auth/MfaChallenge.jsx"
+    ]
+  },
+  "mf5646b7e": {
+    "source": "Enter the SMS code sent to your mobile ending in",
+    "files": [
+      "components/auth/MfaChallenge.jsx"
+    ]
+  },
+  "m5f33a201": {
+    "source": "Call me with a code",
+    "files": [
+      "components/auth/MfaChallenge.jsx"
+    ]
+  },
+  "m1fc32c18": {
+    "source": "Enter the code read aloud on the call to your mobile ending in",
+    "files": [
+      "components/auth/MfaChallenge.jsx"
+    ]
+  },
+  "m08491761": {
+    "source": "Request another code in",
+    "files": [
+      "components/auth/MfaChallenge.jsx"
+    ]
+  },
+  "md8af9d71": {
+    "source": "Call again",
+    "files": [
+      "components/auth/MfaChallenge.jsx"
+    ]
+  },
+  "mc875021c": {
+    "source": "Verify mobile via WhatsApp",
+    "files": [
+      "components/profile/MfaMethods.jsx"
+    ]
+  },
+  "m5509a577": {
+    "source": "Verify mobile via SMS",
+    "files": [
+      "components/profile/MfaMethods.jsx"
+    ]
+  },
+  "m1de48080": {
+    "source": "Verify mobile via voice call",
+    "files": [
+      "components/profile/MfaMethods.jsx"
+    ]
+  },
+  "m52e3f00f": {
+    "source": "Verify your mobile once to use all phone channels enabled by your administrator.",
+    "files": [
+      "components/profile/MfaMethods.jsx"
+    ]
+  },
+  "m301de664": {
+    "source": "Configure TELNYX_API_KEY before enabling Telnyx Verify.",
+    "files": [
+      "lib/mfa/verify.mjs"
+    ]
+  },
+  "md18f9214": {
+    "source": "This verification method is unavailable for your number.",
+    "files": [
+      "lib/mfa/verify.mjs"
+    ]
+  },
+  "md0c0a083": {
+    "source": "Check the Telnyx Verify channel and profile settings.",
+    "files": [
+      "lib/mfa/verify.mjs"
+    ]
+  },
+  "mb064a32a": {
+    "source": "Telnyx did not confirm the verification request.",
+    "files": [
+      "lib/mfa/verify.mjs"
+    ]
+  },
+  "mb66b5a69": {
+    "source": "Some active users have no mobile number in the allowed countries. Enable authenticator apps too.",
+    "files": [
+      "lib/mfa/service.mjs"
+    ]
+  },
+  "mf73475c8": {
+    "source": "Account notifications",
+    "files": [
+      "components/email/EmailAdmin.jsx"
+    ]
+  },
+  "m2a878ba5": {
+    "source": "Invitations and account links use a dedicated inbox outside agent queues. It is created automatically on first use.",
+    "files": [
+      "components/email/EmailAdmin.jsx"
+    ]
+  },
+  "m34c48904": {
+    "source": "Connect a mailbox or set CC_MAIL_DOMAIN to select a verified sending domain.",
+    "files": [
+      "components/email/EmailAdmin.jsx"
+    ]
+  },
+  "m246914c7": {
+    "source": "The user was created, but the invitation could not be sent. Check the email settings and resend it.",
+    "files": [
+      "components/users/EditSheet.jsx"
+    ]
+  },
+  "mbaadf443": {
+    "source": "Security & Authentication",
+    "files": [
+      "app/(portal)/admin/system/settings/page.jsx"
+    ]
+  },
+  "m8e0dcc9a": {
+    "source": "Registration, activation, email notifications, recovery and MFA.",
+    "files": [
+      "app/(portal)/admin/system/settings/page.jsx"
+    ]
+  },
+  "meda356b8": {
+    "source": "This request was already reviewed or has expired.",
+    "files": [
+      "app/(portal)/admin/users/page.jsx"
+    ]
+  },
+  "m28ffee50": {
+    "source": "Reject this registration?",
+    "files": [
+      "app/(portal)/admin/users/page.jsx"
+    ]
+  },
+  "m751f8114": {
+    "source": "All users",
+    "files": [
+      "app/(portal)/admin/users/page.jsx"
+    ]
+  },
+  "m7e3a479e": {
+    "source": "Registration requests",
+    "files": [
+      "app/(portal)/admin/users/page.jsx"
+    ]
+  },
+  "mcb31471c": {
+    "source": "Pending activation",
+    "files": [
+      "app/(portal)/admin/users/page.jsx"
+    ]
+  },
+  "m5b180b45": {
+    "source": "Could not load requests",
+    "files": [
+      "app/(portal)/admin/users/page.jsx"
+    ]
+  },
+  "m910bd34b": {
+    "source": "Approval required",
+    "files": [
+      "app/(portal)/admin/users/page.jsx",
+      "components/users/EditSheet.jsx"
+    ]
+  },
+  "mc1d086ec": {
+    "source": "Review request",
+    "files": [
+      "app/(portal)/admin/users/page.jsx"
+    ]
+  },
+  "m61841403": {
+    "source": "No registration requests",
+    "files": [
+      "app/(portal)/admin/users/page.jsx"
+    ]
+  },
+  "mfbdd3afe": {
+    "source": "Account status",
+    "files": [
+      "app/(portal)/admin/users/page.jsx"
+    ]
+  },
+  "m1f7118b3": {
+    "source": "Use a long, unique passphrase that meets your organization’s policy.",
+    "files": [
+      "app/(portal)/profile/page.jsx",
+      "app/reset-password/[token]/page.jsx",
+      "app/set-password/[token]/page.jsx"
+    ]
+  },
+  "m5209dd11": {
+    "source": "Could not load notifications.",
+    "files": [
+      "components/NotificationCenter.jsx"
+    ]
+  },
+  "m637d9425": {
+    "source": "Search notifications",
+    "files": [
+      "components/NotificationCenter.jsx"
+    ]
+  },
+  "me606cbf0": {
+    "source": "Oldest first",
+    "files": [
+      "components/NotificationCenter.jsx"
+    ]
+  },
+  "md714b9c5": {
+    "source": "Newest first",
+    "files": [
+      "components/NotificationCenter.jsx"
+    ]
+  },
+  "me8d872f9": {
+    "source": "No notifications to display",
+    "files": [
+      "components/NotificationCenter.jsx"
+    ]
+  },
+  "m136a35ae": {
+    "source": "View details",
+    "files": [
+      "components/NotificationCenter.jsx"
+    ]
+  },
+  "m6d267c97": {
+    "source": "Mark all as read",
+    "files": [
+      "components/NotificationCenter.jsx"
+    ]
+  },
+  "m6cc72a2b": {
+    "source": "View all notifications",
+    "files": [
+      "components/NotificationCenter.jsx"
+    ]
+  },
+  "mba2bcf97": {
+    "source": "Notification Center",
+    "files": [
+      "components/NotificationCenter.jsx"
+    ]
+  },
+  "m83988d98": {
+    "source": "Registration",
+    "files": [
+      "components/admin/AccountSettings.jsx"
+    ]
+  },
+  "m217aca3d": {
+    "source": "Activation",
+    "files": [
+      "components/admin/AccountSettings.jsx"
+    ]
+  },
+  "m7367eeb8": {
+    "source": "Sign-in",
+    "files": [
+      "components/admin/AccountSettings.jsx"
+    ]
+  },
+  "mc2060e11": {
+    "source": "Passwords",
+    "files": [
+      "components/admin/AccountSettings.jsx"
+    ]
+  },
+  "m2af99026": {
+    "source": "Recovery",
+    "files": [
+      "components/admin/AccountSettings.jsx"
+    ]
+  },
+  "m0690d26f": {
+    "source": "Email notifications",
+    "files": [
+      "components/admin/AccountSettings.jsx"
+    ]
+  },
+  "ma390a3c2": {
+    "source": "Telnyx Verify",
+    "files": [
+      "components/admin/AccountSettings.jsx"
+    ]
+  },
+  "me7048979": {
+    "source": "Google sign-in",
+    "files": [
+      "components/admin/AccountSettings.jsx"
+    ]
+  },
+  "m477b6bb7": {
+    "source": "Self-registration",
+    "files": [
+      "components/admin/AccountSettings.jsx"
+    ]
+  },
+  "mc901fa44": {
+    "source": "Recovery codes",
+    "files": [
+      "components/admin/AccountSettings.jsx"
+    ]
+  },
+  "m183bf7f5": {
+    "source": "Off or unavailable",
+    "files": [
+      "components/admin/AccountSettings.jsx"
+    ]
+  },
+  "m86e17840": {
+    "source": "Only allowed domains can register. Choose phone channels under Activation. Automatic activation requires a verified email.",
+    "files": [
+      "components/admin/AccountSettings.jsx"
+    ]
+  },
+  "m5d79322d": {
+    "source": "Choose Verify channels independently of sign-in. Enter allowed country codes below.",
+    "files": [
+      "components/admin/AccountSettings.jsx"
+    ]
+  },
+  "mc7dd6978": {
+    "source": "registration",
+    "files": [
+      "components/admin/AccountSettings.jsx"
+    ]
+  },
+  "m0abcc01d": {
+    "source": "activation",
+    "files": [
+      "components/admin/AccountSettings.jsx"
+    ]
+  },
+  "m2eadcf06": {
+    "source": "recovery",
+    "files": [
+      "components/admin/AccountSettings.jsx"
+    ]
+  },
+  "mb43f39d8": {
+    "source": "Choose phone recovery channels under Activation. Administrator assistance is always available.",
+    "files": [
+      "components/admin/AccountSettings.jsx"
+    ]
+  },
+  "mda5666aa": {
+    "source": "Verify a domain in Email Channel → Domain & DNS first.",
+    "files": [
+      "components/admin/AccountSettings.jsx"
+    ]
+  },
+  "m606e5467": {
+    "source": "Sender name",
+    "files": [
+      "components/admin/AccountSettings.jsx"
+    ]
+  },
+  "md5ca405c": {
+    "source": "Sender address",
+    "files": [
+      "components/admin/AccountSettings.jsx"
+    ]
+  },
+  "mad202052": {
+    "source": "Reply-to address (optional)",
+    "files": [
+      "components/admin/AccountSettings.jsx"
+    ]
+  },
+  "macd80513": {
+    "source": "Test saved sender",
+    "files": [
+      "components/admin/AccountSettings.jsx"
+    ]
+  },
+  "me8d2aa2e": {
+    "source": "Multi-factor authentication",
+    "files": [
+      "components/admin/MfaSettings.jsx"
+    ]
+  },
+  "m0feb7dc5": {
+    "source": "Email OTP for agents",
+    "files": [
+      "components/admin/MfaSettings.jsx"
+    ]
+  },
+  "m9d4b21eb": {
+    "source": "Users covered by the policy must verify at their next sign-in. Existing sessions stay active.",
+    "files": [
+      "components/admin/MfaSettings.jsx"
+    ]
+  },
+  "mc50eb92c": {
+    "source": "Send email code",
+    "files": [
+      "components/auth/MfaChallenge.jsx"
+    ]
+  },
+  "m097fd9e0": {
+    "source": "Use recovery code",
+    "files": [
+      "components/auth/MfaChallenge.jsx"
+    ]
+  },
+  "m5bc5debe": {
+    "source": "Enter a single-use recovery code.",
+    "files": [
+      "components/auth/MfaChallenge.jsx"
+    ]
+  },
+  "mf4ba08c0": {
+    "source": "Enter the code sent to your verified email. It expires in five minutes.",
+    "files": [
+      "components/auth/MfaChallenge.jsx"
+    ]
+  },
+  "md01c975f": {
+    "source": "Recovery code",
+    "files": [
+      "components/auth/MfaChallenge.jsx",
+      "components/auth/Onboarding.jsx"
+    ]
+  },
+  "ma3435015": {
+    "source": "Temporary password",
+    "files": [
+      "components/auth/Onboarding.jsx",
+      "components/users/AccountControls.jsx"
+    ]
+  },
+  "mfda63e46": {
+    "source": "Activation code",
+    "files": [
+      "components/auth/Onboarding.jsx"
+    ]
+  },
+  "mba9f81f4": {
+    "source": "Email code",
+    "files": [
+      "components/auth/Onboarding.jsx"
+    ]
+  },
+  "m48c96650": {
+    "source": "Email reset link",
+    "files": [
+      "components/auth/Onboarding.jsx"
+    ]
+  },
+  "mb5127e56": {
+    "source": "Contact administrator",
+    "files": [
+      "components/auth/Onboarding.jsx"
+    ]
+  },
+  "mb3645103": {
+    "source": "Request MFA reset",
+    "files": [
+      "components/auth/Onboarding.jsx"
+    ]
+  },
+  "mc7adc2cd": {
+    "source": "Registration submitted",
+    "files": [
+      "components/auth/Onboarding.jsx"
+    ]
+  },
+  "m8dcb1dc3": {
+    "source": "Account ready",
+    "files": [
+      "components/auth/Onboarding.jsx"
+    ]
+  },
+  "mace566a5": {
+    "source": "Request received",
+    "files": [
+      "components/auth/Onboarding.jsx"
+    ]
+  },
+  "m325a0237": {
+    "source": "Set your password",
+    "files": [
+      "components/auth/Onboarding.jsx"
+    ]
+  },
+  "m177b60b0": {
+    "source": "Verify your mobile number",
+    "files": [
+      "components/auth/Onboarding.jsx"
+    ]
+  },
+  "m63184d6b": {
+    "source": "Confirm email address",
+    "files": [
+      "components/auth/Onboarding.jsx"
+    ]
+  },
+  "mdeac2cf3": {
+    "source": "Create your account",
+    "files": [
+      "components/auth/Onboarding.jsx"
+    ]
+  },
+  "m85ac098f": {
+    "source": "Activate account",
+    "files": [
+      "components/auth/Onboarding.jsx"
+    ]
+  },
+  "m86fc8c3d": {
+    "source": "Recover your account",
+    "files": [
+      "components/auth/Onboarding.jsx"
+    ]
+  },
+  "me58bb86b": {
+    "source": "Service unavailable. Try again later.",
+    "files": [
+      "components/auth/Onboarding.jsx"
+    ]
+  },
+  "mb74cd87b": {
+    "source": "Your request is awaiting administrator approval.",
+    "files": [
+      "components/auth/Onboarding.jsx"
+    ]
+  },
+  "m7cf65c96": {
+    "source": "Sign in to complete your account setup.",
+    "files": [
+      "components/auth/Onboarding.jsx"
+    ]
+  },
+  "me1c8946c": {
+    "source": "If eligible, you will receive a password reset link.",
+    "files": [
+      "components/auth/Onboarding.jsx"
+    ]
+  },
+  "m3f5c61d9": {
+    "source": "If eligible, an administrator will review your request.",
+    "files": [
+      "components/auth/Onboarding.jsx"
+    ]
+  },
+  "m95ceb30b": {
+    "source": "Enter one of your saved recovery codes.",
+    "files": [
+      "components/auth/Onboarding.jsx"
+    ]
+  },
+  "m4d61f0d0": {
+    "source": "Enter your six-digit code. It expires in five minutes.",
+    "files": [
+      "components/auth/Onboarding.jsx"
+    ]
+  },
+  "mcd8f6569": {
+    "source": "Include upper and lower case, a number and a symbol.",
+    "files": [
+      "components/auth/Onboarding.jsx"
+    ]
+  },
+  "mf70ce747": {
+    "source": "Open the verification link in your email to continue.",
+    "files": [
+      "components/auth/Onboarding.jsx"
+    ]
+  },
+  "mb2990eb6": {
+    "source": "Please wait…",
+    "files": [
+      "components/auth/Onboarding.jsx"
+    ]
+  },
+  "m54b1b791": {
+    "source": "Save password",
+    "files": [
+      "components/auth/Onboarding.jsx"
+    ]
+  },
+  "m7db51e92": {
+    "source": "Resend link",
+    "files": [
+      "components/auth/Onboarding.jsx"
+    ]
+  },
+  "mfc840afc": {
+    "source": "Send code",
+    "files": [
+      "components/auth/Onboarding.jsx"
+    ]
+  },
+  "me1f77637": {
+    "source": "Domain purpose",
+    "files": [
+      "components/email/EmailAdmin.jsx"
+    ]
+  },
+  "m2be2a3ba": {
+    "source": "Sending and receiving",
+    "files": [
+      "components/email/EmailAdmin.jsx"
+    ]
+  },
+  "m3c5f0865": {
+    "source": "Sending only",
+    "files": [
+      "components/email/EmailAdmin.jsx"
+    ]
+  },
+  "m4bb646a7": {
+    "source": "Mail domains",
+    "files": [
+      "components/email/EmailAdmin.jsx"
+    ]
+  },
+  "mf94d03b4": {
+    "source": "Change the domain purpose? This may require new DNS records.",
+    "files": [
+      "components/email/EmailAdmin.jsx"
+    ]
+  },
+  "m6dcb6888": {
+    "source": "Enable receiving",
+    "files": [
+      "components/email/EmailAdmin.jsx"
+    ]
+  },
+  "m3cca9832": {
+    "source": "Switch to sending only",
+    "files": [
+      "components/email/EmailAdmin.jsx"
+    ]
+  },
+  "m52cbf86f": {
+    "source": "Download DNS instructions",
+    "files": [
+      "components/email/EmailAdmin.jsx"
+    ]
+  },
+  "macdebdf9": {
+    "source": "Enter your username or email address",
+    "files": [
+      "components/login-form.jsx"
+    ]
+  },
+  "mcbd0edea": {
+    "source": "Username or email",
+    "files": [
+      "components/login-form.jsx",
+      "components/users/EditSheet.jsx"
+    ]
+  },
+  "m8021224b": {
+    "source": "your username or email",
+    "files": [
+      "components/login-form.jsx"
+    ]
+  },
+  "m8beeeec9": {
+    "source": "Need an account? Contact your system administrator.",
+    "files": [
+      "components/login-form.jsx"
+    ]
+  },
+  "m663e844c": {
+    "source": "Activate account or use a temporary password",
+    "files": [
+      "components/login-form.jsx"
+    ]
+  },
+  "m54f6f9f0": {
+    "source": "Add verified email",
+    "files": [
+      "components/profile/MfaMethods.jsx"
+    ]
+  },
+  "mba78a799": {
+    "source": "Email verification connected",
+    "files": [
+      "components/profile/MfaMethods.jsx"
+    ]
+  },
+  "mb391b843": {
+    "source": "Replace all existing recovery codes?",
+    "files": [
+      "components/profile/MfaMethods.jsx"
+    ]
+  },
+  "m08eb44cb": {
+    "source": "Generate recovery codes",
+    "files": [
+      "components/profile/MfaMethods.jsx"
+    ]
+  },
+  "m09583dd0": {
+    "source": "Save these single-use codes now. They will not be shown again.",
+    "files": [
+      "components/profile/MfaMethods.jsx"
+    ]
+  },
+  "mbcde0ee3": {
+    "source": "Download codes",
+    "files": [
+      "components/profile/MfaMethods.jsx"
+    ]
+  },
+  "mb422c78e": {
+    "source": "Activation method",
+    "files": [
+      "components/users/AccountControls.jsx"
+    ]
+  },
+  "mc6d3731e": {
+    "source": "Email invitation",
+    "files": [
+      "components/users/AccountControls.jsx"
+    ]
+  },
+  "m420cfb26": {
+    "source": "Generate temporary password",
+    "files": [
+      "components/users/AccountControls.jsx"
+    ]
+  },
+  "m382a4667": {
+    "source": "Generate activation code",
+    "files": [
+      "components/users/AccountControls.jsx"
+    ]
+  },
+  "m151cf4ea": {
+    "source": "WhatsApp OTP",
+    "files": [
+      "components/users/AccountControls.jsx"
+    ]
+  },
+  "m405fd39f": {
+    "source": "SMS OTP",
+    "files": [
+      "components/users/AccountControls.jsx"
+    ]
+  },
+  "m960bef18": {
+    "source": "Voice OTP",
+    "files": [
+      "components/users/AccountControls.jsx"
+    ]
+  },
+  "m9cef5455": {
+    "source": "Create inactive account",
+    "files": [
+      "components/users/AccountControls.jsx"
+    ]
+  },
+  "mcd27febc": {
+    "source": "Account activation",
+    "files": [
+      "components/users/AccountControls.jsx",
+      "components/users/EditSheet.jsx"
+    ]
+  },
+  "m77b2f14c": {
+    "source": "Open Activate account on the sign-in page and set a new password.",
+    "files": [
+      "components/users/AccountControls.jsx"
+    ]
+  },
+  "mbbdf458c": {
+    "source": "Valid for (hours)",
+    "files": [
+      "components/users/AccountControls.jsx"
+    ]
+  },
+  "m21bfe429": {
+    "source": "This secret is shown once. Share it through a secure channel.",
+    "files": [
+      "components/users/AccountControls.jsx"
+    ]
+  },
+  "ma917d7ab": {
+    "source": "The user can now request a verification code.",
+    "files": [
+      "components/users/AccountControls.jsx"
+    ]
+  },
+  "mb971c09b": {
+    "source": "Confirm you verified the identity of this user.",
+    "files": [
+      "components/users/AccountControls.jsx"
+    ]
+  },
+  "m609dc0ca": {
+    "source": "Issue activation and revoke sessions",
+    "files": [
+      "components/users/AccountControls.jsx"
+    ]
+  },
+  "mbd8bbf4f": {
+    "source": "First name, last name, and username are required.",
+    "files": [
+      "components/users/EditSheet.jsx"
+    ]
+  },
+  "mafa5d52e": {
+    "source": "Review registration",
+    "files": [
+      "components/users/EditSheet.jsx"
+    ]
+  },
+  "m478d190e": {
+    "source": "Not verified",
+    "files": [
+      "components/users/EditSheet.jsx"
+    ]
+  },
+  "m332101f7": {
+    "source": "Approve registration",
+    "files": [
+      "components/users/EditSheet.jsx"
+    ]
+  },
+  "md3c61db7": {
+    "source": "Notification center",
+    "files": [
+      "lib/authz/permissions.mjs"
+    ]
+  },
+  "m8dda974a": {
+    "source": "Test submitted to your email address.",
+    "files": [
+      "components/admin/AccountSettings.jsx"
+    ]
+  },
+  "m99ee7281": {
+    "source": "Email test failed. Check the saved sender.",
+    "files": [
+      "components/admin/AccountSettings.jsx"
+    ]
+  },
+  "m6d1bd42c": {
+    "source": "Email test failed.",
+    "files": [
+      "components/admin/AccountSettings.jsx"
+    ]
+  },
+  "m0046403b": {
+    "source": "Registration mode",
+    "files": [
+      "components/admin/AccountSettings.jsx"
+    ]
+  },
+  "mc77cee88": {
+    "source": "Administrator only",
+    "files": [
+      "components/admin/AccountSettings.jsx"
+    ]
+  },
+  "m9e007720": {
+    "source": "Self-registration with approval",
+    "files": [
+      "components/admin/AccountSettings.jsx"
+    ]
+  },
+  "m69986cd4": {
+    "source": "Automatic activation",
+    "files": [
+      "components/admin/AccountSettings.jsx"
+    ]
+  },
+  "m1a09a063": {
+    "source": "Work email verification",
+    "files": [
+      "components/admin/AccountSettings.jsx"
+    ]
+  },
+  "mcf491b69": {
+    "source": "Email link",
+    "files": [
+      "components/admin/AccountSettings.jsx"
+    ]
+  },
+  "ma098caa9": {
+    "source": "Phone only (requires approval)",
+    "files": [
+      "components/admin/AccountSettings.jsx"
+    ]
+  },
+  "m252bb8d5": {
+    "source": "Require mobile verification",
+    "files": [
+      "components/admin/AccountSettings.jsx"
+    ]
+  },
+  "mb40f3d16": {
+    "source": "Temporary password and activation code lifetime (hours)",
+    "files": [
+      "components/admin/AccountSettings.jsx"
+    ]
+  },
+  "ma9e784c4": {
+    "source": "Allow registration with Google",
+    "files": [
+      "components/admin/AccountSettings.jsx"
+    ]
+  },
+  "m4743d228": {
+    "source": "Require a matching Google Workspace domain",
+    "files": [
+      "components/admin/AccountSettings.jsx"
+    ]
+  },
+  "m90a21ef9": {
+    "source": "Exempt agents from mandatory MFA",
+    "files": [
+      "components/admin/AccountSettings.jsx"
+    ]
+  },
+  "m008808f7": {
+    "source": "Minimum length without MFA",
+    "files": [
+      "components/admin/AccountSettings.jsx"
+    ]
+  },
+  "m526783a1": {
+    "source": "Minimum length with MFA",
+    "files": [
+      "components/admin/AccountSettings.jsx"
+    ]
+  },
+  "m69b6183b": {
+    "source": "Prevent reuse of recent passwords",
+    "files": [
+      "components/admin/AccountSettings.jsx"
+    ]
+  },
+  "m59909736": {
+    "source": "Require upper and lower case, a number and a symbol",
+    "files": [
+      "components/admin/AccountSettings.jsx"
+    ]
+  },
+  "m30b118ab": {
+    "source": "Email recovery for verified addresses",
+    "files": [
+      "components/admin/AccountSettings.jsx"
+    ]
+  },
+  "mb2ed95e5": {
+    "source": "Allow single-use recovery codes",
+    "files": [
+      "components/admin/AccountSettings.jsx"
+    ]
+  },
+  "mdda6a2d8": {
+    "source": "System email notifications",
+    "files": [
+      "components/admin/AccountSettings.jsx"
+    ]
+  },
+  "mbec118db": {
+    "source": "Automatic technical inbox",
+    "files": [
+      "components/admin/AccountSettings.jsx"
+    ]
+  },
+  "mcea58d71": {
+    "source": "Verified sending domain",
+    "files": [
+      "components/admin/AccountSettings.jsx"
+    ]
+  },
+  "mbb01cf5f": {
+    "source": "Sending domain",
+    "files": [
+      "components/admin/AccountSettings.jsx"
+    ]
+  },
+  "mefee59c6": {
+    "source": "Select a verified domain",
+    "files": [
+      "components/admin/AccountSettings.jsx"
+    ]
+  },
+  "m7f4ca4ee": {
+    "source": "Security check unavailable. Reload the page.",
+    "files": [
+      "components/auth/Onboarding.jsx"
+    ]
+  },
+  "mfd207588": {
+    "source": "Passwords do not match.",
+    "files": [
+      "components/auth/Onboarding.jsx"
+    ]
+  },
+  "mb20abce8": {
+    "source": "Work email",
+    "files": [
+      "components/auth/Onboarding.jsx"
+    ]
+  },
+  "m0bb78ab0": {
+    "source": "Mobile number",
+    "files": [
+      "components/auth/Onboarding.jsx"
+    ]
+  },
+  "m6a3aaab2": {
+    "source": "New password",
+    "files": [
+      "components/auth/Onboarding.jsx"
+    ]
+  },
+  "m5ad9dc20": {
+    "source": "Confirm password",
+    "files": [
+      "components/auth/Onboarding.jsx"
+    ]
+  },
+  "m300f56d2": {
+    "source": "Assigned to",
+    "files": [
+      "components/NotificationCenter.jsx"
+    ]
+  },
+  "m406a5eb3": {
+    "source": "Locked",
+    "files": [
+      "components/users/AccountControls.jsx"
+    ]
+  },
+  "m33478642": {
+    "source": "Suspended",
+    "files": [
+      "components/users/AccountControls.jsx"
+    ]
+  },
+  "m472856cc": {
+    "source": "Activation expired",
+    "files": [
+      "components/users/AccountControls.jsx"
+    ]
+  },
+  "mb9845c42": {
+    "source": "Activation required",
+    "files": [
+      "components/users/AccountControls.jsx"
+    ]
+  },
+  "m5017e248": {
+    "source": "Invitation sent",
+    "files": [
+      "components/users/AccountControls.jsx"
+    ]
+  },
+  "m5e5d8249": {
+    "source": "Password change required",
+    "files": [
+      "components/users/AccountControls.jsx"
+    ]
+  },
+  "m41041eb5": {
+    "source": "MFA setup required",
+    "files": [
+      "components/users/AccountControls.jsx"
+    ]
+  },
+  "m9c799975": {
+    "source": "Unlock",
+    "files": [
+      "components/users/AccountControls.jsx"
+    ]
+  },
+  "m09811528": {
+    "source": "Revoke sessions",
+    "files": [
+      "components/users/AccountControls.jsx"
+    ]
+  },
+  "me8ccd7b1": {
+    "source": "Reset MFA and issue activation code",
+    "files": [
+      "components/users/AccountControls.jsx"
+    ]
+  },
+  "m627ba0e8": {
+    "source": "Suspend account",
+    "files": [
+      "components/users/AccountControls.jsx"
+    ]
+  },
+  "mee4cdda7": {
+    "source": "Too many attempts. Try again later.",
+    "files": [
+      "lib/accounts/onboarding.mjs"
+    ]
+  },
+  "m8faf652c": {
+    "source": "Registration is unavailable.",
+    "files": [
+      "lib/accounts/onboarding.mjs"
+    ]
+  },
+  "ma7a737e6": {
+    "source": "No supported sign-in method. Contact your administrator.",
+    "files": [
+      "lib/accounts/onboarding.mjs"
+    ]
+  },
+  "mfaa36e51": {
+    "source": "New user registration",
+    "files": [
+      "lib/accounts/onboarding.mjs"
+    ]
+  },
+  "m316795fd": {
+    "source": "Google sign-in is unavailable.",
+    "files": [
+      "lib/accounts/onboarding.mjs"
+    ]
+  },
+  "m10fbfb1b": {
+    "source": "FOR SHARE",
+    "files": [
+      "lib/accounts/onboarding.mjs"
+    ]
+  },
+  "m3d935ce4": {
+    "source": "Registration unavailable.",
+    "files": [
+      "lib/accounts/onboarding.mjs"
+    ]
+  },
+  "m63ef9000": {
+    "source": "Choose an activation method.",
+    "files": [
+      "lib/accounts/onboarding.mjs"
+    ]
+  },
+  "md864f6c5": {
+    "source": "Enter an allowed mobile number in international format.",
+    "files": [
+      "lib/accounts/onboarding.mjs"
+    ]
+  },
+  "m3f5ac5d3": {
+    "source": "This user cannot enroll in an allowed verification method.",
+    "files": [
+      "lib/accounts/onboarding.mjs"
+    ]
+  },
+  "md2c82a96": {
+    "source": "Activation issued",
+    "files": [
+      "lib/accounts/onboarding.mjs"
+    ]
+  },
+  "m8348d98a": {
+    "source": "Enter a valid username.",
+    "files": [
+      "lib/accounts/onboarding.mjs"
+    ]
+  },
+  "m4b646e3f": {
+    "source": "Registration is not available for this address.",
+    "files": [
+      "lib/accounts/onboarding.mjs"
+    ]
+  },
+  "m052bab7b": {
+    "source": "Security verification required.",
+    "files": [
+      "lib/accounts/onboarding.mjs"
+    ]
+  },
+  "m3d312159": {
+    "source": "Enter first and last name.",
+    "files": [
+      "lib/accounts/onboarding.mjs"
+    ]
+  },
+  "mafe0d357": {
+    "source": "Start with +, then enter the country code and the full mobile number.",
+    "files": [
+      "components/auth/Onboarding.jsx"
+    ]
+  },
+  "mcdcd7161": {
+    "source": "This mobile number cannot be used. Choose another number or contact your administrator.",
+    "files": [
+      "lib/accounts/policy.mjs",
+      "lib/mfa/schema.mjs"
+    ]
+  },
+  "m0a941121": {
+    "source": "Enter an allowed international phone number.",
+    "files": [
+      "lib/accounts/onboarding.mjs"
+    ]
+  },
+  "m3f094b1a": {
+    "source": "MFA reset requested",
+    "files": [
+      "lib/accounts/onboarding.mjs"
+    ]
+  },
+  "med05a707": {
+    "source": "Account recovery requested",
+    "files": [
+      "lib/accounts/onboarding.mjs"
+    ]
+  },
+  "m5adae8dc": {
+    "source": "Could not submit the email.",
+    "files": [
+      "lib/accounts/onboarding.mjs"
+    ]
+  },
+  "m2160205d": {
+    "source": "Invalid or expired code.",
+    "files": [
+      "lib/accounts/onboarding.mjs"
+    ]
+  },
+  "m575f3714": {
+    "source": "Use a new password.",
+    "files": [
+      "lib/accounts/onboarding.mjs"
+    ]
+  },
+  "md67baacd": {
+    "source": "Account activation completed",
+    "files": [
+      "lib/accounts/onboarding.mjs"
+    ]
+  },
+  "m9d1cd7f1": {
+    "source": "Account recovered",
+    "files": [
+      "lib/accounts/onboarding.mjs"
+    ]
+  },
+  "m56d2b28c": {
+    "source": "Registration expired, changed or already handled.",
+    "files": [
+      "lib/accounts/onboarding.mjs"
+    ]
+  },
+  "mc4a44f72": {
+    "source": "No supported sign-in method.",
+    "files": [
+      "lib/accounts/onboarding.mjs"
+    ]
+  },
+  "m4b5209e9": {
+    "source": "A verified phone is required.",
+    "files": [
+      "lib/accounts/onboarding.mjs"
+    ]
+  },
+  "m54673f75": {
+    "source": "A verified email is required.",
+    "files": [
+      "lib/accounts/onboarding.mjs"
+    ]
+  },
+  "mb2bbd732": {
+    "source": "Registration is disabled.",
+    "files": [
+      "lib/accounts/onboarding.mjs"
+    ]
+  },
+  "m2cd60bb7": {
+    "source": "Registration approved",
+    "files": [
+      "lib/accounts/onboarding.mjs"
+    ]
+  },
+  "m8f9474bd": {
+    "source": "Account activation required",
+    "files": [
+      "lib/accounts/onboarding.mjs"
+    ]
+  },
+  "m2ea446b9": {
+    "source": "Invalid or expired request.",
+    "files": [
+      "lib/accounts/policy.mjs"
+    ]
+  },
+  "me2f8df48": {
+    "source": "Phone-only registration requires approval.",
+    "files": [
+      "lib/accounts/policy.mjs"
+    ]
+  },
+  "ma715293b": {
+    "source": "Choose a registration channel.",
+    "files": [
+      "lib/accounts/policy.mjs"
+    ]
+  },
+  "m5b58448f": {
+    "source": "Configure a verified email sender first.",
+    "files": [
+      "lib/accounts/policy.mjs"
+    ]
+  },
+  "m71e2527b": {
+    "source": "Email verification requires a working sender.",
+    "files": [
+      "lib/accounts/policy.mjs"
+    ]
+  },
+  "m2041d03a": {
+    "source": "Google registration requires Google sign-in and a compatible registration policy.",
+    "files": [
+      "lib/accounts/policy.mjs"
+    ]
+  },
+  "med9a9b47": {
+    "source": "Set a server verification secret before issuing codes.",
+    "files": [
+      "lib/accounts/policy.mjs"
+    ]
+  },
+  "mf437320d": {
+    "source": "Could not deliver a verification code.",
+    "files": [
+      "lib/accounts/policy.mjs"
+    ]
+  },
+  "md582c374": {
+    "source": "Use at least ",
+    "files": [
+      "lib/accounts/policy.mjs"
+    ]
+  },
+  "mbff14254": {
+    "source": "Choose a less predictable password.",
+    "files": [
+      "lib/accounts/policy.mjs"
+    ]
+  },
+  "m5333c4bd": {
+    "source": "Choose a password you have not used recently.",
+    "files": [
+      "lib/accounts/policy.mjs"
+    ]
+  },
+  "m7dd73d3e": {
+    "source": "Configure user",
+    "files": [
+      "lib/accounts/tasks.mjs"
+    ]
+  },
+  "mf763fe10": {
+    "source": "Review user",
+    "files": [
+      "lib/accounts/tasks.mjs"
+    ]
+  },
+  "me655ea7e": {
+    "source": "Review settings",
+    "files": [
+      "lib/accounts/tasks.mjs"
+    ]
+  },
+  "mfd832f36": {
+    "source": "Notification unavailable.",
+    "files": [
+      "lib/accounts/tasks.mjs"
+    ]
+  },
+  "m3f20b161": {
+    "source": "Failed to fetch users",
+    "files": [
+      "app/(portal)/admin/users/page.jsx"
+    ]
+  },
+  "ma13a0eeb": {
+    "source": "All account states",
+    "files": [
+      "app/(portal)/admin/users/page.jsx"
+    ]
+  },
+  "m51a616ad": {
+    "source": "Verified email",
+    "files": [
+      "app/(portal)/admin/users/page.jsx"
+    ]
+  },
+  "m5344c0bd": {
+    "source": "Verified phone",
+    "files": [
+      "app/(portal)/admin/users/page.jsx"
+    ]
+  },
+  "mba03be36": {
+    "source": "MFA enrolled",
+    "files": [
+      "app/(portal)/admin/users/page.jsx"
+    ]
+  },
+  "m82b6ede1": {
+    "source": "Sending only does not require an inbox. Use a dedicated subdomain. Changing existing MX records can interrupt mail delivery.",
+    "files": [
+      "components/email/EmailAdmin.jsx"
+    ]
+  },
+  "m45a8553a": {
+    "source": "Account locked",
+    "files": [
+      "components/NotificationCenter.jsx"
+    ]
+  },
+  "md6f1a03c": {
+    "source": "Unlocked",
+    "files": [
+      "components/NotificationCenter.jsx"
+    ]
+  },
+  "m9e008292": {
+    "source": "MFA reset",
+    "files": [
+      "components/NotificationCenter.jsx"
+    ]
+  },
+  "mcdec8517": {
+    "source": "Invitation delivery failed",
+    "files": [
+      "components/NotificationCenter.jsx"
     ]
   }
 }

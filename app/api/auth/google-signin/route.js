@@ -1,3 +1,7 @@
+import {googleAccess} from "@/lib/accounts/onboarding.mjs";
+import { requireMfa } from "@/lib/mfa/service.mjs";
+import { MfaError } from "@/lib/mfa/verify.mjs";
+import { reply, failure } from "@/lib/mfa/http.mjs";
 import { randomUUID } from "node:crypto";
 import { mutateRefreshSession } from "@/lib/auth-refresh-sessions.mjs";
 import { NextResponse } from "next/server";
@@ -44,6 +48,7 @@ export async function POST(request) {
       );
     }
 
+    await googleAccess(email,payload);
     // Find existing user (DO NOT CREATE NEW USER - sign-in only)
     const existing = await PgDb.findUserByUsername(email);
 
@@ -55,7 +60,10 @@ export async function POST(request) {
       );
     }
 
-    if (existing.active === false) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (!existing.verified || existing.account_stage&& !existing.email_verified_at || existing.active === false) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+    const step = await requireMfa(existing, "api:google", body.proof);
+    if (step) return reply(step, 403);
 
     // Update profile picture if available and not set
     const googleImage = payload.picture || "";
@@ -148,6 +156,7 @@ export async function POST(request) {
 
     return response;
   } catch (err) {
+    if (err instanceof MfaError) return failure(err);
     logAuthEvent("error", "signin_failed", { method: "google", source: "api", reason: "server_error", ...authErrorPayload(err) });
     return NextResponse.json(
       { error: "Server error", message: err.message },

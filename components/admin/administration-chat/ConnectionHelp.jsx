@@ -2,42 +2,144 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import styles from './chat.module.css';
-import { BookOpen, CircleHelp } from 'lucide-react';
+import { BookOpen, ChevronDown, CircleHelp, KeyRound, ShieldCheck } from 'lucide-react';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
-import { ChatCodeBlock } from '@/components/ai-elements/ChatCodeBlock';
+import { CodeBlockCopyButton } from '@/components/ai-elements/code-block';
 import { useUiText } from '@/components/i18n/use-ui-text';
-import { clientExamples } from '@/lib/admin-chat/client-examples.mjs';
+import { scopeLabels } from '@/lib/i18n/mcp-scopes.mjs';
+
+function CopyField({ label, value }) {
+  const tUi = useUiText();
+  const [failed, setFailed] = useState(false);
+  return (
+    <div className="space-y-2">
+      <h3 className="font-medium">{label}</h3>
+      <div className="flex items-center gap-3 rounded-lg border bg-background px-3 py-2.5">
+        <code dir="ltr" className="min-w-0 flex-1 select-all break-all text-sm">
+          {value}
+        </code>
+        <CodeBlockCopyButton
+          type="button"
+          code={value}
+          aria-label={tUi('Copy') + ' · ' + label}
+          title={tUi('Copy')}
+          onCopy={() => setFailed(false)}
+          onError={() => setFailed(true)}
+        />
+      </div>
+      {failed && <p role="alert">{tUi('Could not copy connection details')}</p>}
+    </div>
+  );
+}
+
+function ManualRegistration({ endpoint }) {
+  const tUi = useUiText();
+  const [uri, setUri] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [clientId, setClientId] = useState('');
+  const [error, setError] = useState(false);
+
+  async function register(event) {
+    event.preventDefault();
+    event.stopPropagation();
+    if (busy || clientId || !uri.trim()) return;
+    setBusy(true);
+    setError(false);
+    try {
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        mode: 'same-origin',
+        credentials: 'omit',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          redirect_uris: [uri.trim()],
+          token_endpoint_auth_method: 'none',
+          grant_types: ['authorization_code', 'refresh_token'],
+          response_types: ['code'],
+        }),
+      });
+      if (!response.ok) throw Error();
+      const result = await response.json();
+      if (!result.client_id) throw Error();
+      setClientId(result.client_id);
+    } catch {
+      setError(true);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!endpoint) return <p>{tUi('Register the exact redirect URL with your OAuth provider.')}</p>;
+  return (
+    <form className="space-y-3" onSubmit={register}>
+      <p>{tUi('If the app requires a client ID, paste its exact HTTPS or local loopback redirect URL here.')}</p>
+      <label className="block space-y-1">
+        <span>{tUi('OAuth redirect URL')}</span>
+        <Input
+          type="url"
+          required
+          maxLength={2048}
+          value={uri}
+          disabled={busy}
+          placeholder="https://example.com/oauth/callback"
+          onChange={(event) => {
+            setUri(event.target.value);
+            setClientId('');
+            setError(false);
+          }}
+        />
+      </label>
+      {clientId ? (
+        <>
+          <CopyField label={tUi('OAuth client ID')} value={clientId} />
+          <p>{tUi('Leave the client secret field empty.')}</p>
+          <p>{tUi('Complete the first sign-in within 24 hours.')}</p>
+        </>
+      ) : (
+        <Button type="submit" disabled={busy || !uri.trim()}>
+          {tUi('Create client ID')}
+        </Button>
+      )}
+      {busy && <Skeleton className="h-16 w-full" aria-busy="true" />}
+      {error && <p role="alert">{tUi('Could not register the client. Check the redirect URL and try again.')}</p>}
+    </form>
+  );
+}
 
 export function ConnectionHelp({ workspace }) {
   const tUi = useUiText(),
     [open, setOpen] = useState(false),
-    [data, setData] = useState(null),
-    [error, setError] = useState(false),
+    [result, setResult] = useState(null),
     [attempt, retry] = useState(0);
+  const current = result?.attempt === attempt && result.workspace === workspace ? result : null;
+  const { data, error } = current || {};
   useEffect(() => {
     if (!open) return;
     const c = new AbortController();
-    setData(null);
-    setError(false);
     fetch('/api/admin/administration-chat?connection=1&workspace=' + workspace, { cache: 'no-store', signal: c.signal })
       .then(async (r) => {
         if (!r.ok) throw Error();
         return r.json();
       })
       .then((info) => {
-        if (!c.signal.aborted) setData(info);
+        if (!c.signal.aborted) setResult({ workspace, attempt, data: info });
       })
       .catch(() => {
-        if (!c.signal.aborted) setError(true);
+        if (!c.signal.aborted) setResult({ workspace, attempt, error: true });
       });
     return () => c.abort();
   }, [open, workspace, attempt]);
-  const example = data ? clientExamples(data) : {};
   return (
-    <Sheet open={open} onOpenChange={setOpen}>
+    <Sheet
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (next) retry((n) => n + 1);
+      }}
+    >
       <SheetTrigger asChild>
         <Button
           type="button"
@@ -56,7 +158,7 @@ export function ConnectionHelp({ workspace }) {
             {tUi('Use AI Copilot from another application with your Contact Center account.')}
           </SheetDescription>
         </SheetHeader>
-        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 pb-6 text-sm">
+        <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 pb-6 text-sm">
           {error ? (
             <div role="alert">
               {tUi('Could not load connection settings.')}{' '}
@@ -66,141 +168,71 @@ export function ConnectionHelp({ workspace }) {
             </div>
           ) : !data ? (
             <div className="space-y-3" aria-busy="true">
-              <Skeleton className="h-16 w-full" />
-              <Skeleton className="h-8 w-2/3" />
-              <Skeleton className="h-32 w-full" />
+              <Skeleton className="h-4 w-32" />
+              <Skeleton className="h-12 w-full" />
+              <Skeleton className="h-20 w-full" />
+              <Skeleton className="h-4 w-1/3" />
+              <Skeleton className="h-4 w-2/3" />
+              <Skeleton className="h-4 w-1/2" />
+              <Skeleton className="h-12 w-full" />
             </div>
+          ) : !data.enabled ? (
+            <p role="status" className="rounded-md border p-3">
+              {tUi('Check the public Contact Center URL and OAuth provider settings.')}
+            </p>
           ) : (
             <>
-              {!data.enabled && (
-                <p role="status" className="rounded-md border p-3">
-                  {tUi('Check the public Contact Center URL and OAuth provider settings.')}
+              <CopyField label={tUi('MCP server URL')} value={data.resource} />
+              <section className="space-y-2">
+                <h3 className="flex items-center gap-2 font-medium">
+                  <KeyRound className="size-4 text-muted-foreground" />
+                  {tUi('Authentication')}
+                  <span className="rounded bg-muted px-2 py-0.5 text-xs">OAuth 2.0</span>
+                </h3>
+                <p className="leading-relaxed text-muted-foreground">
+                  {data.registrationEndpoint
+                    ? tUi(
+                        'Paste the server URL into your app and choose automatic registration. Sign in to Contact Center and choose which permissions to grant.',
+                      )
+                    : tUi(
+                        'Paste the server URL into your app and follow the sign-in instructions from your OAuth provider.',
+                      )}
                 </p>
-              )}
-              {data.resource && (
-                <ChatCodeBlock code={data.resource} label={tUi('MCP server URL')} lineNumbers={false} />
-              )}
-              {data.issuer && (
-                <div>
-                  <div className="text-xs font-medium text-muted-foreground">{tUi('OAuth issuer')}</div>
-                  <code className="break-all">{data.issuer}</code>
+              </section>
+              <section className="space-y-3">
+                <h3 className="flex items-center gap-2 font-medium">
+                  <ShieldCheck className="size-4 text-muted-foreground" />
+                  {tUi('Available permissions')}
+                </h3>
+                <ul className="list-disc space-y-1.5 ps-5 marker:text-muted-foreground">
+                  {data.scopes.map((scope) => (
+                    <li key={scope}>{tUi(scopeLabels[scope] || scope)}</li>
+                  ))}
+                </ul>
+                <p className="text-muted-foreground">
+                  {tUi('Review or revoke connections in AI Copilot → MCP access.')}
+                </p>
+              </section>
+              <details className="group border-y">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-2 py-4 font-medium">
+                  {tUi('Advanced settings')}
+                  <ChevronDown className="size-4 text-muted-foreground group-open:rotate-180" />
+                </summary>
+                <div className="space-y-4 pb-4">
+                  <ManualRegistration endpoint={data.registrationEndpoint} />
+                  <div className="space-y-2 border-t pt-4">
+                    <p className="font-medium">OAuth 2.0 · Authorization Code · PKCE (S256)</p>
+                    <div className="text-xs text-muted-foreground">{tUi('OAuth issuer')}</div>
+                    <code dir="ltr" className="block break-all">
+                      {data.issuer}
+                    </code>
+                    <div className="text-xs text-muted-foreground">{tUi('Scopes for this workspace')}</div>
+                    <code dir="ltr" className="block break-words text-xs">
+                      {data.scopes.join(' ')}
+                    </code>
+                  </div>
                 </div>
-              )}
-              {data.resource && (
-                <>
-                  <p className="font-medium">OAuth 2.0 · Authorization Code · PKCE (S256)</p>
-                  <p>
-                    {tUi(
-                      'Sign in in your browser and approve the requested access. Each tool uses your current permissions and data scope.',
-                    )}
-                  </p>
-                  <div>
-                    <div className="text-xs font-medium text-muted-foreground">{tUi('Scopes for this workspace')}</div>
-                    <div className="flex flex-wrap gap-1">
-                      {data.scopes.map((scope) => (
-                        <code key={scope} className="rounded bg-muted px-1.5 py-0.5 text-xs">
-                          {scope}
-                        </code>
-                      ))}
-                    </div>
-                  </div>
-                  <p>{tUi('Each application has its own client ID, shared by its users. Each person signs in and approves access with their own Contact Center account.')}</p>
-                  <Tabs defaultValue="claudeDesktop">
-                    <TabsList aria-label={tUi('MCP client')}>
-                      <TabsTrigger value="claudeDesktop">Claude Desktop</TabsTrigger>
-                      <TabsTrigger value="claude">Claude Code</TabsTrigger>
-                      <TabsTrigger value="codex">Codex</TabsTrigger>
-                      <TabsTrigger value="chatgpt">ChatGPT</TabsTrigger>
-                    </TabsList>
-                    <TabsContent value="claudeDesktop" className="space-y-3">
-                      <p>{tUi('In Claude Desktop, add a custom connector with the MCP server URL above. Choose “Use your own OAuth client”.')}</p>
-                      {data.clients.claudeDesktop ? (
-                        <ChatCodeBlock label={tUi('OAuth client ID')} code={data.clients.claudeDesktop} />
-                      ) : (
-                        <p role="status">{tUi('Ask your identity administrator for the Claude Desktop client ID.')}</p>
-                      )}
-                      {data.native && <p>{tUi('Leave the client secret field empty.')}</p>}
-                      <ChatCodeBlock label={tUi('OAuth redirect URL')} code={data.claudeDesktopRedirectUri} />
-                    </TabsContent>
-                    <TabsContent value="claude" className="space-y-3">
-                      {data.clients.claude ? (
-                        <ChatCodeBlock label={tUi('OAuth client ID')} code={data.clients.claude} />
-                      ) : (
-                        <p>
-                          {tUi(
-                            'Get the registered public client ID from your identity administrator and replace the placeholder.',
-                          )}
-                        </p>
-                      )}
-                      <p>
-                        {tUi('Run these commands in the terminal. The second command opens browser authorization.')}
-                      </p>
-                      <ChatCodeBlock language="bash" code={example.claude} lineNumbers={false} />
-                    </TabsContent>
-                    <TabsContent value="codex" className="space-y-3">
-                      {data.clients.codex ? (
-                        <ChatCodeBlock label={tUi('OAuth client ID')} code={data.clients.codex} />
-                      ) : (
-                        <p>
-                          {tUi(
-                            'Get the registered public client ID from your identity administrator and replace the placeholder.',
-                          )}
-                        </p>
-                      )}
-                      <p>
-                        {tUi(
-                          'Add this entry to your Codex config.toml. The callback returns the browser to the local Codex client.',
-                        )}
-                      </p>
-                      <ChatCodeBlock
-                        label="$CODEX_HOME/config.toml"
-                        language="toml"
-                        code={example.codex}
-                        lineNumbers={false}
-                      />
-                      <p>{tUi('Sign in with the scopes for this workspace.')}</p>
-                      <ChatCodeBlock language="bash" code={example.login} lineNumbers={false} />
-                    </TabsContent>
-                    <TabsContent value="chatgpt" className="space-y-3">
-                      <p>
-                        {tUi(
-                          'If Contact Center is published in your ChatGPT workspace, open it in Apps, select Connect and sign in to Contact Center.',
-                        )}
-                      </p>
-                      <p>
-                        {tUi(
-                          'For a new app, a workspace administrator or authorized developer opens Workspace settings → Apps → Create, enters the MCP server URL and selects OAuth.',
-                        )}
-                      </p>
-                      {data.clients.chatgpt ? (
-                        <ChatCodeBlock label={tUi('OAuth client ID')} code={data.clients.chatgpt} lineNumbers={false} />
-                      ) : (
-                        <p role="status" className="rounded-md border p-3">
-                          {tUi('The ChatGPT client has not been configured for this installation.')}
-                        </p>
-                      )}
-                      <p>
-                        {tUi(
-                          'The installation administrator registers the exact HTTPS callback shown by ChatGPT and supplies the client secret privately during app setup. Each user authorizes their own connection.',
-                        )}
-                      </p>
-                      {data.resource?.startsWith('http:') && (
-                        <p>
-                          {tUi(
-                            'ChatGPT needs a reachable HTTPS endpoint or a configured Secure MCP Tunnel. This address is local.',
-                          )}
-                        </p>
-                      )}
-                    </TabsContent>
-                  </Tabs>
-                  <div>
-                    <h3 className="font-semibold">{tUi('Test the connection')}</h3>
-                    <p>
-                      {tUi('Ask “Which tools can I use?” Review or revoke your connection in AI Copilot → MCP access.')}
-                    </p>
-                  </div>
-                </>
-              )}
+              </details>
             </>
           )}
           <Link href="/help/connect-mcp" className="inline-flex items-center gap-2 underline underline-offset-4">

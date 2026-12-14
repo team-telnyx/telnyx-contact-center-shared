@@ -1,6 +1,9 @@
 "use client";
 import ExtensionAssignment, { useExtensionAssignment } from "@/components/telephony/ExtensionAssignment";
 import { roleDisplayText } from "@/lib/i18n/role-labels.mjs";
+import {useAccountOptions} from "@/components/auth/Onboarding";
+import {useMfa} from "@/components/auth/MfaChallenge";
+import {Method,Grant,AccountActions} from "./AccountControls";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 import ChannelUtilization, { useChannelUtilization } from "@/components/admin/ChannelUtilization";
@@ -163,7 +166,7 @@ export default function EditSheet({
   userId,
   onSaveComplete,
   onSaved,
-  createMode = false,
+  createMode = false,registration=null,
 }) {
   const tUi = useUiText();
   const { openHelp, registerHelpPortalContainer } = useHelp();
@@ -207,15 +210,21 @@ export default function EditSheet({
   const [numberSearchOpen, setNumberSearchOpen] = React.useState(false);
   const [numberSearch, setNumberSearch] = React.useState("");
 
-  // Create mode - send invite checkbox
-  const [sendInvite, setSendInvite] = React.useState(true);
+  // A submitted registration keeps its verified identifiers during review.
+  const mfa=useMfa(),caps=useAccountOptions();
+  const [selectedMethod,choose]=React.useState(null),[grant,setGrant]=React.useState(null),[details,showDetails]=React.useState(null);
+  const method=selectedMethod??(caps?.mail?"invite":"code");
+  const sendInvite=method==="invite"&&!registration;
+
 
   // Reset state when opening in create mode
   React.useEffect(() => {
     if (open && createMode) {
-      setUsername("");
-      setFirstName("");
-      setLastName("");
+      const frame=requestAnimationFrame(()=>{
+      choose(null);
+      setUsername(registration?.username||"");
+      setFirstName(registration?.first_name||"");
+      setLastName(registration?.last_name||"");
       setNick("");
       setRoles(["agent"]);
       setVerified(false);
@@ -223,10 +232,10 @@ export default function EditSheet({
       setExperimentalFeatures(false);
       setHeadsetControlsEnabled(false);
       setStatus(DEFAULT_USER_STATUS);
-      setMobile("");
+      setMobile(registration?.mobile||"");
       setSmsNumber("");
       setVoiceNumber("");
-      setSendInvite(true);
+
       setUserSkillsArray([]);
       setUserQueueIds([]);
       setInviteStatus("none");
@@ -235,8 +244,10 @@ export default function EditSheet({
       setInviteExpires(null);
       setNumberSearch("");
       setNumberSearchOpen(false);
+      });
+      return ()=>cancelAnimationFrame(frame);
     }
-  }, [open, createMode]);
+  }, [open, createMode,registration]);
 
   // Load user data when userId changes
   React.useEffect(() => {
@@ -253,7 +264,7 @@ export default function EditSheet({
         );
         const d = await r.json();
         if (r.ok) {
-          setUsername(d.username || "");
+          showDetails(d);setUsername(d.username || "");
           setFirstName(d.first_name || "");
           setLastName(d.last_name || "");
           setNick(d.nick || "");
@@ -438,8 +449,8 @@ export default function EditSheet({
     if (!userId) return;
     setSendingInvite(true);
     try {
-      const res = await fetch(`/api/admin/users/${encodeURIComponent(userId)}/invite`, {
-        method: "POST",
+      const res = await mfa.request(`/api/admin/users/${encodeURIComponent(userId)}/invite`, {
+        method: "POST", headers:{"Content-Type":"application/json"},body:"{}",
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error || "Failed to send invite");
@@ -473,7 +484,7 @@ export default function EditSheet({
       if (!firstName.trim() || !lastName.trim() || !username.trim()) {
         notify({
           title: "Required fields missing",
-          description: "First name, last name, and email are required.",
+          description: "First name, last name, and username are required.",
           variant: "error",
         });
         return;
@@ -501,7 +512,7 @@ export default function EditSheet({
           return acc;
         }, {});
 
-        const res = await fetch("/api/admin/users", {
+        const res = await mfa.request("/api/admin/users", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -513,7 +524,7 @@ export default function EditSheet({
             mobile: mobile.trim() || null,
             voiceNumber: voiceNumber || null,
             skills,
-            sendInvite,
+            sendInvite,activationMethod:method,requestId:registration?.id,
             extensionAssignment: extension.payload,
             experimentalFeatures,
             headsetControlsEnabled,
@@ -522,12 +533,17 @@ export default function EditSheet({
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data?.error || "Failed to create user");
-        notify({
+        if (registration) {
+          notify({ title: tUi("Registration approved"), variant: "success" });
+        } else notify({
           title: "User created",
-          description: sendInvite ? "Invite email sent." : "User created without invite.",
-          variant: "success",
+          description: data.inviteSubmitted === false
+            ? tUi("The user was created, but the invitation could not be sent. Check the email settings and resend it.")
+            : sendInvite ? "Invite email sent." : "User created without invite.",
+          variant: data.inviteSubmitted === false ? "warning" : "success",
         });
         onOpenChange(false);
+        if(data.grant)setGrant(data.grant);window.dispatchEvent(new Event("cc-inbox"));
         onSaved && onSaved();
         onSaveComplete && onSaveComplete();
       } catch (err) {
@@ -641,7 +657,7 @@ export default function EditSheet({
   }
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
+    <><Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         ref={registerHelpPortalContainer}
         side="end"
@@ -652,7 +668,7 @@ export default function EditSheet({
           <div className="flex items-center justify-between gap-3">
             <SheetTitle className="text-xl font-bold text-telnyx-green flex items-center gap-2">
               <IconEdit className="size-5" />
-              {createMode ? tUi("Add New User") : tUi("Edit User")}
+              {registration?tUi("Review registration"):createMode ? tUi("Add New User") : tUi("Edit User")}
             </SheetTitle>
             <Button
               type="button"
@@ -771,20 +787,13 @@ export default function EditSheet({
                   <div>
                     <h3 className="text-sm font-semibold text-muted-foreground mb-3 flex items-center gap-1">
                       <IconMail className="size-3.5" />
-                      {createMode ? tUi("Invite") : tUi("Invite Status")}
+                      {createMode ? tUi("Account activation") : tUi("Invite Status")}
                     </h3>
-                    {createMode ? (
-                      <div className="flex items-center gap-2">
-                        <Checkbox
-                          id="edit-sheet-send-invite"
-                          checked={sendInvite}
-                          onCheckedChange={(v) => setSendInvite(Boolean(v))}
-                        />
-                        <Label htmlFor="edit-sheet-send-invite" className="cursor-pointer text-sm font-normal">{tUi("Send invite email after creation")}</Label>
-                      </div>
-                    ) : (
+                    {createMode ? (registration?<div className="space-y-2 text-sm"><Badge variant="outline" className="text-red-600">{tUi("Approval required")}</Badge><p>{tUi("Email")} · {tUi(registration.email_checked?"Verified":"Not verified")}</p><p>{tUi("Mobile")} · {tUi(registration.mobile_checked?"Verified":"Not verified")}</p></div>:<Method caps={caps} create value={method} onChange={choose}/>) : (
                       <div className="space-y-3">
-                        <div className="flex items-center justify-between">
+                        <p className="text-xs">{tUi("Email")} · {tUi(details?.email_verified_at?"Verified":"Not verified")}<br/>{tUi("Mobile")} · {tUi(details?.mobile_verified_at?"Verified":"Not verified")}</p>
+                        <AccountActions id={userId} caps={caps} grant={setGrant} refresh={onSaveComplete}/>
+                        {caps?.mail&&username.includes("@")&&(!details?.account_stage||["inactive","invited"].includes(details.account_stage))&&<div className="flex items-center justify-between">
                           <div className="space-y-1">
                             {inviteStatus === "none" && (
                               <Badge variant="outline" className="text-gray-500 border-gray-300 bg-gray-50 dark:bg-gray-800/40">{tUi("Not invited")}</Badge>
@@ -820,7 +829,7 @@ export default function EditSheet({
                             variant="outline"
                             size="sm"
                             onClick={onSendInvite}
-                            disabled={sendingInvite || inviteStatus === "accepted"}
+                            disabled={sendingInvite || verified || inviteStatus === "accepted"}
                             className="gap-1"
                           >
                             <IconMail className="size-3.5" />
@@ -832,14 +841,14 @@ export default function EditSheet({
                               ? tUi("Resend Invite")
                               : tUi("Invited")}
                           </Button>
-                        </div>
+                        </div>}
                       </div>
                     )}
                   </div>
 
                   <div className="border-t" />
 
-                  {/* Verified Switch at the top */}
+                 {!createMode&&!details?.account_stage&&<>
                   <div className="flex items-center justify-between pb-4 border-b">
                     <Label className="text-sm font-medium">{tUi("Account Verified")}</Label>
                     <Switch
@@ -854,6 +863,7 @@ export default function EditSheet({
                       onCheckedChange={(v) => setActive(Boolean(v))}
                     />
                   </div>
+                  </>}
                   <div className="flex items-center justify-between gap-4 border-t pt-4">
                     <div className="space-y-1">
                       <Label htmlFor="experimental-features" className="text-sm font-medium">{tUi("Experimental features")}</Label>
@@ -879,13 +889,13 @@ export default function EditSheet({
                     <h3 className="text-sm font-semibold text-muted-foreground mb-3">{tUi("Personal Information")}</h3>
                     <div className="space-y-3">
                       <div className="grid gap-2">
-                        <Label className="text-sm">{tUi("Username (email)")}{createMode && " *"}</Label>
+                        <Label className="text-sm">{tUi("Username or email")}{createMode && " *"}</Label>
                         <Input
                           value={username}
-                          disabled={!createMode}
+                          disabled={!createMode||!!registration}
                           onChange={createMode ? (e) => setUsername(e.target.value) : undefined}
                           placeholder={createMode ? tUi("john.doe@company.com") : undefined}
-                          type={createMode ? "email" : undefined}
+                          type="text"
                         />
                       </div>
                       <div className="grid gap-3 grid-cols-2">
@@ -924,7 +934,7 @@ export default function EditSheet({
                         <div className="grid gap-2 min-w-0">
                           <Label className="text-sm">{tUi("Mobile")}</Label>
                           <Input
-                            value={mobile}
+                            value={mobile} disabled={!!registration}
                             onChange={(e) => setMobile(e.target.value)}
                           />
                         </div>
@@ -1269,11 +1279,11 @@ export default function EditSheet({
           >{tUi("Cancel")}</Button>
           <Button onClick={onSave} disabled={saving || (!createMode && loading) || !utilization.ready || !extension.ready}>
             {saving
-              ? createMode ? tUi("Creating...") : tUi("Saving...")
-              : createMode ? tUi("Create User") : tUi("Save Changes")}
+              ? createMode && !registration ? tUi("Creating...") : tUi("Saving...")
+              : registration?tUi("Approve registration"):createMode ? tUi("Create User") : tUi("Save Changes")}
           </Button>
         </SheetFooter>
       </SheetContent>
-    </Sheet>
+    </Sheet>{mfa.dialog}<Grant grant={grant} close={()=>setGrant(null)}/></>
   );
 }

@@ -4,24 +4,7 @@ import { createTranslator } from 'next-intl';
 import { ArrowRight, Cable, ChevronDown, Globe, KeyRound, LockKeyhole, ShieldCheck, UserRound } from 'lucide-react';
 import { loadUiMessages } from '@/lib/i18n/messages';
 import { messageId, normalizeUiLocale } from '@/lib/i18n/locales.mjs';
-
-export const scopeLabels = {
-  'cc.help.read': 'Read Contact Center documentation',
-  'cc.self.read': 'Read your performance and schedule',
-  'cc.supervisor.read': 'View queue activity within your monitoring scope',
-  'cc.assistant.analytics.read': 'Read aggregate Telnyx assistant analytics',
-  'cc.reports.read': 'Read reports within your scope',
-  'cc.reports.export': 'Download report charts and documents',
-  'cc.images.generate': 'Generate illustrations with the configured image provider',
-  'cc.config.read': 'Read configuration',
-  'cc.admin.read': 'Read configuration directories',
-  'cc.diagnostics.read': 'Read interaction traces and delivery records',
-  'cc.config.propose': 'Propose configuration changes for review',
-  'cc.provider.manage': 'Propose changes to connected Telnyx services',
-  'cc.admin.propose': 'Propose queue description changes',
-  offline_access: 'Keep access between sessions',
-  openid: 'Identify your Contact Center account',
-};
+import { scopeLabels } from '@/lib/i18n/mcp-scopes.mjs';
 
 function logoSource(uri, origin) {
   if (uri && /^data:image\/[^;,]+[;,]/i.test(uri)) return uri;
@@ -85,7 +68,9 @@ export async function sendMcpAuthorization(res, { db, origin, account, client, r
             <dl className="identity">
               <div><dt><UserRound />{tUi('Signed in as')}</dt><dd>{account.username}</dd></div>
               <div><dt><Globe />{tUi('Server')}</dt><dd>{new URL(origin).host}</dd></div>
+              <div><dt><ArrowRight />{tUi('OAuth redirect URL')}</dt><dd dir="ltr">{redirectUri}</dd></div>
             </dl>
+            <p className="lede">{tUi('This client registered automatically. Only approve access if you trust the redirect address.')}</p>
           </div>
           <form method="post" className="panel" aria-labelledby="form-title">
             <div className="panel-head">

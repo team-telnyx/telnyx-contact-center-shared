@@ -1,12 +1,10 @@
 "use server";
 
+import { requireMfa } from "@/lib/mfa/service.mjs";
 import { authenticateUser } from "@/lib/auth";
 import { PgDb } from "@/lib/pgdb";
 import { signAccessToken, signRefreshToken, hashToken } from "@/lib/jwt";
-import { getPostgresPool } from "@/lib/postgres.mjs";
-import { randomBytes, pbkdf2Sync } from "crypto";
 import { createUserTelephonyCredentials } from "@/lib/telnyx-credentials";
-import { verifyRecaptcha, isRecaptchaConfigured } from "@/lib/recaptcha";
 import { authErrorPayload, authUserPayload, logAuthEvent, normalizeAuthEmail, REDACTED } from "@/lib/auth-logging.mjs";
 
 export async function loginAction(prevState, formData) {
@@ -14,10 +12,13 @@ export async function loginAction(prevState, formData) {
   const password = (formData.get("password") || "").toString();
   logAuthEvent("info", "signin_attempt", { method: "credentials", email: username });
   const user = await authenticateUser(username, password);
-  if (!user) {
+  if (!user || user.active === false || (!user.verified && user.auth_strategy === "local")) {
     logAuthEvent("warn", "signin_failed", { method: "credentials", email: username, reason: "invalid_credentials" });
     return { ok: false, error: "Invalid credentials" };
   }
+
+  const step = await requireMfa(user, "action:password", formData.get("proof"));
+  if (step) return { ok: false, ...step };
 
   // Check if user has telephony credentials, create if missing
   if (!user.telephony_credentials_id && !user.telephonyCredentialsId) {
@@ -86,179 +87,6 @@ export async function loginAction(prevState, formData) {
     maxAge: 60 * 60 * 24 * 30,
   });
   return { ok: true };
-}
-
-export async function signupAction(formData) {
-  try {
-    const username = normalizeAuthEmail(formData.get("username"));
-    const password = (formData.get("password") || "").toString();
-    const firstName = (formData.get("firstName") || "").toString();
-    const lastName = (formData.get("lastName") || "").toString();
-    const mobile = (formData.get("mobile") || "").toString();
-    const recaptchaToken = (formData.get("recaptchaToken") || "").toString();
-    logAuthEvent("info", "signup_attempt", { method: "local", email: username });
-
-    // Verify reCAPTCHA if configured
-    if (isRecaptchaConfigured()) {
-      if (!recaptchaToken) {
-        logAuthEvent("warn", "signup_failed", { method: "local", email: username, reason: "recaptcha_missing", recaptchaToken: REDACTED });
-        return { ok: false, error: "Security verification required" };
-      }
-
-      const verificationResult = await verifyRecaptcha(
-        recaptchaToken,
-        "signup",
-        0.5 // Minimum score of 0.5 (adjust based on your needs)
-      );
-
-      if (!verificationResult.success) {
-        logAuthEvent("warn", "signup_failed", {
-          method: "local",
-          email: username,
-          reason: "recaptcha_failed",
-          recaptchaError: verificationResult.error,
-        });
-        return {
-          ok: false,
-          error:
-            "Security verification failed. Please try again or contact support.",
-        };
-      }
-
-      logAuthEvent("info", "signup_recaptcha_passed", {
-        method: "local",
-        email: username,
-        recaptchaScore: verificationResult.score,
-      });
-    } else {
-      logAuthEvent("warn", "signup_recaptcha_skipped", { method: "local", email: username, reason: "not_configured" });
-    }
-
-    if (!username || !password || !firstName || !lastName || !mobile) {
-      logAuthEvent("warn", "signup_failed", { method: "local", email: username, reason: "missing_required_fields" });
-      return { ok: false, error: "Missing required fields" };
-    }
-    const strong =
-      /[a-z]/.test(password) &&
-      /[A-Z]/.test(password) &&
-      /[^A-Za-z0-9]/.test(password) &&
-      password.length >= 8;
-    if (!strong) {
-      logAuthEvent("warn", "signup_failed", { method: "local", email: username, reason: "weak_password" });
-      return { ok: false, error: "Password too weak" };
-    }
-    const at = username.indexOf("@");
-    if (at < 1 || at === username.length - 1) {
-      logAuthEvent("warn", "signup_failed", { method: "local", email: username, reason: "invalid_email" });
-      return { ok: false, error: "Invalid email" };
-    }
-    const domain = username.slice(at + 1).toLowerCase();
-
-    const pool = getPostgresPool();
-    const domainDoc = (
-      await pool.query(
-        "SELECT * FROM domains WHERE domain=$1 AND active=true LIMIT 1",
-        [domain]
-      )
-    ).rows?.[0];
-    if (!domainDoc) {
-      logAuthEvent("warn", "signup_failed", { method: "local", email: username, domain, reason: "domain_not_allowed" });
-      return { ok: false, error: "Email domain not allowed" };
-    }
-
-    const existing = await PgDb.findUserByUsername(username);
-    if (existing) {
-      logAuthEvent("warn", "signup_failed", { method: "local", email: username, reason: "user_exists" });
-      return { ok: false, error: "User already exists" };
-    }
-
-    const salt = randomBytes(32).toString("hex");
-    const hash = pbkdf2Sync(password, salt, 25000, 64, "sha256").toString(
-      "hex"
-    );
-    const iterations = 25000;
-
-    // Generate activation token
-    const activationToken = randomBytes(32).toString("hex");
-    const activationExpires = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hours
-
-    const id = await PgDb.upsertUserByUsername(username, {
-      firstName,
-      lastName,
-      nick: firstName,
-      mobile,
-      hash,
-      salt,
-      iterations,
-      verified: false,
-      authStrategy: "local",
-      activationToken,
-      activationTokenExpires: activationExpires.toISOString(),
-    });
-
-    // Create Telnyx telephony credentials for the user
-    try {
-      const credential = await createUserTelephonyCredentials({
-        email: username,
-        firstName,
-        lastName,
-      });
-
-      if (credential) {
-        // Update user with telephony credentials
-        await PgDb.updateUserById(String(id), {
-          telephonyCredentialsId: credential.id,
-          telephonyUserName: credential.username || credential.sip_username,
-        });
-        logAuthEvent("info", "auth_telephony_credentials_created", {
-          userId: String(id),
-          email: username,
-          credentialId: credential.id,
-          source: "signup_action",
-        });
-      }
-    } catch (credErr) {
-      logAuthEvent("warn", "auth_telephony_credentials_failed", {
-        userId: String(id),
-        email: username,
-        source: "signup_action",
-        ...authErrorPayload(credErr),
-      });
-      // Continue even if credential creation fails (user signup should still succeed)
-    }
-
-    // Send activation email
-    try {
-      const { sendActivationEmail } = await import("@/lib/email-notifications");
-      const userName = [firstName, lastName].filter(Boolean).join(" ");
-      const emailResult = await sendActivationEmail(
-        username,
-        userName,
-        activationToken
-      );
-
-      if (!emailResult.success) {
-        logAuthEvent("warn", "signup_activation_email_failed", {
-          userId: String(id),
-          email: username,
-          emailError: emailResult.error,
-        });
-      }
-    } catch (emailErr) {
-      logAuthEvent("warn", "signup_activation_email_failed", {
-        userId: String(id),
-        email: username,
-        ...authErrorPayload(emailErr),
-      });
-      // Continue even if email fails
-    }
-
-    logAuthEvent("info", "signup_success", { userId: String(id), email: username, method: "local" });
-    return { ok: true, id: String(id) };
-  } catch (err) {
-    logAuthEvent("error", "signup_failed", { reason: "server_error", ...authErrorPayload(err) });
-    return { ok: false, error: "Server error" };
-  }
 }
 
 export async function forgotPasswordAction(formData) {

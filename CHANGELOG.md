@@ -3,6 +3,133 @@
 Official versions follow [Semantic Versioning](https://semver.org/). These notes
 are also available inside the application through **About Contact Center → Release notes**.
 
+## [2.0.1] - 2026-12-15
+
+**Account activation security**
+
+### Fixed
+
+- **Temporary credentials.** Contact Center now uses a salted PBKDF2 verifier for activation codes and temporary passwords. The password setup screen checks for reuse without computing a fast digest of the new password.
+
+### Upgrade notes
+
+Previously issued, unexpired credentials remain valid and upgrade on successful verification. If you already entered your temporary credential before the upgrade, restart activation with the same credential. Existing account passwords and enrolled MFA methods are unchanged.
+
+## [2.0.0] - 2026-12-14
+
+**Identity, Security and Account Management**
+
+Contact Center introduces configurable authentication, flexible account onboarding, centralized approval notifications and native Telnyx email delivery. Organizations can manage user access with or without email infrastructure.
+
+### Added
+
+- **Multi-factor authentication.** Configure authenticator applications using QR-code enrollment and time-based one-time passwords (TOTP). Enable WhatsApp, SMS and voice verification through Telnyx Verify.
+- **Automatic Verify configuration.** Create and reuse a Telnyx Verify Profile directly from Contact Center. Configure available verification channels and permitted destination countries.
+- **Email verification codes.** Enable email-based authentication for eligible agent accounts with verified email addresses and a configured notification sender.
+- **Security & Authentication.** Manage registration, activation, sign-in, password policies, account recovery and authentication methods from a dedicated administration panel.
+- **Configurable user registration.** Choose between administrator-only account creation, registration requiring approval and automatic registration with verification.
+- **Registration verification.** Verify email addresses using a one-time code or activation link. Verify mobile numbers through configured Telnyx Verify channels. Phone-only registration requires administrator approval.
+- **Offline account activation.** Administrators can issue temporary passwords or activation codes for users without access to email. Users must establish a new password before completing activation.
+- **Account recovery.** Configure email and phone-based recovery, recovery codes and administrator-assisted credential replacement.
+- **Password policies.** Configure minimum password length, complexity, password history and credential expiration periods for activation.
+- **Notification Center.** Access pending administrative tasks from the toolbar notification bell. Review actionable, unread and completed notifications using search, filters, priorities and direct links to related accounts.
+- **Registration approvals.** Review verified registration requests, configure user permissions and complete account activation directly from the Users workspace.
+- **Telnyx Email notifications.** Send invitations, activation messages, password resets and verification codes using native Telnyx Email delivery. Notification templates inherit the organization's logo and configured colors.
+- **Sending-only email domains.** Configure domains for outbound notifications or full email communication. Use a verified custom sender without connecting an inbound queue mailbox.
+- **MCP automatic client registration.** Connect Viktor, Claude, Codex, ChatGPT and compatible MCP applications using the server URL and OAuth dynamic client registration.
+
+### Changed
+
+- **Users administration.** Manage existing users and pending registrations in a unified table with account status indicators and consistent name, role and account-state filters.
+- **Google authentication.** Configure Google sign-in and new account registration independently, subject to the selected registration policy.
+- **Authentication experience.** Enter verification codes using six individual fields with automatic focus advancement.
+- **WebRTC sign-in.** Automatically select the user's personal WebRTC phone and open the application when it is the only available phone. Manual selection remains available for multiple phones and occupied sessions.
+- **Mobile number validation.** Prevent duplicate mobile number assignments during registration and verification. Provide international number format guidance when required.
+- **Security settings layout.** Organize authentication settings into vertically arranged configuration sections consistent with other administration panels.
+- **Registration approvals.** Authorized administrators can approve registration requests using their authenticated session without an additional identity verification prompt.
+
+### Fixed
+
+- Allowed signed-out users to open password setup links received through invitations.
+- Prevented conflicting mobile number registrations and duplicate pending claims.
+- Corrected authentication dialog behavior during registration approval.
+- Improved account activation status visibility and notification task navigation.
+
+### Breaking changes
+
+- **Mailgun delivery has been removed.** Existing installations using Mailgun must configure Telnyx Email before continuing to send account notifications.
+- **MCP client configuration has changed.** Review integrations that previously depended on static client environment variables and migrate them to the supported OAuth registration flow.
+
+### Upgrade notes
+
+Review **System Settings → Security & Authentication** before enabling self-registration. Configure a verified Telnyx Email sender or supported phone verification channels according to your onboarding requirements.
+
+For email delivery, configure `TELNYX_EMAIL_API_KEY` or use the existing `TELNYX_API_KEY`. Review `CC_MAIL_DOMAIN` and the selected notification sender. Remove obsolete Mailgun configuration after validating delivery.
+
+Confirm administrator access and account recovery options before enforcing multi-factor authentication.
+
+## [1.16.1] - 2026-12-10
+
+**Automation and Deployment Reliability**
+
+This maintenance release improves workflow editing, cloud deployment validation and the reliability of large application image transfers.
+
+### Changed
+
+- **Automation editors.** Standardized Exit navigation across automation editing workspaces.
+- **Copilot templates.** Introduced a searchable template selection panel for easier discovery of available examples.
+- **Workflow previews.** Improved consistency between AI-generated proposals and the workflow editor.
+- **Deployment progress.** Display Docker image export and checksum calculation progress separately.
+- **Cloud resource validation.** Check resource name availability and identify conflicts before provisioning cloud infrastructure.
+
+### Fixed
+
+- Corrected workflow pagination and preserved existing author metadata during editing.
+- Improved large Docker image packaging and checksum processing.
+- Prevented local deployment credentials, backups and generated packages from entering Docker build contexts.
+- Improved recovery guidance when cloud resource names are already in use.
+
+### Upgrade notes
+
+Existing deployments retain their tracked cloud resources. Review reported naming conflicts before resuming interrupted installations.
+
+## [1.16.0] - 2026-12-08
+
+**AI Assistant Monitoring and Workflow Copilot**
+
+Supervisors can follow conversations handled directly by Telnyx AI Assistants, while administrators can design Agent Assist workflows through conversational AI.
+
+### Added
+
+- **Live AI Assistant Monitoring.** Monitor standalone Telnyx AI Assistant calls directly from the Supervisor workspace, independently of Contact Center queues.
+- **Live conversation view.** Follow incoming transcript updates, inspect conversation events and review tool execution activity.
+- **AI Assistant statistics.** Track conversation duration, observed messages, event counts, data gaps and measured tool execution times.
+- **Live Supervisor Copilot.** Generate conversation summaries, analyze sentiment, identify unresolved commitments and ask private questions about an ongoing AI Assistant conversation.
+- **Conversation WebSocket integration.** Configure managed real-time conversation event delivery for individual AI Assistants.
+- **AI Workflow Builder.** Create and refine Agent Assist workflows through natural-language requests. Review generated stages, information requirements, validation rules and escalation logic before applying changes.
+- **Workflow templates.** Start from 25 editable examples across IT support, customer care, sales, bookings and workflow editing.
+- **Workflow proposal validation.** Identify missing configuration, validate field mappings and review required MCP tool assignments before saving a generated workflow.
+
+### Changed
+
+- **AI Copilot settings.** Configure an independent AI model for workflow generation.
+- **Workflow editing.** Save generated changes as drafts or create copies of active and linked workflows.
+- **Application reinstallation.** Preserve existing PostgreSQL and administrator bootstrap credentials for matching deployments.
+- **Phone number reuse.** Reuse existing Telnyx phone numbers during installation and recover interrupted number orders.
+
+### Fixed
+
+- Resolved SIP subdomain collisions during Default Call Flow configuration.
+- Corrected route selection in Call Generator and workflow transfers.
+- Improved isolation and validation of AI Assistant monitoring data.
+- Hardened video worker initialization and updated vulnerable dependencies.
+
+### Upgrade notes
+
+Configure Conversation WebSocket delivery for the AI Assistants you want to monitor. Update the event receiver and Contact Center application together.
+
+Review AI Workflow Builder model settings and validate generated workflows before activating them.
+
 ## [1.15.0] - 2026-12-06
 
 **AI-assisted form and flow design**

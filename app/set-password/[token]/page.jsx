@@ -1,4 +1,5 @@
 "use client";
+import { useMfa } from "@/components/auth/MfaChallenge";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
@@ -23,6 +24,7 @@ function PasswordRequirement({ met, label }) {
 
 export default function SetPasswordPage() {
   const tUi = useUiText();
+  const mfa = useMfa();
   const params = useParams();
   const router = useRouter();
   const token = params.token;
@@ -38,15 +40,7 @@ export default function SetPasswordPage() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState(false);
 
-  // Password strength checks
-  const checks = {
-    length: password.length >= 8,
-    upper: /[A-Z]/.test(password),
-    lower: /[a-z]/.test(password),
-    number: /[0-9]/.test(password),
-    special: /[^A-Za-z0-9]/.test(password),
-  };
-  const allChecksPass = Object.values(checks).every(Boolean);
+  const allChecksPass=Array.from(password).length>=12;
 
   // Verify token on mount
   useEffect(() => {
@@ -93,7 +87,7 @@ export default function SetPasswordPage() {
 
     setLoading(true);
     try {
-      const res = await fetch(`/api/auth/invite/${token}`, {
+      const res = await mfa.request(`/api/auth/invite/${token}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ password }),
@@ -219,11 +213,7 @@ export default function SetPasswordPage() {
                   />
                   {/* Password requirements */}
                   <div className="space-y-1 mt-1">
-                    <PasswordRequirement met={checks.length} label={tUi("At least 8 characters")} />
-                    <PasswordRequirement met={checks.upper} label={tUi("One uppercase letter (A-Z)")} />
-                    <PasswordRequirement met={checks.lower} label={tUi("One lowercase letter (a-z)")} />
-                    <PasswordRequirement met={checks.number} label={tUi("One number (0-9)")} />
-                    <PasswordRequirement met={checks.special} label={tUi("One special character (!@#$...)")} />
+                    <PasswordRequirement met={allChecksPass} label={tUi("Use a long, unique passphrase that meets your organization’s policy.")} />
                   </div>
                 </div>
 
@@ -261,6 +251,7 @@ export default function SetPasswordPage() {
                 </p>
               </form>
             )}
+            {mfa.dialog}
           </div>
         </div>
       </div>

@@ -75,7 +75,7 @@ test('an explicitly named existing domain is reused while unrelated account doma
   const p=provider([{id:'existing',domain:'mail.example.com',inbound:{enabled:false}},{id:'other',domain:'other.example',inbound:{enabled:true}}]);
   await emailAdminAction(db,{action:'create_domain',domain:'mail.example.com'},'admin',p);
   assert.equal(p.calls.filter(c=>c.path==='/email_domains'&&c.method==='POST').length,0);
-  assert.equal(p.domains[0].inbound.enabled,true);
+  assert.equal(p.domains[0].inbound.enabled,false);
   const listed=await emailAdminResource(db,new URLSearchParams({resource:'domains'}),p);
   assert.deepEqual(listed.data.map(d=>d.id),['existing']);
   await assert.rejects(emailAdminAction(db,{action:'verify_domain',domainId:'other'},'admin',p),e=>e.status===403);
@@ -128,11 +128,11 @@ test('automatic subscription preserves other destinations and adds missing event
   assert.equal(p.calls.filter(c=>c.method==='PATCH').length,1);
 });
 
-test('domain verification re-enables the nested inbound flag',async()=>{
+test('domain verification preserves sending only',async()=>{
   await rememberEmailDomain(db,'mail.example.com');
   const p=provider([{id:'domain',domain:'mail.example.com',inbound:{enabled:false}}]);
   await emailAdminAction(db,{action:'verify_domain',domainId:'domain'},'admin',p);
-  assert.equal(p.domains[0].inbound.enabled,true);assert(p.calls.some(c=>c.method==='PATCH'&&c.body.inbound_enabled===true));
+  assert.equal(p.domains[0].inbound.enabled,false);assert(!p.calls.some(c=>c.method==='PATCH'));
 });
 
 test('webhook discovery checks subsequent pages before updating an existing destination',async()=>{
@@ -199,4 +199,13 @@ test('inbox inventory follows every page, preserves provider metadata and enforc
 test('a repeating inbox cursor fails explicitly instead of returning incomplete inventory',async()=>{
   await rememberEmailDomain(db,'mail.example');
   await assert.rejects(emailAdminResource(db,new URLSearchParams({resource:'inboxes'}),{request:async()=>({data:[],meta:{page_cursor:'same'}})}),e=>e.status===502);
+});
+test("Sending-only DNS export preserves the API's MX requirement and priority", async () => {
+  const {dnsInstructions}=await import("../lib/email/dns-instructions.mjs");
+  const text=dnsInstructions({domain:"qa.example.test",inbound:{enabled:false}},[
+    {record_type:"MX",host:"qa.example.test",priority:10,value:"mx.telnyx.com",required:true},
+    {record_type:"TXT",host:"qa.example.test",value:"verification",required:true}
+  ]);
+  assert.match(text,/MX\tqa.example.test\t10\tmx.telnyx.com\tRequired/);
+  assert.match(text,/dedicated subdomain/);
 });

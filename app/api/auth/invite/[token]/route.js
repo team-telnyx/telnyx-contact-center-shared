@@ -1,5 +1,11 @@
+import { resolveTasks } from "@/lib/accounts/tasks.mjs";
+import { requireMfa } from "@/lib/mfa/service.mjs";
+import { MfaError } from "@/lib/mfa/verify.mjs";
+import { reply, failure } from "@/lib/mfa/http.mjs";
 import { NextResponse } from "next/server";
-import { randomBytes, pbkdf2Sync } from "crypto";
+import {passwordCredentials} from "@/lib/accounts/policy.mjs";
+import {policyFor} from "@/lib/mfa/service.mjs";
+import {notify} from "@/lib/email-notifications.js";
 import { authErrorPayload, authUserPayload, logAuthEvent, normalizeAuthEmail } from "@/lib/auth-logging.mjs";
 
 export async function GET(request, { params }) {
@@ -86,26 +92,6 @@ export async function POST(request, { params }) {
       );
     }
 
-    // Validate password strength
-    const strong =
-      password.length >= 8 &&
-      /[a-z]/.test(password) &&
-      /[A-Z]/.test(password) &&
-      /[0-9]/.test(password) &&
-      /[^A-Za-z0-9]/.test(password);
-
-    if (!strong) {
-      logAuthEvent("warn", "invite_accept_failed", { reason: "weak_password", inviteToken: "[REDACTED]", source: "api" });
-      return NextResponse.json(
-        {
-          ok: false,
-          error:
-            "Password must be at least 8 characters with uppercase, lowercase, number and special character",
-        },
-        { status: 400 }
-      );
-    }
-
     const { getPostgresPool } = await import("@/lib/postgres.mjs");
     const pool = getPostgresPool();
     if (!pool) {
@@ -117,7 +103,7 @@ export async function POST(request, { params }) {
     }
 
     const result = await pool.query(
-      "SELECT id, invite_status, invite_token_expires FROM users WHERE invite_token=$1 LIMIT 1",
+      "SELECT * FROM users WHERE invite_token=$1 LIMIT 1",
       [token]
     );
 
@@ -148,32 +134,34 @@ export async function POST(request, { params }) {
       );
     }
 
-    // Hash password using pbkdf2 (same pattern as reset-password)
-    const salt = randomBytes(32).toString("hex");
-    const hash = pbkdf2Sync(password, salt, 25000, 64, "sha256").toString(
-      "hex"
-    );
+    const step = await requireMfa(user, "invite", body.proof);
+    if (step) return reply(step, 403);
 
+    const {hash,salt,iterations,previous}=await passwordCredentials(password,await policyFor(),user);
     // Update user: set password, accept invite, activate, verify email
-    await pool.query(
+    const changed = await pool.query(
       `UPDATE users SET
         hash=$1,
         salt=$2,
         iterations=$3,
-        invite_status='accepted',
+        invite_status='accepted', email_verified_at=now(), account_stage='ready',password_history=$6,
         invite_accepted_at=NOW(),
         invite_token=NULL,
         invite_token_expires=NULL,
         verified=true,
         active=true,
         updated_at=NOW()
-      WHERE id=$4`,
-      [hash, salt, 25000, user.id]
+      WHERE id=$4 AND invite_token=$5 AND invite_token_expires>now()`,
+      [hash, salt, iterations, user.id, token,JSON.stringify(previous)]
     );
+    if (!changed.rowCount) return reply({ error: "Invitation expired." }, 400);
 
+    await pool.query("DELETE FROM cc_activation_grants WHERE actor=$1",[user.id]);
+    await resolveTasks(pool,"user",user.id,user.id,"Completed",["activation","expired","delivery"]);
     logAuthEvent("info", "invite_accept_success", { userId: String(user.id), source: "api" });
     return NextResponse.json({ ok: true });
   } catch (error) {
+    if (error instanceof MfaError) return failure(error);
     logAuthEvent("error", "invite_accept_failed", { reason: "server_error", source: "api", ...authErrorPayload(error) });
     return NextResponse.json(
       { ok: false, error: "Server error" },

@@ -28,7 +28,7 @@ function makePool(state) {
     async query(sql, params = []) {
       const text = sql.replace(/\s+/g, " ").trim();
       calls.push({ text, params });
-      if (text.startsWith("SELECT id, roles FROM users WHERE LOWER(username)")) return { rows: state.byUsername?.[String(params[0]).toLowerCase()] ? [state.byUsername[String(params[0]).toLowerCase()]] : [] };
+      if (text.startsWith("SELECT id, roles, verified FROM users WHERE LOWER(username)")) return { rows: state.byUsername?.[String(params[0]).toLowerCase()] ? [state.byUsername[String(params[0]).toLowerCase()]] : [] };
       if (text.startsWith("SELECT roles FROM users WHERE id=$1")) return { rows: state.byId?.[params[0]] ? [{ roles: state.byId[params[0]].roles }] : [] };
       if (text.startsWith("SELECT id, permissions, scopes, is_system FROM cc_roles WHERE id = ANY")) return { rows: CUSTOM_ROLES.filter((r) => params[0].includes(r.key)).map((r) => ({ id: r.key, permissions: r.permissions, scopes: r.scopes, is_system: false })) };
       if (text.startsWith("SELECT COUNT(*)::int AS c FROM users WHERE 'owner' = ANY(roles)")) { const answers = state.ownerCounts || [1]; return { rows: [{ c: answers.length > 1 ? answers.shift() : answers[0] }] }; }
@@ -58,6 +58,67 @@ function deps(user, pool, more = {}) {
 }
 
 const json = (url, method, body) => new Request(`https://cc.test${url}`, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+
+test("the Users table includes registration rows only for unrestricted reviewers who opt in", async () => {
+  for (const [actor, params, expected] of [
+    [creator, "includeRegistrations=1", false],
+    [scopedAdmin, "includeRegistrations=1", false],
+    [USERS.owner, "", false],
+    [USERS.owner, "includeRegistrations=1&role=agent", false],
+    [USERS.owner, "includeRegistrations=1", true],
+  ]) {
+    const pool = makePool({});
+    const query = pool.query;
+    let readRequests = false;
+    pool.query = async (sql, params) => {
+      if (sql.includes("FROM cc_registration_requests")) {
+        readRequests = true;
+        return { rows: [{ total: "1", items: [{ id: "request-id" }] }] };
+      }
+      return query(sql, params);
+    };
+    const route = await loadRoute("app/api/admin/users/route.js", deps(actor, pool, { "@/lib/pgdb": {} }));
+    const result = await route.GET(new Request("https://cc.test/api/admin/users?" + params));
+    assert.equal(result.status, 200);
+    assert.equal(readRequests, expected, actor.id + " " + params);
+    assert.equal(result.body.count, expected ? 1 : 0);
+    assert.deepEqual(result.body.rows, expected ? [{ id: "request-id", registration: true }] : []);
+  }
+});
+
+test("registration approval uses the authorized session, while manual provisioning still challenges", async () => {
+  const path = "/api/admin/users";
+  const body = { username: "applicant@test.local", firstName: "New", lastName: "User" };
+  const approval = { requestId: "cf37a2b3-c30b-4b87-9b76-05b5252a452c" };
+  const actions = [];
+  async function submit(actor, fields) {
+    const route = await loadRoute("app/api/admin/users/route.js", deps(actor, makePool({}), {
+      "@/lib/mfa/service.mjs": {
+        requireMfa: async () => { actions.push("challenge"); return { mfaRequired: true }; },
+      },
+      "@/lib/users/admin-write.mjs": { insertPanelUser: async () => {} },
+      "@/lib/accounts/onboarding.mjs": {
+        usernameOK: () => true,
+        provisionAccount: async (_db, input, _target, method, by) => {
+          actions.push([method, input.requestId, by]);
+          return {};
+        },
+      },
+    }));
+    return route.POST(json(path, "POST", { ...body, ...fields }));
+  }
+  assert.equal((await submit(null, approval)).status, 401);
+  assert.equal((await submit(creator, approval)).status, 403);
+  assert.equal((await submit(scopedAdmin, approval)).status, 403);
+  assert.equal((await submit(USERS.admin, { activationMethod: "approve" })).status, 400);
+  assert.equal((await submit(USERS.admin, approval)).status, 201);
+  assert.deepEqual(actions, [["approve", approval.requestId, USERS.admin.id]]);
+  for (const activationMethod of ["invite", "temporary", "code"]) {
+    const response = await submit(USERS.admin, { activationMethod });
+    assert.equal(response.status, 403);
+    assert.equal(response.body.mfaRequired, true);
+  }
+});
 
 test("the legacy upsert path of POST /api/admin/users follows the role assignment rules", async () => {
   const upserts = [];

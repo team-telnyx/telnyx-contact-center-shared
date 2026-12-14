@@ -12,9 +12,29 @@ export default async function SigninPage({ searchParams }) {
     const active = (await cookies()).get('cc-desktop-active')?.value;
     if (/^[a-f0-9]{48}$/.test(active || '')) redirect(`/api/auth/desktop/browser?request=${active}&error=cancelled`);
   }
-  const returnPath = /^[A-Za-z0-9_-]{12,128}$/.test(params?.mcp || "") ? "/api/mcp-identity/interaction/" + params.mcp : "/signin/phone";
+  const jar = await cookies();
+  const desktop = params.mfa === "1" && jar.get("cc-desktop-active")?.value;
+  let returnPath = "/signin/phone";
+  if (/^[A-Za-z0-9_-]{12,128}$/.test(params.mcp || "")) {
+    returnPath = "/api/mcp-identity/interaction/" + params.mcp;
+  }
+  if (params.mfa === "1") {
+    // Restore only known local continuation paths after an OAuth redirect.
+    const callback = jar.get("__Secure-next-auth.callback-url")?.value || jar.get("next-auth.callback-url")?.value;
+    if (callback) {
+      try {
+        const { pathname, searchParams } = new URL(callback);
+        const request = searchParams.get("request");
+        if (pathname === "/signin/desktop" && /^[a-f0-9]{48}$/.test(request || "")) {
+          returnPath = "/signin/desktop?request=" + request;
+        }
+        if (/^\/api\/mcp-identity\/interaction\/[A-Za-z0-9_-]{12,128}$/.test(pathname)) returnPath = pathname;
+      } catch { /* Ignore malformed callback cookies. */ }
+    }
+    if (/^[a-f0-9]{48}$/.test(desktop || "")) returnPath = "/api/auth/desktop/browser?request=" + desktop;
+  }
   const session = await getServerSession(authOptions);
-  if (session?.user) redirect(returnPath);
+  if (session?.user && params.mfa !== "1") redirect(returnPath);
 
   if (params?.username || params?.password) {
     const cleanParams = new URLSearchParams();
@@ -30,5 +50,5 @@ export default async function SigninPage({ searchParams }) {
     redirect(query ? `/signin?${query}` : "/signin");
   }
 
-  return <AuthPageLayout><LoginForm returnPath={returnPath} /></AuthPageLayout>;
+  return <AuthPageLayout><LoginForm resumeMfa={params.mfa === "1"} returnPath={returnPath} /></AuthPageLayout>;
 }

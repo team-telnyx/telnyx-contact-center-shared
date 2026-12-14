@@ -20,6 +20,7 @@ import {
   subscribeStatusStream,
   subscribeStatusStreamState,
 } from "@/lib/status-stream-client";
+import {NotificationBell} from "@/components/NotificationCenter";
 import { IconBook2 } from "@tabler/icons-react";
 
 export function SiteHeader() {
@@ -212,7 +213,7 @@ export function SiteHeader() {
       }
       stopFallbackPolling();
     };
-  }, [hasAgentRole]);
+  }, [hasAgentRole,tUi]);
 
   const handleStatusChange = async (newStatus) => {
     try {
@@ -266,6 +267,7 @@ export function SiteHeader() {
           orientation="vertical"
           className="mx-2 data-[orientation=vertical]:h-4"
         />
+        <NotificationBell/>
         <div className="ml-auto flex items-center gap-2">
           {/* Contact Center Controls - Show for users with agent role */}
           {hasAgentRole && (

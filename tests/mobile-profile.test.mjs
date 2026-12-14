@@ -8,6 +8,7 @@ async function passwordRoute(user = USERS.agent) {
   const writes = [];
   const lookups = [];
   const route = await loadRoute('app/api/auth/update-password/route.js', {
+    "@/lib/mfa/service.mjs": { policyFor: async () => ({}), requireMfa: async () => null },
     '@/lib/authz/guard': authzGuardStub({user}),
     '@/lib/pgdb': {PgDb:{findUserById:async id=>{lookups.push(id);return {id,hash:'existing',salt:'existing'};},
       updateUserById:async (id,values)=>writes.push({id,values})}},

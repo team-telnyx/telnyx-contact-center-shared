@@ -208,6 +208,7 @@ async function PUT_handler(request, _context, authz) {
       version: presentation?.version ?? null,
     });
   } catch (err) {
+    if (err?.constraint === "cc_mobile_owner") return NextResponse.json({ ok: false, error: err.message }, { status: 409 });
     platformApiLogger.error("runtime_error", { ...runtimePayload({ error: typeof error !== "undefined" ? error : typeof err !== "undefined" ? err : undefined, status: typeof status !== "undefined" ? status : undefined }) });
     // Domain rejections carry their own status code and a message meant for the agent.
     return NextResponse.json(

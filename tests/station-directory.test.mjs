@@ -285,3 +285,17 @@ test("occupied phones cannot enter credential-changing maintenance; idle logout 
   await withStationMaintenance(db,phone,async()=>{effect=true;});
   assert.equal(effect,true);
 });
+
+test("automatic WebRTC login cannot displace another tab's explicit choice or lease", async () => {
+  const agent = { id: "auto-agent", username: "auto-agent", authSessionId: "auto-login" };
+  await db.query("INSERT INTO users(id,username) VALUES($1,$2)", [agent.id,agent.username]);
+  await db.query("INSERT INTO cc_user_sessions(id,user_id,session_token) VALUES($1,$2,$1)", [agent.authSessionId,agent.id]);
+  const personal = await ensureWebStation(db,agent);
+  const request = { stationId: personal.id, kind: "webrtc", deviceId: "first", automatic: true };
+  assert.equal((await claimStation(db,agent,request)).choice.station_id, personal.id);
+  await assert.rejects(claimStation(db,agent,{ ...request, deviceId: "second" }), { status: 409 });
+  await claimStation(db,agent,{ kind: "none", deviceId: "second" });
+  await assert.rejects(claimStation(db,agent,request), { status: 409 });
+  assert.equal((await readLoginChoice(db,agent)).kind, "none");
+  assert.equal((await claimStation(db,agent,{ ...request, automatic: false })).choice.station_id, personal.id);
+});

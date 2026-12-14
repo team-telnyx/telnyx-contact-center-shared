@@ -1,3 +1,7 @@
+import {googleAccess,googleRegistration} from "@/lib/accounts/onboarding.mjs";
+import { authenticateUser as authenticateLocal } from "@/lib/auth";
+import { cookies } from "next/headers";
+import { requireMfa, consumeProof } from "@/lib/mfa/service.mjs";
 import NextAuth from "next-auth";
 import { consumeDesktopAuth } from "@/lib/desktop-auth.mjs";
 import Google from "next-auth/providers/google";
@@ -6,7 +10,7 @@ import Facebook from "next-auth/providers/facebook";
 import Credentials from "next-auth/providers/credentials";
 import { PostgresNextAuthAdapter } from "@/lib/nextauth-pg-adapter";
 import { PgDb } from "@/lib/pgdb";
-import { verifyUserPassword } from "@/lib/auth";
+
 import { getPostgresPool } from "@/lib/postgres.mjs";
 import { createUserTelephonyCredentials } from "@/lib/telnyx-credentials";
 import { authErrorPayload, authUserPayload, logAuthEvent, normalizeAuthEmail } from "@/lib/auth-logging.mjs";
@@ -39,6 +43,15 @@ export const authOptions = {
         return { id: String(user.id), email: user.username, name: [user.first_name, user.last_name].filter(Boolean).join(" ") || user.username };
       },
     }),
+    Credentials({
+      id: "mfa", name: "One-time verification", credentials: {},
+      async authorize(creds) {
+        try {
+          const { user, provider } = await consumeProof(creds?.proof, "web");
+          return { id: user.id, email: user.username, name: [user.first_name, user.last_name].filter(Boolean).join(" ") || user.username, primaryProvider: provider };
+        } catch { return null; }
+      },
+    }),
     Google({
       clientId: process.env.GOOGLE_ID,
       clientSecret: process.env.GOOGLE_SECRET,
@@ -65,8 +78,8 @@ export const authOptions = {
           await logAuthEvent("warn", "signin_failed", { method: "nextauth_credentials", email: username, source: "nextauth", reason: "missing_required_fields" });
           return null;
         }
-        const user = await PgDb.findUserByUsername(username);
-        if (user && user.active !== false && verifyUserPassword(user, password)) {
+        const user = await authenticateLocal(username,password);
+        if (user && user.active !== false) {
           // Check if account is verified
           if (!user.verified && user.auth_strategy === "local") {
             await logAuthEvent("warn", "signin_failed", { method: "nextauth_credentials", source: "nextauth", reason: "account_not_verified", ...authUserPayload(user, username) });
@@ -75,31 +88,7 @@ export const authOptions = {
             );
           }
 
-          // Check if user has telephony credentials, create if missing
-          if (!user.telephony_credentials_id && !user.telephonyCredentialsId && await voiceProvisioningEnabled(user.id)) {
-            try {
-              const credential = await createUserTelephonyCredentials({
-                email: user.username || username,
-                firstName: user.first_name || user.firstName || "",
-                lastName: user.last_name || user.lastName || "",
-              });
-
-              if (credential) {
-                // Update user with telephony credentials
-                await PgDb.updateUserById(user.id, {
-                  telephonyCredentialsId: credential.id,
-                  telephonyUserName:
-                    credential.username || credential.sip_username,
-                });
-                logAuthEvent("info", "auth_telephony_credentials_created", { ...authUserPayload(user, username), credentialId: credential.id, source: "nextauth_authorize" });
-              }
-            } catch (credErr) {
-              logAuthEvent("warn", "auth_telephony_credentials_failed", { ...authUserPayload(user, username), source: "nextauth_authorize", ...authErrorPayload(credErr) });
-              // Continue login even if credential creation fails
-            }
-          }
-
-          await logAuthEvent("info", "signin_success", { method: "nextauth_credentials", source: "nextauth", ...authUserPayload(user, username) });
+          // Provisioning runs in jwt only after the signIn callback completes MFA.
           return {
             id: String(user.id),
             email: user.username,
@@ -154,12 +143,15 @@ export const authOptions = {
         // All web providers must reject disabled app accounts before profile
         // updates, provisioning, account linking or JWT/session creation.
         const signInEmail = normalizeAuthEmail(user?.email || profile?.email);
-        const signInUser = signInEmail
+        let signInUser = signInEmail
           ? await PgDb.findUserByUsername(signInEmail)
           : account?.provider === "credentials" && user?.id
             ? await PgDb.findUserById(user.id)
             : null;
-        if (signInUser?.active === false) return false;
+        if (signInUser?.active === false || signInUser?.account_stage && signInUser.account_stage!=="ready") return false;
+        if (["github","facebook"].includes(account?.provider)) {
+          if (!signInUser?.verified || signInUser.account_stage && !signInUser.email_verified_at) return false;
+        } else if(!["google","desktop","mfa","credentials"].includes(account?.provider))return false;
         // Track login activity (deferred to session callback where we have user ID)
         // We'll track it in the session callback instead
 
@@ -169,86 +161,34 @@ export const authOptions = {
             user?.email || profile?.email || ""
           ).toLowerCase();
           if (email) {
+            await googleAccess(email,profile);
             let existing = await PgDb.findUserByUsername(email);
-            if (existing?.active === false) return false;
-            const googleImage = user?.image || profile?.picture || "";
-
-            if (existing) {
-              if (!existing.profile_picture_uri && googleImage) {
-                await PgDb.updateUserById(existing.id, {
-                  profile_picture_uri: googleImage,
-                });
-              }
-            } else {
-              // Enforce allowed domain for new registrations (same rule as password signup)
-              const at = email.indexOf("@");
-              const domain = at > 0 ? email.slice(at + 1).toLowerCase() : "";
-              const pool = getPostgresPool();
-              const domainDoc = domain
-                ? (
-                    await pool.query(
-                      "SELECT * FROM domains WHERE domain=$1 AND active=true LIMIT 1",
-                      [domain]
-                    )
-                  ).rows?.[0]
-                : null;
-              if (!domainDoc) {
-                logAuthEvent("warn", "signup_failed", { method: "google", source: "nextauth", email, domain, reason: "domain_not_allowed" });
-                // Redirect back to signup with error
-                return "/signup?error=EmailDomainNotAllowed";
-              }
-
-              const firstName =
-                profile?.given_name || (user?.name || "").split(" ")[0] || "";
-              const lastName =
-                profile?.family_name ||
-                (user?.name || "").split(" ").slice(1).join(" ") ||
-                "";
-
-              try {
-                await PgDb.upsertUserByUsername(email, {
-                  firstName,
-                  lastName,
-                  nick: firstName,
-                  profilePictureUri: googleImage || "",
-                  verified: true,
-                  authStrategy: "google",
-                });
-                existing = await PgDb.findUserByUsername(email);
-                if (existing?.active === false) return false;
-                logAuthEvent("info", "signup_success", { method: "google", source: "nextauth", ...authUserPayload(existing, email) });
-
-                // Create Telnyx telephony credentials for the new user
-                if (existing) {
-                  try {
-                    const credential = await createUserTelephonyCredentials({
-                      email,
-                      firstName,
-                      lastName,
-                    });
-
-                    if (credential) {
-                      // Update user with telephony credentials
-                      await PgDb.updateUserById(existing.id, {
-                        telephonyCredentialsId: credential.id,
-                        telephonyUserName:
-                          credential.username || credential.sip_username,
-                      });
-                      logAuthEvent("info", "auth_telephony_credentials_created", { ...authUserPayload(existing, email), credentialId: credential.id, source: "nextauth_oauth_signup" });
-                    }
-                  } catch (credErr) {
-                    logAuthEvent("warn", "auth_telephony_credentials_failed", { ...authUserPayload(existing, email), source: "nextauth_oauth_signup", ...authErrorPayload(credErr) });
-                    // Continue even if credential creation fails
-                  }
-                }
-              } catch (_) {
-                // In case of race, try to find again
-                existing = await PgDb.findUserByUsername(email);
-              }
-              if (existing?.active === false) return false;
+            if(!existing){
+              logAuthEvent("info","signup_attempt",{method:"google"});
+              const result=await googleRegistration(email,profile).catch(()=>null);
+              if(!result){logAuthEvent("warn","signup_failed",{method:"google"});return false}
+              if(result.state==="approval")return "/signin?approval=pending";
+              existing=await PgDb.findUserByUsername(email);
+              logAuthEvent("info","signup_success",{method:"google"});
             }
+            if(!existing?.verified||existing.active===false||existing.account_stage&& !existing.email_verified_at)return false;
+            signInUser = existing;
           }
         }
+
+        // Desktop grants are redeemed only after a full browser sign-in.
+        if (account?.provider !== "desktop" && account?.provider !== "mfa") {
+          if (!signInUser) return false;
+          const step = await requireMfa(signInUser, "web:" + account.provider);
+          if (step) {
+            (await cookies()).set("cc-mfa", step.challenge, {
+              httpOnly: true, sameSite: "lax", path: "/api/auth/mfa", maxAge: 600,
+              secure: process.env.NODE_ENV === "production",
+            });
+            return new URL("/signin?mfa=1", process.env.NEXTAUTH_URL || "http://localhost:3000").href;
+          }
+        }
+        logAuthEvent("info", "signin_success", { method: account.provider, source: "nextauth", userId: signInUser?.id });
       } catch (error) {
         logAuthEvent("warn", "signin_failed", { method: account?.provider, source: "nextauth", reason: "user_lookup_failed", ...authErrorPayload(error) });
         return false;
@@ -257,7 +197,8 @@ export const authOptions = {
     },
     async jwt({ token, user, account, profile, trigger }) {
       if (account && user) {
-        token.authProvider = account.provider;
+        token.authIssued=Date.now();
+        token.authProvider = account.provider === "mfa" ? user.primaryProvider : account.provider;
         token.authenticatedAt = Date.now();
       }
       // For OAuth providers (especially Google), always use the app's users table ID
@@ -292,7 +233,8 @@ export const authOptions = {
       if (token?.email) {
         try {
           const dbUser = await PgDb.findUserByUsername(token.email, { timeoutMillis: 5000 });
-          if (dbUser?.active === false) return null;
+          if (!dbUser||dbUser.active === false||dbUser.account_stage&&dbUser.account_stage!=="ready") return null;
+          if(dbUser?.credentials_changed_at&&Date.parse(dbUser.credentials_changed_at)>(token.authIssued||0))return null;
 
           if (dbUser) {
             // Ensure we're using the correct ID from the app's users table
@@ -337,7 +279,7 @@ export const authOptions = {
           }
         } catch (err) {
           logAuthEvent("warn", "nextauth_jwt_user_lookup_failed", { email: token.email, source: "nextauth_jwt", ...authErrorPayload(err) });
-          // Keep existing token values on error
+          return null;
         }
       }
 

@@ -1,61 +1,27 @@
 ---
 title: Connect an MCP client
-description: Connect Claude Desktop, Claude Code, Codex or ChatGPT to Contact Center with your own account.
-keywords: [AI Copilot, MCP, OAuth, Claude Desktop, Claude Code, Codex, ChatGPT, permissions]
+description: Connect Viktor, Claude, Codex, ChatGPT or another OAuth MCP client with your Contact Center account.
+keywords: [AI Copilot, MCP, OAuth, Claude Desktop, Claude Code, Codex, ChatGPT, Viktor, dynamic client registration, permissions]
 owner: contact-center
-lastReviewed: 2026-12-01
+lastReviewed: 2026-12-14
 ---
 
-Open **AI Copilot → Chat with AI Agent** in your Agent, Supervisor or Admin workspace. Click the **Connect an MCP client** question mark beside the composer. Copy the server URL and client settings shown there. The examples below use `https://cc.example.com` as a placeholder for your installation.
+## Connect with the server URL
 
-The server uses Streamable HTTP at `/api/mcp`. The client discovers the OAuth issuer and opens a browser. Sign in with your Contact Center account, review the requested scopes and approve access. You can uncheck individual permissions on the built-in consent screen. The installed client receives its own tokens. Keep passwords, provider API keys, tokens and installation encryption keys out of conversations.
+1. Open **AI Copilot → Chat with AI Agent** in your Agent, Supervisor or Admin workspace. Click the **Connect an MCP client** question mark beside the composer and copy the **MCP server URL**.
+2. In your app, add a remote MCP server and paste the URL. Select **Streamable HTTP** and **OAuth** if prompted. Choose automatic registration and leave the client ID and secret blank. In [Viktor](https://viktor.com/docs/custom-integrations), choose **Detect automatically**. In [Claude](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp), choose **Register automatically**. In [ChatGPT](https://developers.openai.com/plugins/build/auth), choose dynamic client registration (DCR) when offered.
+3. Sign in to Contact Center in your browser. Verify the destination host and redirect URL, then approve only the permissions you need. **Available permissions** in AI Copilot lists what your workspace allows.
+4. Ask the app “Which tools can I use?” to test the connection.
 
-## Claude Desktop
+The built-in issuer uses [dynamic client registration](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization#dynamic-client-registration). The app obtains its own client ID and opens the authorization screen. Registration alone grants no account access. Keep passwords, tokens and secrets out of conversations.
 
-Open **Customize → Connectors → Add custom connector** in Claude Desktop. Enter the MCP server URL from AI Copilot. Choose **Use your own OAuth client**. For the built-in Contact Center issuer, enter `cc-claude-desktop` as the **Client ID** and leave **Client Secret** empty. The connector uses PKCE and returns to `https://claude.ai/api/mcp/auth_callback`. [Claude custom connector setup](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp)
+## Advanced settings
 
-The client ID identifies the application. Everyone using that connector on the installation enters the same ID. Each person authorizes a separate connection with their own Contact Center permissions and can revoke it under **AI Copilot → MCP access**. Claude Code, Codex and ChatGPT each have their own client ID in the connection panel.
+Open **Advanced settings** in the connection panel if your app asks for a client ID, issuer or scope names. For a public client that cannot register automatically, paste the exact redirect URL from the app and choose **Create client ID**. Copy the generated ID into that app, leave the secret empty and complete the first authorization within 24 hours. An unused ID expires after that time. With an external issuer, follow that provider’s registration process.
 
-With an external OAuth provider, register the same callback there and use the ID it issues. The administrator can set `MCP_CLAUDE_DESKTOP_CLIENT_ID` to display that ID in AI Copilot.
+The built-in issuer advertises `/api/mcp-identity/register` in OAuth discovery. It supports the authorization code flow with PKCE (S256). Registration accepts one to eight exact HTTPS callbacks or HTTP loopback callbacks on `127.0.0.1`, `[::1]` or `localhost`. Only the port of an HTTP loopback callback may vary. Each ID has its own redirect list. Wildcards, fragments, credentials in URLs and custom schemes are unsupported.
 
-## Claude Code
-
-With the built-in Contact Center issuer, run the following in a terminal.
-
-```bash
-claude mcp add --transport http --client-id cc-claude contact-center https://cc.example.com/api/mcp
-claude mcp login contact-center
-```
-
-You can also open `/mcp` inside Claude Code, choose **contact-center** and authenticate. With an external issuer, copy its registered client ID from the connection panel.
-
-## Codex
-
-Add this server to `$CODEX_HOME/config.toml`. If CODEX_HOME is unset, open config.toml in the hidden .codex folder in your home directory. Copy the URL and public client ID from AI Copilot. Keep the loopback callback on the machine running Codex.
-
-```toml
-[mcp_servers.contact-center]
-url = "https://cc.example.com/api/mcp"
-
-[mcp_servers.contact-center.oauth]
-client_id = "cc-codex"
-callback_url = "http://127.0.0.1:3507/callback"
-callback_port = 3507
-```
-
-Run the login command from the **Codex** tab of the connection panel. An agent who needs documentation and personal performance can use this example.
-
-```bash
-codex mcp login contact-center --scopes cc.help.read,cc.self.read,offline_access
-```
-
-## ChatGPT
-
-If your workspace already provides the Contact Center app, find it under **Apps**, select **Connect**, and sign in to Contact Center. Select the app in a conversation and ask which tools your account can use.
-
-To set up the app, a ChatGPT workspace administrator or authorized developer enables developer mode if required, creates a custom app under **Apps**, enters the HTTPS MCP server URL from AI Copilot and selects **OAuth**. ChatGPT must be able to reach the MCP endpoint and authorization service. An installation on a private network needs an approved connectivity arrangement such as a configured Secure MCP Tunnel. A loopback URL points to the local machine and cannot be used directly from ChatGPT.
-
-For the built-in issuer, the installation administrator registers the exact HTTPS callback shown by ChatGPT in `MCP_CHATGPT_REDIRECT_URI`. Generate a random secret of at least 32 characters and configure it privately in both `MCP_CHATGPT_CLIENT_SECRET` and the ChatGPT app's OAuth settings. Use the client ID `cc-chatgpt`. Match the token endpoint authentication method in both registrations (`client_secret_post` by default, or `client_secret_basic`). Apply the configuration before testing the app. For an external issuer, register the web client there and configure its public ID for display in AI Copilot. Publish the connected app to the intended workspace according to its app policy. Each member authorizes their own connection. [ChatGPT custom app setup](https://help.openai.com/en/articles/12584461)
+For a confidential client, use [RFC 7591 registration](https://www.rfc-editor.org/rfc/rfc7591.html) with `client_secret_basic` (the default) or `client_secret_post` and store the returned secret privately. Public clients specify `token_endpoint_auth_method` as `none`. Request `authorization_code` and optionally `refresh_token` in `grant_types`. For offline access, request `offline_access` and send `prompt=consent` during authorization.
 
 ## Permissions and revocation
 
@@ -65,6 +31,9 @@ For the built-in issuer, the installation administrator registers the exact HTTP
 | `cc.self.read` | Read your own statistics or schedule according to your permissions |
 | `cc.supervisor.read` | Inspect monitored teams and queues within your scope |
 | `cc.reports.read` | Query reporting data within your reporting permissions |
+| `cc.reports.export` | Download report charts and documents |
+| `cc.assistant.analytics.read` | Read aggregate assistant analytics within your scope |
+| `cc.images.generate` | Generate illustrations using the configured image provider |
 | `cc.config.read` | Read authorized administrative configuration |
 | `cc.diagnostics.read` | Read authorized interaction traces and delivery evidence in the admin workspace alongside `cc.config.read` |
 | `cc.config.propose` | Prepare an administrative change for review |
@@ -78,7 +47,7 @@ Open **AI Copilot → MCP access** to inspect and revoke a connection. After a r
 ## Connection problems
 
 - **MCP endpoint returns 404.** Contact Center provides OAuth by default at the installation’s public HTTPS origin. Check `APP_BASE_URL` (or `NEXTAUTH_URL`). If you use an external OAuth provider, set both `MCP_OAUTH_ISSUER` and `MCP_OAUTH_JWKS_URL`. Leave both empty to use Contact Center accounts.
-- **Invalid client or callback.** Copy the registered ID from AI Copilot. For ChatGPT check the exact HTTPS callback and client secret. For Codex check the loopback URL, port and availability of that local port.
+- **Invalid client or callback.** Remove any previously saved client ID and secret and start a fresh connection using automatic registration. If the app requires manual setup, create a new ID in **Advanced settings**. For `invalid_redirect_uri`, check the exact callback, including the path, trailing slash and query string.
 - **Sign-in succeeds but a tool is missing.** Check the scope selected during consent, the user's permissions and the installation's enabled MCP tool families. API keys stored for Telnyx services do not grant user access to Contact Center.
 
 ## Personal and shared requests

@@ -1,4 +1,6 @@
 "use client";
+import MfaMethods from "@/components/profile/MfaMethods";
+import { useMfa } from "@/components/auth/MfaChallenge";
 import { SpeechLanguageSelect } from "@/components/speech/SpeechLanguageSelect";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
@@ -131,6 +133,7 @@ function ProfileWorkspace() {
     };
   }, []);
   const [authStrategy, setAuthStrategy] = useState("local");
+  const mfa = useMfa();
   const [hasPassword, setHasPassword] = useState(false);
   const [passwordForm, setPasswordForm] = useState({
     currentPassword: "",
@@ -323,25 +326,9 @@ function ProfileWorkspace() {
       return;
     }
 
-    const strong =
-      /[a-z]/.test(passwordForm.newPassword) &&
-      /[A-Z]/.test(passwordForm.newPassword) &&
-      /[^A-Za-z0-9]/.test(passwordForm.newPassword) &&
-      passwordForm.newPassword.length >= 8;
-
-    if (!strong) {
-      notify({
-        title: "Password too weak",
-        description:
-          "Password must be 8+ chars with upper, lower and special char",
-        variant: "error",
-      });
-      return;
-    }
-
     setPasswordSaving(true);
     try {
-      const response = await fetch("/api/auth/update-password", {
+      const response = await mfa.request("/api/auth/update-password", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -723,6 +710,8 @@ function ProfileWorkspace() {
                   </div>
                 </div>
               )}
+              <MfaMethods />
+              {mfa.dialog}
             </CardContent>
           </Card>
 
@@ -782,7 +771,7 @@ function ProfileWorkspace() {
                         }
                         required
                       />
-                      <p className="text-xs text-muted-foreground">{tUi("At least 8 chars, upper, lower, special")}</p>
+                      <p className="text-xs text-muted-foreground">{tUi("Use a long, unique passphrase that meets your organization’s policy.")}</p>
                     </div>
                     <div className="grid gap-2">
                       <Label htmlFor="confirmPassword">{tUi("Confirm New Password")}</Label>
