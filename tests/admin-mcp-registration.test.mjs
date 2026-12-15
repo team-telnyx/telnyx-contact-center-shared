@@ -11,7 +11,7 @@ import { mcpResourceConfig, verifyMcpAccessToken } from '../lib/admin-chat/oauth
 import { clientRegistration } from '../lib/admin-chat/client-registration.mjs';
 import { scopeLabels } from '../lib/i18n/mcp-scopes.mjs';
 
-const viktor = 'https://api.viktor.com/api/mcp/callback';
+const exampleCallback = 'https://api.client.example/api/mcp/callback';
 const claude = 'https://claude.ai/api/mcp/auth_callback';
 const chatgpt = 'https://chatgpt.com/connector/oauth/test';
 const callback = 'https://tools.example/callback?app=cc';
@@ -41,7 +41,7 @@ test('registration restricts callbacks and discards untrusted client metadata', 
     assert.throws(() => idFactory(context(callback, extra)), { error: 'invalid_client_metadata' });
   }
   for (const uri of ['http://127.0.0.1:333/cb', 'http://[::1]:333/cb', 'http://localhost:333/cb']) {
-    const ctx = context(uri, { client_id: 'cc-viktor', client_name: 'Viktor', jwks_uri: callback });
+    const ctx = context(uri, { client_id: 'cc-example', client_name: 'Example client', jwks_uri: callback });
     assert.match(idFactory(ctx), /^cc-mcp-/);
     assert.equal(ctx.oidc.body.application_type, 'native');
     for (const field of ['client_id', 'client_name', 'jwks_uri']) assert.equal(ctx.oidc.body[field], undefined);
@@ -173,10 +173,10 @@ test('all MCP clients use dynamic registration, consent and PKCE', async (t) => 
   assert.equal(client.client_name, undefined);
   assert.equal(client.client_secret, undefined);
   assert.equal(client.registration_access_token, undefined);
-  const viktorClient = await (await register(viktor)).json();
+  const exampleClient = await (await register(exampleCallback)).json();
   const claudeClient = await (await register(claude)).json();
   const confidential = await (await register(chatgpt, 'client_secret_post')).json();
-  const ids = [client, viktorClient, claudeClient, confidential].map((c) => c.client_id);
+  const ids = [client, exampleClient, claudeClient, confidential].map((c) => c.client_id);
   for (const id of ids) assert.match(id, /^cc-mcp-/);
   assert.equal(new Set(ids).size, ids.length);
   assert.ok(confidential.client_secret);
@@ -204,8 +204,8 @@ test('all MCP clients use dynamic registration, consent and PKCE', async (t) => 
     );
   }
   for (const [id, uri] of [
-    [claudeClient.client_id, viktor],
-    [viktorClient.client_id, callback],
+    [claudeClient.client_id, exampleCallback],
+    [exampleClient.client_id, callback],
     [client.client_id, callback + '2'],
   ]) {
     const result = await auth(id, uri);
@@ -215,7 +215,7 @@ test('all MCP clients use dynamic registration, consent and PKCE', async (t) => 
   }
   for (const [id, uri] of [
     ['cc-claude-desktop', claude],
-    ['cc-viktor', viktor],
+    ['cc-example', exampleCallback],
     ['cc-chatgpt', chatgpt],
     ['cc-claude', 'http://localhost:3000/callback'],
     ['cc-codex', 'http://127.0.0.1:3507/callback'],
@@ -231,7 +231,7 @@ test('all MCP clients use dynamic registration, consent and PKCE', async (t) => 
   const noPkce = await auth(client.client_id, callback, { code_challenge: '', code_challenge_method: '' });
   assert.match(noPkce.headers.get('location') || (await noPkce.text()), /invalid_request/);
   for (const [entry, uri] of [
-    [viktorClient, viktor],
+    [exampleClient, exampleCallback],
     [claudeClient, claude],
     [client, callback],
     [confidential, chatgpt],

@@ -4,7 +4,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { Pool } from "pg";
 import { accountSchema } from "../lib/accounts/schema.mjs";
 import { mfaSchema } from "../lib/mfa/schema.mjs";
-import { capabilities, validateSecurity, passwordCredentials } from "../lib/accounts/policy.mjs";
+import { capabilities, validateSecurity, passwordCredentials, policySchema } from "../lib/accounts/policy.mjs";
 import { advance, begin, issueGrant, publicConfig, provisionAccount } from "../lib/accounts/onboarding.mjs";
 import { methodsFor, requireMfa, respond, consumeProof } from "../lib/mfa/service.mjs";
 import { feed } from "../lib/accounts/tasks.mjs";
@@ -24,9 +24,26 @@ test("Administration only, email verification, and approval-only phone registrat
   assert.deepEqual(methodsFor({ email: true }, { ...user, roles: ["admin"] }, {}), []);
   assert.deepEqual(methodsFor({ email: true }, { ...user, email_verified_at: null }, {}), []);
 });
+test("Password minimums default to eight and respect each configured MFA policy", async () => {
+  const security = { minLength: 15, mfaLength: 12, exemptAgents: true };
+  for (const key of ["minLength", "mfaLength"]) {
+    assert.equal(policySchema.parse({})[key], 8);
+    for (const length of [8, 64]) assert.equal(policySchema.parse({ [key]: length })[key], length);
+    for (const length of [7, 8.5, 65]) assert.equal(policySchema.safeParse({ [key]: length }).success, false);
+  }
+  const password = "Z!" + randomBytes(3).toString("hex");
+  for (const policy of [{}, { totp: true }]) {
+    await assert.rejects(passwordCredentials(password.slice(1), policy), /at least 8/);
+    await passwordCredentials(password, policy);
+  }
+  const policy = { totp: true, security };
+  await assert.rejects(passwordCredentials(password, policy, { roles: ["agent"] }), /at least 15/);
+  await assert.rejects(passwordCredentials(password, policy, { roles: ["admin"] }), /at least 12/);
+  await assert.rejects(passwordCredentials(password, { security }), /at least 15/);
+});
+
 test("A temporary credential cannot weaken the password policy or password history", async () => {
   await assert.rejects(passwordCredentials("password1234567890", {}), /predictable/);
-  await assert.rejects(passwordCredentials("A short pass!", {}), /15/);
   const pw = randomBytes(16).toString("base64url");
   const credentials = await passwordCredentials(pw, {});
   assert.equal(credentials.iterations, 600000);
@@ -95,7 +112,9 @@ test(
       sender: { mode: "custom", from: "no-reply@mail.example.test", domainId: "d" },
     };
     await pool.query("UPDATE cc_mfa_policy SET security=$1", [security]);
-    assert.equal((await publicConfig()).signup, true);
+    const config = await publicConfig();
+    assert.equal(config.signup, true);
+    assert.equal(config.minimum, 8);
     await assert.rejects(begin({ ...input, username: "new@other.test" }, "test"), /not available/);
     const start = await begin(input, "test");
     assert.match(otp, /^\d{6}$/);

@@ -3,7 +3,7 @@ import { requireMfa } from "@/lib/mfa/service.mjs";
 import { MfaError } from "@/lib/mfa/verify.mjs";
 import { reply, failure } from "@/lib/mfa/http.mjs";
 import { NextResponse } from "next/server";
-import {passwordCredentials} from "@/lib/accounts/policy.mjs";
+import { passwordCredentials, passwordMinimum } from "@/lib/accounts/policy.mjs";
 import {policyFor} from "@/lib/mfa/service.mjs";
 import {notify} from "@/lib/email-notifications.js";
 import { authErrorPayload, authUserPayload, logAuthEvent, normalizeAuthEmail } from "@/lib/auth-logging.mjs";
@@ -28,7 +28,7 @@ export async function GET(request, { params }) {
     }
 
     const result = await pool.query(
-      "SELECT id, first_name, last_name, username, invite_status, invite_token_expires FROM users WHERE invite_token=$1 LIMIT 1",
+      "SELECT id, first_name, last_name, username, roles, invite_status, invite_token_expires FROM users WHERE invite_token=$1 LIMIT 1",
       [token]
     );
 
@@ -53,6 +53,7 @@ export async function GET(request, { params }) {
     logAuthEvent("info", "invite_lookup_success", { ...authUserPayload(user), source: "api" });
     return NextResponse.json({
       valid: true,
+      minimum: passwordMinimum(await policyFor(pool), user),
       user: {
         firstName: user.first_name,
         lastName: user.last_name,

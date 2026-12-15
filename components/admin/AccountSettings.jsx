@@ -6,6 +6,7 @@ import { Switch } from "@/components/ui/switch";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { useUiText } from "@/components/i18n/use-ui-text";
+import { MIN_PASSWORD_LENGTH, MAX_PASSWORD_MINIMUM } from "@/lib/accounts/password-limits.mjs";
 import { enabledChannels, phoneChannels } from "@/lib/mfa/channels.mjs";
 
 function SecurityCard({ id, title, icon: Icon, children }) {
@@ -235,8 +236,8 @@ export default function AccountSettings({ form, edit, hasPhone, saving }) {
         </p>
       </SecurityCard>
       <SecurityCard id="passwords" icon={KeyRound} title="Passwords">
-        {numeric("minLength", "Minimum length without MFA", 15, 64)}
-        {numeric("mfaLength", "Minimum length with MFA", 12, 64)}
+        {numeric("minLength", "Minimum length without MFA", MIN_PASSWORD_LENGTH, MAX_PASSWORD_MINIMUM)}
+        {numeric("mfaLength", "Minimum length with MFA", MIN_PASSWORD_LENGTH, MAX_PASSWORD_MINIMUM)}
         {numeric("history", "Prevent reuse of recent passwords", 0, 5)}
         {toggle("complexity", "Require upper and lower case, a number and a symbol")}
       </SecurityCard>
