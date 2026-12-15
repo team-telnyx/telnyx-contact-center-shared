@@ -1,4 +1,6 @@
 "use client";
+import { scheduleLoad } from "../../../../lib/schedule-load.mjs";
+import { useInputsChanged } from "../../../../hooks/use-inputs-changed";
 import { TtsCatalogFields, useTtsCatalog } from "@/components/speech/TtsCatalogFields";
 
 import { useUiText } from "@/components/i18n/use-ui-text";
@@ -477,16 +479,20 @@ export default function AdminCallGeneratorPage() {
   const activeMeta = useMemo(() => NAV_ITEMS.find((i) => i.id === active) || NAV_ITEMS[0], [active]);
   const allowedFromNumbers = Array.isArray(settings.from_numbers) ? settings.from_numbers : [];
 
-  useEffect(() => {
+  const [sectionReady, setSectionReady] = useState(false);
+  useEffect(() => scheduleLoad(() => {
     try {
       const requested = new URLSearchParams(window.location.search).get("section");
       if (requested && NAV_ITEMS.some((i) => i.id === requested)) { setActive(requested); return; }
       const saved = localStorage.getItem(SECTION_STORAGE_KEY);
       if (saved && NAV_ITEMS.some((i) => i.id === saved)) setActive(saved);
-    } catch {}
-  }, []);
+    } catch {} finally {
+      setSectionReady(true);
+    }
+  }), []);
 
   useEffect(() => {
+    if (!sectionReady) return;
     try {
       localStorage.setItem(SECTION_STORAGE_KEY, active);
       const url = new URL(window.location.href);
@@ -495,7 +501,7 @@ export default function AdminCallGeneratorPage() {
         window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
       }
     } catch {}
-  }, [active]);
+  }, [active, sectionReady]);
 
   const refresh = useCallback(async (toast = false) => {
     setLoading(true);
@@ -525,12 +531,12 @@ export default function AdminCallGeneratorPage() {
     }
   }, []);
 
-  useEffect(() => { refresh(); }, [refresh]);
+  useEffect(() => scheduleLoad(() => { refresh(); }), [refresh]);
 
   const selectedScenario = useMemo(() => scenarios.find((s) => s.id === selectedScenarioId) || null, [scenarios, selectedScenarioId]);
   const selectedAction = useMemo(() => actions.find((a) => a.id === selectedActionId) || null, [actions, selectedActionId]);
 
-  useEffect(() => {
+  if (useInputsChanged([selectedScenario])) {
     if (selectedScenario) {
       const targets = Array.isArray(selectedScenario.config?.targets) && selectedScenario.config.targets.length
         ? selectedScenario.config.targets.map((t) => ({ flow_id: t.flow_id || "", total_calls: t.total_calls || 1, from_numbers: t.from_numbers || [], action_id: t.action_id || "", action_trigger: t.action_trigger === "agent_bridge" ? "agent_bridge" : "call_answer", workflow_testing: t.workflow_testing === true, workflow_id: t.workflow_id || "", workflow_name: t.workflow_name || "", transcription_active: t.transcription_active === true }))
@@ -548,9 +554,9 @@ export default function AdminCallGeneratorPage() {
     } else {
       setScenarioDraft(emptyScenarioDraft());
     }
-  }, [selectedScenario]);
+  }
 
-  useEffect(() => {
+  if (useInputsChanged([selectedAction])) {
     if (selectedAction) {
       setActionDraft({
         name: selectedAction.name || "",
@@ -560,7 +566,7 @@ export default function AdminCallGeneratorPage() {
     } else {
       setActionDraft(emptyActionDraft());
     }
-  }, [selectedAction]);
+  }
 
   const scenarioValid = scenarioDraft.name.trim().length > 0 && scenarioTargetsValid(scenarioDraft.targets, allowedFromNumbers);
 

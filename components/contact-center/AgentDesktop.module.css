@@ -2,6 +2,16 @@
   grid-template-columns: var(--section-rail-width) 320px minmax(0, 1fr);
 }
 
+.workspace[data-view="dashboard"] .interactions {
+  display: none;
+}
+
+@container main (width >= 48rem) {
+  .workspace[data-view="dashboard"] {
+    grid-template-columns: var(--section-rail-width) minmax(0, 1fr);
+  }
+}
+
 @container main (width < 48rem) {
   .workspace {
     grid-template-columns: minmax(0, 1fr);

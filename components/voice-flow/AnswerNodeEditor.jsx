@@ -1,4 +1,5 @@
 "use client";
+import { useInputsChanged } from "../../hooks/use-inputs-changed";
 import { SpeechLanguageSelect } from "@/components/speech/SpeechLanguageSelect";
 import { TranscriptionCatalogFields, useTranscriptionCatalog } from "@/components/speech/TranscriptionModelSelect";
 import { SpeechSelectContent } from "@/components/speech/SpeechCatalogSelect";
@@ -297,10 +298,8 @@ export default function AnswerNodeEditor({
     return `${protocol}//${window.location.hostname}:${wsPort}/streaming/${providerPath}`;
   };
 
-  useEffect(() => {
-    if (streamingProvider === "custom") return;
-    const providerPath = getStreamingProviderPath(streamingProvider);
-    if (!providerPath) return;
+  const providerPath = streamingProvider === "custom" ? null : getStreamingProviderPath(streamingProvider);
+  if (useInputsChanged([streamingProvider, telnyxSttModel, wsBaseUrl, providerPath]) && providerPath) {
     const nextStreamUrl = getWebSocketUrl(providerPath);
     setStreamUrl(nextStreamUrl);
     setStreamTrack(selectedStreamingProvider?.telnyx?.stream_track || "inbound_track");
@@ -310,10 +309,10 @@ export default function AnswerNodeEditor({
     );
     const validation = validateWebSocketUrl(nextStreamUrl);
     setStreamUrlError(validation.valid ? null : validation.error);
-  }, [streamingProvider, telnyxSttModel, wsBaseUrl]); // eslint-disable-line react-hooks/exhaustive-deps
+  }
 
   // Sync state from config changes
-  useEffect(() => {
+  if (useInputsChanged([JSON.stringify(config)])) {
     if (config.billing_group_id !== undefined)
       setBillingGroupId(config.billing_group_id);
     if (config.client_state !== undefined) setClientState(config.client_state);
@@ -391,7 +390,7 @@ export default function AnswerNodeEditor({
       setTranscriptionEngineConfig(config.transcription_engine_config);
     if (config.transcription_tracks !== undefined)
       setTranscriptionTracks(config.transcription_tracks);
-  }, [config]);
+  }
 
   const buildConfig = (
     currentSipHeaders = null,

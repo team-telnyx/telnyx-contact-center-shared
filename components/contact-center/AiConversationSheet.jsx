@@ -1,4 +1,5 @@
 "use client";
+import { useInputsChanged } from "../../hooks/use-inputs-changed";
 import { fetchConversationByCallControlId } from "@/lib/ai/conversation-lookup.mjs";
 import { ConversationRecording, useConversationRecordings } from "@/components/contact-center/ConversationRecording";
 import { useUiText } from "@/components/i18n/use-ui-text";
@@ -328,7 +329,7 @@ export default function AiConversationSheet({
     interaction?.metadata?.ai_call_control_id,
   ]);
 
-  useEffect(() => {
+  if (useInputsChanged([isOpen])) {
     if (!isOpen) {
       setActiveTab("conversation");
       setMessages([]);
@@ -336,7 +337,7 @@ export default function AiConversationSheet({
       setCurrentTime(0);
       setUsedDemoApiKey(false);
     }
-  }, [isOpen]);
+  }
 
   const latencyMetrics = useMemo(() => {
     const assistantMessages = messages.filter(

@@ -3,7 +3,7 @@ import { TtsCatalogFields, useTtsCatalog } from "@/components/speech/TtsCatalogF
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -19,17 +19,18 @@ export default function GatherSpeakNodeEditor({
 }) {
   const tUi = useUiText();
   const [isPlaying, setIsPlaying] = useState(false);
-  const [audio, setAudio] = useState(null);
+  const audioRef = useRef(null);
   const catalog = useTtsCatalog();
   const voiceName = config.voice ?? "AWS.Polly.Joanna";
   const provider = voiceName.split(".")[0];
 
   const handleTest = async () => {
-    if (isPlaying && audio) {
+    if (isPlaying && audioRef.current) {
+      const audio = audioRef.current;
       audio.pause();
       audio.currentTime = 0;
       setIsPlaying(false);
-      setAudio(null);
+      audioRef.current = null;
       return;
     }
 
@@ -93,13 +94,13 @@ export default function GatherSpeakNodeEditor({
 
       audioElement.onended = () => {
         setIsPlaying(false);
-        setAudio(null);
+        audioRef.current = null;
         URL.revokeObjectURL(audioUrl);
       };
 
       audioElement.onerror = () => {
         setIsPlaying(false);
-        setAudio(null);
+        audioRef.current = null;
         URL.revokeObjectURL(audioUrl);
         notify({
           title: "Error",
@@ -108,7 +109,7 @@ export default function GatherSpeakNodeEditor({
         });
       };
 
-      setAudio(audioElement);
+      audioRef.current = audioElement;
       await audioElement.play();
     } catch (error) {
       console.error("Error testing voice:", error);
@@ -118,7 +119,7 @@ export default function GatherSpeakNodeEditor({
         variant: "error",
       });
       setIsPlaying(false);
-      setAudio(null);
+      audioRef.current = null;
     }
   };
 

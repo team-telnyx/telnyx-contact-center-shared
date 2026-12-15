@@ -19,7 +19,7 @@ import { useUiText } from "@/components/i18n/use-ui-text";
  *   children         — the wrapped Input / Textarea
  */
 
-import { cloneElement, useCallback, useEffect, useRef, useState } from "react";
+import { cloneElement, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { Loader2Icon, MicIcon, SquareIcon } from "lucide-react";
@@ -117,8 +117,20 @@ export default function MicOverlay({
   };
 
   // Keep doStopRef always pointing to the latest doStopRecording
-  // (synchronous assignment during render — safe for refs)
-  doStopRef.current = doStopRecording;
+  useLayoutEffect(() => { doStopRef.current = doStopRecording; });
+
+  // ── Text appending ────────────────────────────────────────────────────────
+  const handleFinalTranscript = useCallback((text) => {
+    if (typeof text !== "string" || !text.trim()) return;
+    const field = rootRef.current?.querySelector?.("textarea, input");
+    const isTextarea = field && String(field.tagName || "").toUpperCase() === "TEXTAREA";
+
+    const delta = !didFirstRef.current
+      ? (isTextarea ? `\n${text}` : ` ${text}`)
+      : ` ${text}`;
+    didFirstRef.current = true;
+    onAppend?.(delta);
+  }, [onAppend]);
 
   // ── startRecording ────────────────────────────────────────────────────────
   const startRecording = useCallback(async () => {
@@ -267,23 +279,10 @@ export default function MicOverlay({
     return () => {
       doStopRef.current?.();
     };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // ── Text appending ────────────────────────────────────────────────────────
-  const handleFinalTranscript = useCallback((text) => {
-    if (typeof text !== "string" || !text.trim()) return;
-    const field = rootRef.current?.querySelector?.("textarea, input");
-    const isTextarea = field && String(field.tagName || "").toUpperCase() === "TEXTAREA";
-
-    const delta = !didFirstRef.current
-      ? (isTextarea ? `\n${text}` : ` ${text}`)
-      : ` ${text}`;
-    didFirstRef.current = true;
-    onAppend?.(delta);
-  }, [onAppend]);
+  }, []);
 
   // ── Waveform ──────────────────────────────────────────────────────────────
-  const draw = useCallback(() => {
+  const draw = useCallback(function draw() {
     const canvas = canvasRef.current;
     const an     = analyserRef.current;
     if (!canvas || !an) return;

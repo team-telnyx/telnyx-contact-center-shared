@@ -2,7 +2,7 @@
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
-import { useState, useEffect } from "react";
+import { useEffect, useEffectEvent } from "react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
@@ -25,13 +25,14 @@ export default function SwitchNodeEditor({
   const defaultLabel = config.defaultLabel || "Default";
 
   // Initialize outputs on mount and when config changes
-  useEffect(() => {
+  const initializeOutputs = useEffectEvent(() => {
     if (onOutputsChange) {
       const outputLabels = cases.map((c) => c.label || `Case ${c.value}`);
       outputLabels.push(defaultLabel);
       onOutputsChange(outputLabels);
     }
-  }, []); // Only run on mount
+  });
+  useEffect(() => { initializeOutputs(); }, []); // Only run on mount
 
   const handleChange = (field, value) => {
     const newConfig = {

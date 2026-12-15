@@ -369,7 +369,7 @@ test("MCP Tool editor, test sheet, and monitor expose normalized response payloa
   assert.match(sheet, /validateMcpToolArguments/, "test sheet should validate request preview against selected schema");
   assert.match(sheet, /formatJsonLikeCode/, "test sheet should pretty-print JSON-like response payloads");
   assert.match(sheet, /testSessionKey/, "test sheet should key transient result state to the selected server/tool/request");
-  assert.match(sheet, /useMemo\(\(\) => extractUsedVariables\(config\), \[config\.input\]\)/, "test sheet variable extraction must not depend on the full config object because saving testResponse rerenders config and would clear the visible response");
+  assert.match(sheet, /useMemo\(\(\) => extractUsedVariables\(\{ input: config\.input \}\), \[config\.input\]\)/, "test sheet variable extraction must not depend on the full config object because saving testResponse rerenders config and would clear the visible response");
   assert.match(sheet, /usedVariablesKey/, "test sheet reset effect should depend on a stable variable key instead of a fresh variables array");
   assert.match(sheet, /setTestResult\(null\)[\s\S]*setTestError\(null\)/, "test sheet should clear stale responses when reopened for a different MCP tool");
   assert.match(sheet, /testSessionKeyRef\.current !== sessionKeyAtTestStart/, "test sheet should ignore late responses from a previous server/tool selection");

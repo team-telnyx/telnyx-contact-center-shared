@@ -1,9 +1,6 @@
 "use client";
 import { useUiText } from "@/components/i18n/use-ui-text";
-
-
-import { RefreshCw } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { SupervisorRefresh } from "./SupervisorPageLayout";
 import { ChannelFilter } from "./InteractionChannel";
 
 export default function MonitoringFilters({ channel, onChannelChange, onRefresh, loading = false, status, children }) {
@@ -13,7 +10,7 @@ export default function MonitoringFilters({ channel, onChannelChange, onRefresh,
       <div className="flex min-w-0 flex-wrap items-center gap-3"><ChannelFilter value={channel} onChange={onChannelChange} />{children}</div>
       <div className="ml-auto flex items-center gap-3">
         {status && <span className="text-xs text-muted-foreground" aria-live="polite">{tUi(status)}</span>}
-        <Button variant="outline" size="sm" onClick={onRefresh} disabled={loading}><RefreshCw className={`size-3.5 ${loading ? "animate-spin" : ""}`} />{tUi("Refresh")}</Button>
+        <SupervisorRefresh onClick={onRefresh} loading={loading} />
       </div>
     </div>
   </div>;

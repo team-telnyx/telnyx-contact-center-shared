@@ -1,6 +1,7 @@
 'use client';
+import { SupervisorRefresh } from '@/components/contact-center/SupervisorPageLayout';
 
-import { useEffect, useRef, useState, useMemo } from 'react';
+import { useCallback, useEffect, useRef, useState, useMemo } from 'react';
 import { useChat } from '@ai-sdk/react';
 import { DefaultChatTransport } from 'ai';
 import { Bot, ShieldCheck, Library, Globe, MessageCircle, Paperclip, Send, Square, Trash2, X } from 'lucide-react';
@@ -43,6 +44,7 @@ function IconButton({ label, children, ...props }) {
 
 export default function AdministrationChat({ proposalId,operationId,workspace='admin' }) {
   const {user,can} = useAuth();
+  const SectionTitle = workspace === 'supervisor' ? 'h2' : 'h1';
   const workspaceEndpoint=endpoint+'?workspace='+workspace;
   const threadKey=workspace==='admin'?'cc-admin-chat-thread':'cc-copilot-'+workspace+'-thread';
   const transport=useMemo(()=>new DefaultChatTransport({api:workspaceEndpoint,prepareSendMessagesRequest:({body})=>({body})}),[workspaceEndpoint]);
@@ -70,12 +72,13 @@ export default function AdministrationChat({ proposalId,operationId,workspace='a
   const [warning, setWarning] = useState('');
   const [search, setSearch] = useState(false);
   const player = useSpeechPlayer();
+  const { enqueue } = player;
   const [autoplay, setAutoplay] = useState(false);
   const [voiceReady, setVoiceReady] = useState(false);
   const [dictating, setDictating] = useState(false);
   const [savingVoice, setSavingVoice] = useState(false);
   const narration = useRef(null);
-  function narrate(message, final) {
+  const narrate = useCallback((message, final) => {
     const turn = narration.current;
     if (!turn || message?.role !== 'assistant' || (turn.message && turn.message !== message.id)) return;
     turn.message = message.id;
@@ -84,9 +87,9 @@ export default function AdministrationChat({ proposalId,operationId,workspace='a
       const offset = turn.offsets[index] || 0;
       const { phrases, consumed } = speechPhrases(part.text.slice(offset), final || part.state === 'done');
       turn.offsets[index] = offset + consumed;
-      player.enqueue(phrases, message.id);
+      enqueue(phrases, message.id);
     });
-  }
+  }, [enqueue]);
   const thread = useRef('');
   const parent = useRef(null);
   const editor = useRef(null);
@@ -106,7 +109,7 @@ export default function AdministrationChat({ proposalId,operationId,workspace='a
 
   useEffect(() => {
     if (status === 'streaming') narrate(messages.at(-1), false);
-  }, [messages, status]);
+  }, [messages, status, narrate]);
   useEffect(() => {
     const controller = new AbortController();
     fetch('/api/user/voice-settings', { signal: controller.signal, cache: 'no-store' })
@@ -254,10 +257,20 @@ export default function AdministrationChat({ proposalId,operationId,workspace='a
     <div className="grid h-full min-h-0 min-w-0 grid-cols-[68px_minmax(0,1fr)] gap-2 p-2 sm:grid-cols-[100px_minmax(0,1fr)] sm:gap-3 sm:p-3">
       <SectionRail items={rail} activeId={section} onSelect={setSection} ariaLabel="AI Copilot" className="bg-card" />
       {section==='library'?<PromptLibrary key={[user?.id,workspace,can('administration_chat:prompts.manage')].join('/')} workspace={workspace}/>:section==='access'?<AccessPanel operationId={operationId} workspace={workspace}/>:<section className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-2xl border bg-card shadow-sm">
-        <h1 className="flex shrink-0 items-center gap-2 px-4 py-4 text-base font-semibold sm:px-6">
+        {workspace === 'supervisor' && (
+          <SupervisorRefresh
+            loading={loading}
+            disabled={busy}
+            onClick={() => {
+              clearError();
+              reload((n) => n + 1);
+            }}
+          />
+        )}
+        <SectionTitle className="flex shrink-0 items-center gap-2 px-4 py-4 text-base font-semibold sm:px-6">
           <MessageCircle className="size-5 text-emerald-500" />
           {tUi('Conversation')}
-        </h1>
+        </SectionTitle>
         {!loading && !initError && linkedProposal && (
           <div className="mx-4 max-h-[35%] overflow-y-auto">
             <QueueChange key={linkedProposal.id} proposal={linkedProposal} />
@@ -291,7 +304,7 @@ export default function AdministrationChat({ proposalId,operationId,workspace='a
                 (initError
                   ? tUi('Could not load the conversation or model catalog.')
                   : tUi('The AI request failed. Please try again.'))}
-              {!warning && (
+              {!warning && workspace !== 'supervisor' && (
                 <Button
                   type="button"
                   size="sm"

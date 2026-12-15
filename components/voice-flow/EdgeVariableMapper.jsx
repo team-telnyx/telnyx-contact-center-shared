@@ -1,8 +1,9 @@
 "use client";
+import { useInputsChanged } from "../../hooks/use-inputs-changed";
 import { useUiText, UiText } from "@/components/i18n/use-ui-text";
 
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { VOICE_FLOW_NODES } from "@/config/voice-flow-nodes";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -65,7 +66,6 @@ export function EdgeVariableMapper({
   const [expandedSchema, setExpandedSchema] = useState(false);
   const [schemaViewMode, setSchemaViewMode] = useState("list");
   const [samplePayload, setSamplePayload] = useState("");
-  const [payloadError, setPayloadError] = useState("");
   const [samplePayloadExpanded, setSamplePayloadExpanded] = useState(false);
   const [selectedSourcePaths, setSelectedSourcePaths] = useState(new Set());
 
@@ -223,12 +223,12 @@ export function EdgeVariableMapper({
     [variableMappings],
   );
 
-  useEffect(() => {
+  if (useInputsChanged([open, edge, isHttpRequestInitiatorNode])) {
     if (open && edge) {
       const existingMappings = edge.data?.variableMappings || [];
       const mappingsWithIds = existingMappings.map((m, i) => ({
         ...m,
-        id: m.id || `mapping_${Date.now()}_${i}`,
+        id: m.id || `mapping_${edge.id}_${i}`,
       }));
       setVariableMappings(mappingsWithIds.length > 0 ? mappingsWithIds : []);
       setSelectedSourcePaths(new Set());
@@ -237,21 +237,16 @@ export function EdgeVariableMapper({
         setSamplePayload(edge.data?.samplePayload || "");
       }
     }
-  }, [open, edge, isHttpRequestInitiatorNode]);
+  }
 
-  useEffect(() => {
-    if (!isHttpRequestInitiatorNode || !samplePayload) {
-      setPayloadError("");
-      return;
-    }
-
+  let payloadError = "";
+  if (isHttpRequestInitiatorNode && samplePayload) {
     try {
       JSON.parse(samplePayload);
-      setPayloadError("");
     } catch {
-      setPayloadError("Invalid JSON. Please check your payload format.");
+      payloadError = "Invalid JSON. Please check your payload format.";
     }
-  }, [samplePayload, isHttpRequestInitiatorNode]);
+  }
 
   const buildExampleJson = () => {
     if ((isHttpRequestNode || isDataActionNode || isMcpToolNode) && examplePayload) {
@@ -488,7 +483,6 @@ export function EdgeVariableMapper({
                           value={samplePayload}
                           onChange={(value) => {
                             setSamplePayload(value);
-                            setPayloadError("");
                           }}
                           placeholder={JSON.stringify(
                             sourceNode?.data?.config?.http_method === "GET"

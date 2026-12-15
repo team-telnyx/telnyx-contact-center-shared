@@ -1,8 +1,9 @@
 "use client";
+import { useInputsChanged } from "../../../hooks/use-inputs-changed";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
-import { useMemo, useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { VariableInput } from "@/components/voice-flow/VariableInput";
@@ -57,6 +58,7 @@ export default function WebhookToolEditor({
   }, [wh.url]);
 
   // Auto-sync path parameters when URL changes
+  const onUpdateRequest = useEffectEvent((...args) => update(...args));
   useEffect(() => {
     const currentProps = path?.properties || {};
     const currentKeys = Object.keys(currentProps);
@@ -79,7 +81,7 @@ export default function WebhookToolEditor({
       });
 
       const required = pathParams; // All path params are required
-      update({
+      onUpdateRequest({
         path_parameters: {
           type: "object",
           properties: nextProps,
@@ -87,7 +89,7 @@ export default function WebhookToolEditor({
         },
       });
     }
-  }, [pathParams, wh.url]);
+  }, [pathParams, wh.url, path?.properties]);
 
   function update(partial) {
     const next = {
@@ -592,9 +594,9 @@ function PropertyField({
   const [localName, setLocalName] = useState(propKey);
 
   // Update local name when prop key changes externally
-  useEffect(() => {
+  if (useInputsChanged([propKey])) {
     setLocalName(propKey);
-  }, [propKey]);
+  }
 
   const handleNameBlur = () => {
     if (localName !== propKey && localName.trim()) {
@@ -713,7 +715,7 @@ function SchemaEditor({
 }) {
   const tUi = useUiText();
   const schema = value || {};
-  const properties = schema?.properties || {};
+  const properties = schema?.properties || EMPTY_PROPERTIES;
   const required = Array.isArray(schema?.required) ? schema.required : [];
   const keys = useMemo(() => Object.keys(properties), [properties]);
 
@@ -821,3 +823,5 @@ function SchemaEditor({
     </div>
   );
 }
+
+const EMPTY_PROPERTIES = {};

@@ -41,6 +41,7 @@ const nextConfig = {
   },
   distDir: process.env.NEXT_DIST_DIR || ".next",
   outputFileTracingIncludes: {
+    "/": ["./content/help/changelog.mdx"],
     "/api/mcp": ["./content/help/**/*.mdx"],
     "/api/admin/administration-chat": ["./content/help/**/*.mdx"],
     "/*": ["./lib/wfm/**/*.mjs", "./lib/acd/channel-registry.mjs", "./lib/acd/skills.mjs", "./node_modules/papaparse/**/*"],

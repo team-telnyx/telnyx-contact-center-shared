@@ -1,8 +1,9 @@
 "use client";
+import { scheduleLoad } from "../../lib/schedule-load.mjs";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useEffectEvent, useMemo, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -99,9 +100,10 @@ export default function ContactsView() {
     }
   }
 
-  useEffect(() => {
-    load();
-  }, [query]);
+  const onLoadRequest = useEffectEvent(load);
+  useEffect(() => scheduleLoad(() => {
+    onLoadRequest();
+  }), [query]);
 
   async function onDelete(id) {
     if (!id) return;

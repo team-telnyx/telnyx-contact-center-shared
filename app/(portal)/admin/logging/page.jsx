@@ -1,4 +1,5 @@
 "use client";
+import { scheduleLoad } from "../../../../lib/schedule-load.mjs";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
@@ -300,10 +301,10 @@ export default function AdminLoggingPage() {
     }
   }, [active, config?.liveEnabled, logFilters]);
 
-  React.useEffect(() => {
+  React.useEffect(() => scheduleLoad(() => {
     loadConfig();
     loadPreferences();
-  }, [loadConfig, loadPreferences]);
+  }), [loadConfig, loadPreferences]);
 
   React.useEffect(() => () => {
     if (!savePreferencesTimeoutRef.current) return;
@@ -314,9 +315,9 @@ export default function AdminLoggingPage() {
     if (pending) void persistTopicPreferencesRemote(pending, { keepalive: true }).catch(() => {});
   }, [persistTopicPreferencesRemote]);
 
-  React.useEffect(() => {
+  React.useEffect(() => scheduleLoad(() => {
     loadLogs();
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }), []); // eslint-disable-line react-hooks/exhaustive-deps
 
   React.useEffect(() => {
     if (!RAW_LOG_VIEWER_AVAILABLE || active !== "live") return undefined;
@@ -358,7 +359,7 @@ export default function AdminLoggingPage() {
       setLiveConnected(false);
       source.close();
     };
-  }, [active, logFilters.level, logFilters.topics, logFilters.nodeName, logFilters.runId, logFilters.search, logFilters.from, logFilters.to, logFilters.limit]);
+  }, [active, logFilters]);
 
   React.useEffect(() => {
     if (active !== "files") {

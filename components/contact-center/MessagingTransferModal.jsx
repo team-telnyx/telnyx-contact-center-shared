@@ -1,4 +1,5 @@
 "use client";
+import { scheduleLoad } from "../../lib/schedule-load.mjs";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 import { voiceFetch } from "@/lib/telephony/endpoint-client";
@@ -32,7 +33,7 @@ export default function MessagingTransferModal({interaction,onClose,onTransferre
     }catch(reason){if(!controller.signal.aborted)setError(reason.message);}
     finally{if(!controller.signal.aborted)setLoading(false);}
   },[endpoint]);
-  useEffect(()=>{alive.current=true;void load();return()=>{alive.current=false;request.current?.abort();};},[load]);
+  useEffect(() => scheduleLoad(()=>{alive.current=true;void load();return()=>{alive.current=false;request.current?.abort();};}),[load]);
   const agent=data?.agents.find(a=>`${a.queue_id}:${a.id}`===agentKey);
   const manual=kind==="manual",locked=busy||uncertain;
   const valid=manual?Boolean(data?.forward&&address.trim()):kind==="agent"?Boolean(agent):Boolean(data?.queues.some(q=>q.id===queueId));

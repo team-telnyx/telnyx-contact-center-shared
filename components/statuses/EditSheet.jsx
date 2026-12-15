@@ -1,8 +1,9 @@
 "use client";
+import { scheduleLoad } from "../../lib/schedule-load.mjs";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
-import React, { useState, useEffect } from "react";
+import React, { useEffect, useEffectEvent, useState } from "react";
 import {
   Sheet,
   SheetContent,
@@ -58,24 +59,6 @@ export default function StatusEditSheet({
   const [displayOrder, setDisplayOrder] = useState(0);
   const [description, setDescription] = useState("");
 
-  useEffect(() => {
-    if (open) {
-      if (statusId) {
-        loadStatus();
-      } else {
-        // Reset form for new status
-        setName("");
-        setType("active");
-        setIsActive(true);
-        setUserSelectable(true);
-        setIcon(DEFAULT_STATUS_ICON);
-        setColor(DEFAULT_STATUS_COLOR);
-        setDisplayOrder(0);
-        setDescription("");
-      }
-    }
-  }, [open, statusId]);
-
   async function loadStatus() {
     setLoading(true);
     try {
@@ -113,6 +96,26 @@ export default function StatusEditSheet({
       setLoading(false);
     }
   }
+
+  const onLoadStatusRequest = useEffectEvent(loadStatus);
+  useEffect(() => scheduleLoad(() => {
+    if (open) {
+      if (statusId) {
+        onLoadStatusRequest();
+      } else {
+        // Reset form for new status
+        setName("");
+        setType("active");
+        setIsActive(true);
+        setUserSelectable(true);
+        setIcon(DEFAULT_STATUS_ICON);
+        setColor(DEFAULT_STATUS_COLOR);
+        setDisplayOrder(0);
+        setDescription("");
+      }
+    }
+  }), [open, statusId]);
+
 
   async function handleSave() {
     if (!name.trim()) {

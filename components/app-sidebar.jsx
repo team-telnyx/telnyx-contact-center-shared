@@ -1,8 +1,10 @@
 "use client";
 
-import * as React from "react";
+import { useAuth } from "@/components/auth-provider";
 
 import dynamic from "next/dynamic";
+import Link from "next/link";
+import { useUiText } from "@/components/i18n/use-ui-text";
 const NavMain = dynamic(
   () => import("@/components/nav-main").then((m) => m.NavMain),
   { ssr: false }
@@ -11,7 +13,6 @@ const NavUser = dynamic(
   () => import("@/components/nav-user").then((m) => m.NavUser),
   { ssr: false }
 );
-import { useEffect, useState } from "react";
 import {
   Sidebar,
   SidebarContent,
@@ -26,45 +27,10 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { SidebarLogo } from "@/components/sidebar-logo";
 import { cn } from "@/lib/utils";
 
-const data = {
-  user: { name: "Loading...", email: "", avatar: "" },
-  navGroups: menuConfig.navGroups,
-};
-
 export function AppSidebar({ hideNav, className, ...props }) {
-  const [user, setUser] = useState(null);
-  const [loading, setLoading] = useState(true);
-
-  const fetchUserData = React.useCallback(async () => {
-    try {
-      const res = await fetch("/api/auth/me", { cache: "no-store" });
-      const data = await res.json();
-      if (data?.isAuth && data?.user) {
-        setUser(data.user);
-      }
-    } catch (_) {
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchUserData();
-  }, [fetchUserData]);
-
-  // Listen for profile updates
-  useEffect(() => {
-    const handleProfileUpdate = () => {
-      fetchUserData();
-    };
-
-    if (typeof window !== "undefined") {
-      window.addEventListener("profile:updated", handleProfileUpdate);
-      return () => {
-        window.removeEventListener("profile:updated", handleProfileUpdate);
-      };
-    }
-  }, [fetchUserData]);
+  const tUi = useUiText();
+  const { user, loaded } = useAuth();
+  const loading = !loaded;
 
   return (
     <Sidebar
@@ -80,9 +46,9 @@ export function AppSidebar({ hideNav, className, ...props }) {
           <SidebarHeader className="shrink-0 border-b bg-background p-4">
             <SidebarMenu>
               <SidebarMenuItem>
-                <div className="flex h-14 w-full items-center justify-center overflow-hidden p-1">
+                <Link href="/" aria-label={tUi("Home")} className="flex h-14 w-full items-center justify-center overflow-hidden p-1">
                   <SidebarLogo className="max-h-full max-w-full" />
-                </div>
+                </Link>
               </SidebarMenuItem>
             </SidebarMenu>
           </SidebarHeader>
@@ -96,7 +62,7 @@ export function AppSidebar({ hideNav, className, ...props }) {
                   ))}
                 </div>
               ) : (
-                <NavMain groups={data.navGroups} />
+                <NavMain groups={menuConfig.navGroups} />
               ))}
           </SidebarContent>
 
@@ -110,7 +76,7 @@ export function AppSidebar({ hideNav, className, ...props }) {
                 </div>
               </div>
             ) : (
-              <NavUser user={user || data.user} hideExtras={hideNav} />
+              user && <NavUser user={user} hideExtras={hideNav} />
             )}
           </SidebarFooter>
         </div>

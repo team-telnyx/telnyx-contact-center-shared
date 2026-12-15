@@ -1,5 +1,5 @@
 import './process-shim.js';
-import React, {useState} from 'react';
+import React, { useLayoutEffect, useState } from "react";
 import {createRoot} from 'react-dom/client';
 import {StatusSelector} from '../../components/contact-center/StatusSelector';
 
@@ -13,7 +13,7 @@ const statuses=[
 window.fetch=async()=>({ok:true,json:async()=>({statuses})});
 function App(){
   const [state,setState]=useState({value:'Busy',pendingStatus:'Away',pendingSince:'2026-09-15T09:30:00.000Z'});
-  fixture.setState=setState;
+  useLayoutEffect(() => { fixture.setState=setState; }, []);
   return <div id="header"><StatusSelector value={state.value} pendingStatus={state.pendingStatus} pendingSince={state.pendingSince} onChange={next=>fixture.changes.push(next)}/></div>;
 }
 createRoot(document.getElementById('root')).render(<App/>);

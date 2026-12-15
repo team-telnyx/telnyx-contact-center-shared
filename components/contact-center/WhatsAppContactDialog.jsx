@@ -1,4 +1,5 @@
 "use client";
+import { useInputsChanged } from "../../hooks/use-inputs-changed";
 import { sourceText } from "@/lib/i18n/source-text.mjs";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
@@ -18,7 +19,7 @@ export default function WhatsAppContactDialog({open,onOpenChange,onSend,busy}){
   const tUi = useUiText();
   const [query,setQuery]=useState(""),[contacts,setContacts]=useState(null),[loading,setLoading]=useState(false),[error,setError]=useState(""),[selected,setSelected]=useState([]);
   const timer=useRef(null),latest=useRef(0);
-  useEffect(()=>{if(open){setQuery("");setSelected([]);setError("");}},[open]);
+  if (useInputsChanged([open])) {if(open){setQuery("");setSelected([]);setError("");}}
   useEffect(()=>{
     if(!open)return;
     clearTimeout(timer.current);

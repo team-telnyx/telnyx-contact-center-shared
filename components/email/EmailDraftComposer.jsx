@@ -1,7 +1,7 @@
 "use client";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
-import { useCallback,useRef,useState } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { Clock,Paperclip,Send,Undo2,X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -23,7 +23,7 @@ export default function EmailDraftComposer({row,active,workItemId,endpoint,detai
   const tUi = useUiText();
   const draft=row.content,locked=!canEdit||row.sending||row.discarding||Boolean(row.pending||row.submittedMessageId);
   const [recipients,setRecipients]=useState(Boolean(draft.cc||draft.bcc)),[schedule,setSchedule]=useState(Boolean(draft.scheduledAt)),[templateInput,setTemplateInput]=useState(null),[templateBusy,setTemplateBusy]=useState(false),[localError,setLocalError]=useState('');
-  const input=useRef(null),content=useRef(draft);content.current=draft;
+  const input=useRef(null),content=useRef(draft);useLayoutEffect(() => { content.current=draft; });
   const sanitize=useCallback(html=>sanitizeEmailTemplateHtml(html,{images:true,remote:detail.preview?.loadRemoteImages===true}),[detail.preview?.loadRemoteImages]);
   const participants=[...new Set(detail.messages.filter(m=>m.sender_role==='customer').flatMap(m=>[m.envelope.from,...splitRecipients(m.envelope.replyTo),...(m.envelope.to||[]),...(m.envelope.cc||[])]))].filter(a=>!detail.selfAddresses.includes(a));
   const scheduledDate=draft.scheduledAt?new Date(draft.scheduledAt):null;

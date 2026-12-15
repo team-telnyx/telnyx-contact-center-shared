@@ -1,4 +1,5 @@
 "use client";
+import { useInputsChanged } from "../../hooks/use-inputs-changed";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
@@ -602,7 +603,7 @@ export default function AssistantCapabilityGraph({ values, setValues, assistantI
   const [editingToolIndex, setEditingToolIndex] = useState(null);
   const [handoffAssistantsById, setHandoffAssistantsById] = useState({});
   const requestedAssistantIdsRef = useRef(new Set());
-  const tools = Array.isArray(values?.tools) ? values.tools : [];
+  const tools = Array.isArray(values?.tools) ? values.tools : EMPTY_TOOLS;
   const editingTool =
     editingToolIndex !== null && tools[editingToolIndex]
       ? tools[editingToolIndex]
@@ -700,9 +701,9 @@ export default function AssistantCapabilityGraph({ values, setValues, assistantI
   );
   const [viewNodes, setViewNodes] = useState(nodes);
 
-  useEffect(() => {
+  if (useInputsChanged([values, assistantId, handoffAssistantsById])) {
     setViewNodes(nodes);
-  }, [nodes]);
+  }
 
   const handleNodesChange = useCallback((changes) => {
     const moveOnlyChanges = changes.filter(
@@ -822,3 +823,5 @@ export default function AssistantCapabilityGraph({ values, setValues, assistantI
     </div>
   );
 }
+
+const EMPTY_TOOLS = [];

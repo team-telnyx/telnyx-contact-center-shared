@@ -80,7 +80,11 @@
       "components/forms/FormCopilotPanel.jsx",
       "components/assistants/AssistantMonitoringSettings.jsx",
       "components/contact-center/assistant-monitor/AssistantCopilot.jsx",
-      "components/flows/FlowCopilotPanel.jsx"
+      "components/flows/FlowCopilotPanel.jsx",
+      "components/contact-center/AgentDashboard.jsx",
+      "components/home/Announcements.jsx",
+      "components/contact-center/DashboardWorkspace.jsx",
+      "components/contact-center/assistant-monitor/AssistantMonitor.jsx"
     ]
   },
   "md9a6e969": {
@@ -329,7 +333,8 @@
       "components/ai-reporting/ReportTable.jsx",
       "components/admin/administration-chat/ConversationMeasurements.jsx",
       "components/contact-center/live-copilot/LiveAnalysis.jsx",
-      "components/contact-center/live-copilot/LiveCopilotPanel.jsx"
+      "components/contact-center/live-copilot/LiveCopilotPanel.jsx",
+      "components/contact-center/PerformanceCards.jsx"
     ]
   },
   "mef2a3291": {
@@ -405,7 +410,8 @@
       "components/flows/FlowCopilotPanel.jsx",
       "components/forms/FormEditor.jsx",
       "components/admin/WorkflowCopilotWorkspace.jsx",
-      "components/admin/AutomationsSectionNav.jsx"
+      "components/admin/AutomationsSectionNav.jsx",
+      "app/(portal)/supervisor/ai-copilot/page.jsx"
     ]
   },
   "mea31c356": {
@@ -450,7 +456,8 @@
       "app/(portal)/supervisor/scheduled-events/page.jsx",
       "components/scheduled-events/PreviewSheet.jsx",
       "components/profile/MfaMethods.jsx",
-      "components/auth/Onboarding.jsx"
+      "components/auth/Onboarding.jsx",
+      "components/admin/AccountSettings.jsx"
     ]
   },
   "ma24bf9ab": {
@@ -1246,7 +1253,8 @@
       "components/auth/McpAuthorization.jsx",
       "components/admin/AiOperationLabPanels.jsx",
       "components/assistants/AssistantMonitoringSettings.jsx",
-      "components/auth/MfaChallenge.jsx"
+      "components/auth/MfaChallenge.jsx",
+      "components/contact-center/DashboardSettings.jsx"
     ]
   },
   "m74119e7f": {
@@ -1265,7 +1273,9 @@
       "app/(portal)/admin/system/settings/page.jsx",
       "app/(portal)/profile/page.jsx",
       "components/admin/HeadsetRolloutSettings.jsx",
-      "components/admin/MfaSettings.jsx"
+      "components/admin/MfaSettings.jsx",
+      "components/contact-center/AgentDashboard.jsx",
+      "components/contact-center/DashboardWorkspace.jsx"
     ]
   },
   "m4d2d5d68": {
@@ -1357,7 +1367,8 @@
       "components/assistants/AssistantSchemaFields.jsx",
       "components/telephony/StationAdministration.jsx",
       "components/ai-reporting/WorkflowPanels.jsx",
-      "components/workforce/Data.jsx"
+      "components/workforce/Data.jsx",
+      "components/home/PortalHome.jsx"
     ]
   },
   "m6d7302f2": {
@@ -2131,7 +2142,8 @@
       "components/workforce/PersonalScheduleCalendar.jsx",
       "components/contact-center/live-copilot/LiveAnalysis.jsx",
       "components/contact-center/live-copilot/ServiceReview.jsx",
-      "components/workflows/CreateAgentSheet.jsx"
+      "components/workflows/CreateAgentSheet.jsx",
+      "components/contact-center/PerformanceCards.jsx"
     ]
   },
   "m999029f1": {
@@ -2155,7 +2167,8 @@
   "mc52ab62f": {
     "source": "Release notes",
     "files": [
-      "components/application-version.jsx"
+      "components/application-version.jsx",
+      "components/home/PortalHome.jsx"
     ]
   },
   "m8dc21305": {
@@ -2207,7 +2220,8 @@
       "app/(portal)/supervisor/analytics/page.jsx",
       "components/whatsapp/WhatsAppAdmin.jsx",
       "components/assistants/AssistantSchemaFields.jsx",
-      "components/workforce/AgentWorkforce.jsx"
+      "components/workforce/AgentWorkforce.jsx",
+      "components/contact-center/PerformanceCards.jsx"
     ]
   },
   "m35a888dc": {
@@ -2725,7 +2739,9 @@
       "components/contact-center/JourneySummarySheet.jsx",
       "components/admin/administration-chat/AccessPanel.jsx",
       "components/workforce/AgentWorkforce.jsx",
-      "components/contact-center/assistant-monitor/AssistantMonitor.jsx"
+      "components/contact-center/assistant-monitor/AssistantMonitor.jsx",
+      "components/NotificationCenter.jsx",
+      "components/contact-center/SupervisorPageLayout.jsx"
     ]
   },
   "m56e8eb60": {
@@ -3134,7 +3150,8 @@
       "components/admin/ChannelUtilization.jsx",
       "components/contact-center/CobrowseInteractionWorkspace.jsx",
       "components/assistants/AssistantConversationsPanel.jsx",
-      "lib/i18n/interaction-labels.mjs"
+      "lib/i18n/interaction-labels.mjs",
+      "components/home/PortalHome.jsx"
     ]
   },
   "m341dd0c9": {
@@ -3287,7 +3304,8 @@
       "components/admin/WorkflowCopilotWorkspace.jsx",
       "components/admin/WorkflowProposal.jsx",
       "app/(portal)/admin/workflows/[id]/page.jsx",
-      "app/(portal)/admin/workflows/new/page.jsx"
+      "app/(portal)/admin/workflows/new/page.jsx",
+      "components/home/Announcements.jsx"
     ]
   },
   "m2a192f19": {
@@ -3409,7 +3427,10 @@
       "lib/authz/permissions.mjs",
       "lib/help/help-registry.js",
       "components/help/HelpTopicContent.jsx",
-      "components/contact-center/MonitorSectionNav.jsx"
+      "components/contact-center/MonitorSectionNav.jsx",
+      "components/contact-center/DashboardSettings.jsx",
+      "components/contact-center/PerformanceCards.jsx",
+      "lib/contact-center/dashboard-layout.mjs"
     ]
   },
   "m377b24ba": {
@@ -3474,7 +3495,8 @@
       "app/(portal)/admin/workflows/page.jsx",
       "app/(portal)/admin/wrapup-codes/page.jsx",
       "app/(portal)/supervisor/outbound-dialer/page.jsx",
-      "app/(portal)/supervisor/scheduled-events/page.jsx"
+      "app/(portal)/supervisor/scheduled-events/page.jsx",
+      "components/NotificationCenter.jsx"
     ]
   },
   "mbcd94b36": {
@@ -3914,7 +3936,8 @@
       "components/assistants/AssistantCallingSettings.jsx",
       "components/assistants/tools/TransferToolEditor.jsx",
       "components/admin/administration-chat/AdministrationChat.jsx",
-      "components/admin/administration-chat/PromptEditor.jsx"
+      "components/admin/administration-chat/PromptEditor.jsx",
+      "components/home/Announcements.jsx"
     ]
   },
   "mdd768ea4": {
@@ -3970,7 +3993,8 @@
       "components/admin/administration-chat/PromptLibrary.jsx",
       "components/contact-center/live-copilot/LiveAnalysis.jsx",
       "components/admin/WorkflowProposal.jsx",
-      "components/admin/WorkflowItemFields.jsx"
+      "components/admin/WorkflowItemFields.jsx",
+      "components/contact-center/MultichannelDashboard.jsx"
     ]
   },
   "m48d33564": {
@@ -5650,7 +5674,8 @@
       "lib/i18n/interaction-labels.mjs",
       "components/contact-center/IncomingInteractionAlert.jsx",
       "components/profile/MfaMethods.jsx",
-      "components/auth/Onboarding.jsx"
+      "components/auth/Onboarding.jsx",
+      "components/admin/AccountSettings.jsx"
     ]
   },
   "mc0fd9085": {
@@ -5764,7 +5789,8 @@
   "mb35c3185": {
     "source": "Added",
     "files": [
-      "components/assistants/IntegrationsTab.jsx"
+      "components/assistants/IntegrationsTab.jsx",
+      "components/contact-center/DashboardSettings.jsx"
     ]
   },
   "mc5527e4a": {
@@ -5945,7 +5971,8 @@
       "app/(portal)/admin/permissions/page.jsx",
       "lib/i18n/interaction-labels.mjs",
       "components/contact-center/CustomerJourney.jsx",
-      "components/processes/ProcessMonitor.jsx"
+      "components/processes/ProcessMonitor.jsx",
+      "components/NotificationCenter.jsx"
     ]
   },
   "m1d3572aa": {
@@ -7786,7 +7813,9 @@
       "app/(portal)/supervisor/monitor/page.jsx",
       "lib/i18n/interaction-labels.mjs",
       "components/ai-reporting/Workspace.jsx",
-      "components/ai-reporting/SavedReportManager.jsx"
+      "components/ai-reporting/SavedReportManager.jsx",
+      "components/contact-center/AgentDashboard.jsx",
+      "components/contact-center/DashboardWorkspace.jsx"
     ]
   },
   "m9eb818a6": {
@@ -8219,7 +8248,9 @@
     "source": "Bars",
     "files": [
       "components/assistants/WidgetSettingsPanel.jsx",
-      "components/contact-center/RecordingPlayer.jsx"
+      "components/contact-center/RecordingPlayer.jsx",
+      "components/contact-center/DashboardSettings.jsx",
+      "lib/contact-center/dashboard-layout.mjs"
     ]
   },
   "m0c7c59c7": {
@@ -8464,7 +8495,9 @@
   "m9808f547": {
     "source": "Line",
     "files": [
-      "components/assistants/WidgetTab.jsx"
+      "components/assistants/WidgetTab.jsx",
+      "lib/contact-center/dashboard-layout.mjs",
+      "components/contact-center/DashboardSettings.jsx"
     ]
   },
   "m812746a9": {
@@ -8918,7 +8951,8 @@
       "components/voice-flow/StreamingStartNodeEditor.jsx",
       "app/(portal)/profile/page.jsx",
       "components/profile/VoiceSettings.jsx",
-      "components/contact-center/assistant-monitor/CallDetails.jsx"
+      "components/contact-center/assistant-monitor/CallDetails.jsx",
+      "components/admin/AccountSettings.jsx"
     ]
   },
   "m177b263d": {
@@ -9824,7 +9858,8 @@
       "app/signup/page.jsx",
       "lib/logger/topic-catalog.mjs",
       "components/auth-page-layout.jsx",
-      "components/contact-center/live-copilot/LiveAnalysis.jsx"
+      "components/contact-center/live-copilot/LiveAnalysis.jsx",
+      "components/home/PortalHome.jsx"
     ]
   },
   "m0d6d21a1": {
@@ -10834,7 +10869,8 @@
       "app/(portal)/admin/skills/page.jsx",
       "app/(portal)/admin/workflows/[id]/page.jsx",
       "app/(portal)/admin/workflows/new/page.jsx",
-      "app/(portal)/admin/workflows/page.jsx"
+      "app/(portal)/admin/workflows/page.jsx",
+      "components/NotificationCenter.jsx"
     ]
   },
   "me99881b3": {
@@ -11205,7 +11241,10 @@
       "components/workforce/Forecasting.jsx",
       "components/workforce/Operations.jsx",
       "components/contact-center/InteractionCostsReport.jsx",
-      "components/contact-center/live-copilot/LiveAnalysis.jsx"
+      "components/contact-center/live-copilot/LiveAnalysis.jsx",
+      "components/NotificationCenter.jsx",
+      "components/contact-center/DashboardSettings.jsx",
+      "lib/contact-center/dashboard-layout.mjs"
     ]
   },
   "m1a36a166": {
@@ -11454,14 +11493,16 @@
     "source": "Previous page",
     "files": [
       "components/contact-center/CallGeneratorLogsView.jsx",
-      "components/assistants/AssistantConversationsPanel.jsx"
+      "components/assistants/AssistantConversationsPanel.jsx",
+      "components/contact-center/DashboardSettings.jsx"
     ]
   },
   "m6f88c1e3": {
     "source": "Next page",
     "files": [
       "components/contact-center/CallGeneratorLogsView.jsx",
-      "components/assistants/AssistantConversationsPanel.jsx"
+      "components/assistants/AssistantConversationsPanel.jsx",
+      "components/contact-center/DashboardSettings.jsx"
     ]
   },
   "m452925ec": {
@@ -13627,7 +13668,12 @@
       "components/contact-center/MultichannelDashboard.jsx",
       "components/contact-center/CustomerJourney.jsx",
       "components/contact-center/InteractionCostsReport.jsx",
-      "components/contact-center/live-copilot/CustomerJourneyReview.jsx"
+      "components/contact-center/live-copilot/CustomerJourneyReview.jsx",
+      "components/contact-center/AgentDashboard.jsx",
+      "components/contact-center/DashboardSettings.jsx",
+      "lib/contact-center/dashboard-layout.mjs",
+      "components/contact-center/DashboardWorkspace.jsx",
+      "components/contact-center/PerformanceCards.jsx"
     ]
   },
   "me4a060df": {
@@ -13709,7 +13755,8 @@
       "components/processes/ProcessMonitor.jsx",
       "components/contact-center/live-copilot/LiveCopilotPanel.jsx",
       "components/contact-center/live-copilot/LiveAnalysis.jsx",
-      "components/contact-center/live-copilot/ServiceReview.jsx"
+      "components/contact-center/live-copilot/ServiceReview.jsx",
+      "components/contact-center/PerformanceCards.jsx"
     ]
   },
   "med85caa7": {
@@ -14001,19 +14048,26 @@
   "mb6f31ac0": {
     "source": "Working now",
     "files": [
-      "components/contact-center/MultichannelDashboard.jsx"
+      "components/contact-center/MultichannelDashboard.jsx",
+      "components/contact-center/DashboardSettings.jsx",
+      "components/contact-center/PerformanceCards.jsx",
+      "lib/contact-center/dashboard-layout.mjs"
     ]
   },
   "m727381a5": {
     "source": "Workforce capacity",
     "files": [
-      "components/contact-center/MultichannelDashboard.jsx"
+      "components/contact-center/MultichannelDashboard.jsx",
+      "components/contact-center/DashboardSettings.jsx",
+      "components/contact-center/PerformanceCards.jsx",
+      "lib/contact-center/dashboard-layout.mjs"
     ]
   },
   "m9a68bbca": {
     "source": "All channels, including offered work and wrap-up",
     "files": [
-      "components/contact-center/MultichannelDashboard.jsx"
+      "components/contact-center/MultichannelDashboard.jsx",
+      "components/contact-center/PerformanceCards.jsx"
     ]
   },
   "mf6636b51": {
@@ -14103,27 +14157,35 @@
   "m503d44d1": {
     "source": "Closed in range",
     "files": [
-      "components/contact-center/MultichannelDashboard.jsx"
+      "components/contact-center/MultichannelDashboard.jsx",
+      "components/contact-center/PerformanceCards.jsx"
     ]
   },
   "m9f372f80": {
     "source": "Waiting now",
     "files": [
       "components/contact-center/MultichannelDashboard.jsx",
-      "components/contact-center/OverviewDashboardView.jsx"
+      "components/contact-center/OverviewDashboardView.jsx",
+      "components/contact-center/DashboardSettings.jsx",
+      "components/contact-center/PerformanceCards.jsx",
+      "lib/contact-center/dashboard-layout.mjs"
     ]
   },
   "m100a6644": {
     "source": "Handling now",
     "files": [
       "components/contact-center/MultichannelDashboard.jsx",
-      "components/contact-center/OverviewDashboardView.jsx"
+      "components/contact-center/OverviewDashboardView.jsx",
+      "components/contact-center/DashboardSettings.jsx",
+      "components/contact-center/PerformanceCards.jsx",
+      "lib/contact-center/dashboard-layout.mjs"
     ]
   },
   "m925fd8f4": {
     "source": "Closed interactions by channel",
     "files": [
-      "components/contact-center/MultichannelDashboard.jsx"
+      "components/contact-center/MultichannelDashboard.jsx",
+      "components/contact-center/PerformanceCards.jsx"
     ]
   },
   "m2900ce00": {
@@ -14144,7 +14206,8 @@
   "ma9fd0263": {
     "source": "No closed interactions in this period.",
     "files": [
-      "components/contact-center/MultichannelDashboard.jsx"
+      "components/contact-center/MultichannelDashboard.jsx",
+      "components/contact-center/PerformanceCards.jsx"
     ]
   },
   "m4e887c12": {
@@ -14152,7 +14215,12 @@
     "files": [
       "components/contact-center/MultichannelDashboard.jsx",
       "components/contact-center/SupervisorReportContent.jsx",
-      "app/(portal)/supervisor/monitor/page.jsx"
+      "app/(portal)/supervisor/monitor/page.jsx",
+      "components/contact-center/AgentDashboard.jsx",
+      "components/contact-center/DashboardSettings.jsx",
+      "components/contact-center/PerformanceCards.jsx",
+      "lib/contact-center/dashboard-layout.mjs",
+      "components/contact-center/DashboardWorkspace.jsx"
     ]
   },
   "m6f72c109": {
@@ -14182,7 +14250,10 @@
   "m3a76a13a": {
     "source": "Channel performance",
     "files": [
-      "components/contact-center/MultichannelDashboard.jsx"
+      "components/contact-center/MultichannelDashboard.jsx",
+      "components/contact-center/DashboardSettings.jsx",
+      "components/contact-center/PerformanceCards.jsx",
+      "lib/contact-center/dashboard-layout.mjs"
     ]
   },
   "m1e013cde": {
@@ -14218,7 +14289,10 @@
   "m496c1382": {
     "source": "Service-level detail and trend",
     "files": [
-      "components/contact-center/MultichannelDashboard.jsx"
+      "components/contact-center/MultichannelDashboard.jsx",
+      "components/contact-center/DashboardSettings.jsx",
+      "components/contact-center/PerformanceCards.jsx",
+      "lib/contact-center/dashboard-layout.mjs"
     ]
   },
   "m2d1459c1": {
@@ -14230,7 +14304,10 @@
   "m3861d7a1": {
     "source": "Queue participation",
     "files": [
-      "components/contact-center/MultichannelDashboard.jsx"
+      "components/contact-center/MultichannelDashboard.jsx",
+      "components/contact-center/DashboardSettings.jsx",
+      "components/contact-center/PerformanceCards.jsx",
+      "lib/contact-center/dashboard-layout.mjs"
     ]
   },
   "mdd056210": {
@@ -14296,7 +14373,10 @@
       "components/widget-admin/IconPicker.jsx",
       "app/(portal)/admin/system/extensions/page.jsx",
       "components/telephony/ExtensionDirectory.jsx",
-      "components/ai-reporting/WorkflowPanels.jsx"
+      "components/ai-reporting/WorkflowPanels.jsx",
+      "components/contact-center/DashboardSettings.jsx",
+      "components/contact-center/PerformanceCards.jsx",
+      "lib/contact-center/dashboard-layout.mjs"
     ]
   },
   "mdb7adfe7": {
@@ -14671,7 +14751,8 @@
       "components/widget-admin/IconPicker.jsx",
       "components/ai-reporting/FilterChecklist.jsx",
       "components/contact-center/CustomerJourney.jsx",
-      "components/admin/administration-chat/AdministrationChat.jsx"
+      "components/admin/administration-chat/AdministrationChat.jsx",
+      "components/NotificationCenter.jsx"
     ]
   },
   "ma22cca3e": {
@@ -14867,7 +14948,8 @@
       "components/contact-center/InteractionRecordPreview.jsx",
       "components/contact-center/MultichannelDashboard.jsx",
       "components/contact-center/live-copilot/LiveAnalysis.jsx",
-      "components/contact-center/live-copilot/ServiceReview.jsx"
+      "components/contact-center/live-copilot/ServiceReview.jsx",
+      "components/contact-center/PerformanceCards.jsx"
     ]
   },
   "mdde26099": {
@@ -15155,7 +15237,8 @@
       "components/contact-center/QualityFormsView.jsx",
       "components/widget-admin/WidgetAdmin.jsx",
       "components/forms/FormRenderer.jsx",
-      "components/admin/WorkflowCopilotWorkspace.jsx"
+      "components/admin/WorkflowCopilotWorkspace.jsx",
+      "components/home/Announcements.jsx"
     ]
   },
   "m9356e8dd": {
@@ -15838,7 +15921,10 @@
   "m251e138a": {
     "source": "Closed interactions",
     "files": [
-      "components/contact-center/SupervisorReportContent.jsx"
+      "components/contact-center/SupervisorReportContent.jsx",
+      "components/contact-center/DashboardSettings.jsx",
+      "components/contact-center/PerformanceCards.jsx",
+      "lib/contact-center/dashboard-layout.mjs"
     ]
   },
   "mf382c647": {
@@ -15923,7 +16009,11 @@
   "mb940efe7": {
     "source": "SLA attention",
     "files": [
-      "components/contact-center/SupervisorReportContent.jsx"
+      "components/contact-center/SupervisorReportContent.jsx",
+      "components/contact-center/DashboardSettings.jsx",
+      "components/contact-center/MultichannelDashboard.jsx",
+      "components/contact-center/PerformanceCards.jsx",
+      "lib/contact-center/dashboard-layout.mjs"
     ]
   },
   "mcd3498c7": {
@@ -15949,13 +16039,17 @@
     "files": [
       "components/contact-center/SupervisorReportContent.jsx",
       "app/(portal)/supervisor/analytics/page.jsx",
-      "components/contact-center/live-copilot/LiveAnalysis.jsx"
+      "components/contact-center/live-copilot/LiveAnalysis.jsx",
+      "components/contact-center/MultichannelDashboard.jsx"
     ]
   },
   "mcbad1c52": {
     "source": "Average handling time",
     "files": [
-      "components/contact-center/SupervisorReportContent.jsx"
+      "components/contact-center/SupervisorReportContent.jsx",
+      "components/contact-center/DashboardSettings.jsx",
+      "components/contact-center/PerformanceCards.jsx",
+      "lib/contact-center/dashboard-layout.mjs"
     ]
   },
   "mcde5993a": {
@@ -16017,14 +16111,20 @@
     "source": "Abandoned interactions",
     "files": [
       "components/contact-center/SupervisorReportContent.jsx",
-      "lib/ai-reporting/operational-catalog.mjs"
+      "lib/ai-reporting/operational-catalog.mjs",
+      "components/contact-center/DashboardSettings.jsx",
+      "components/contact-center/PerformanceCards.jsx",
+      "lib/contact-center/dashboard-layout.mjs"
     ]
   },
   "m082a10fd": {
     "source": "Failed interactions",
     "files": [
       "components/contact-center/SupervisorReportContent.jsx",
-      "lib/ai-reporting/operational-catalog.mjs"
+      "lib/ai-reporting/operational-catalog.mjs",
+      "components/contact-center/DashboardSettings.jsx",
+      "components/contact-center/PerformanceCards.jsx",
+      "lib/contact-center/dashboard-layout.mjs"
     ]
   },
   "m3ecd9567": {
@@ -16455,7 +16555,10 @@
       "app/(portal)/admin/system/extensions/page.jsx",
       "components/telephony/ExtensionDirectory.jsx",
       "components/ai-reporting/Workspace.jsx",
-      "components/flows/flow-copilot-prompts.mjs"
+      "components/flows/flow-copilot-prompts.mjs",
+      "components/contact-center/DashboardSettings.jsx",
+      "components/contact-center/PerformanceCards.jsx",
+      "lib/contact-center/dashboard-layout.mjs"
     ]
   },
   "m90c889de": {
@@ -19246,7 +19349,9 @@
       "components/kb-articles/EditSheet.jsx",
       "lib/i18n/interaction-labels.mjs",
       "app/(portal)/admin/system/schedules/page.jsx",
-      "components/workforce/Dashboard.jsx"
+      "components/workforce/Dashboard.jsx",
+      "components/home/Announcements.jsx",
+      "components/home/PortalHome.jsx"
     ]
   },
   "maf5c5293": {
@@ -19263,7 +19368,8 @@
       "components/data-sources/KbArticlesView.jsx",
       "components/data-sources/TasksView.jsx",
       "components/forms/FormEditor.jsx",
-      "components/widget-admin/WidgetStudioControls.jsx"
+      "components/widget-admin/WidgetStudioControls.jsx",
+      "components/home/Announcements.jsx"
     ]
   },
   "m958fc776": {
@@ -19330,7 +19436,8 @@
       "lib/ai-reporting/business-catalog.mjs",
       "lib/ai-reporting/spec.mjs",
       "components/processes/ProcessMonitor.jsx",
-      "components/processes/ProcessNodeEditor.jsx"
+      "components/processes/ProcessNodeEditor.jsx",
+      "components/NotificationCenter.jsx"
     ]
   },
   "mb1047882": {
@@ -19494,7 +19601,9 @@
       "components/admin/SystemSectionNav.jsx",
       "config/status-icons.js",
       "lib/authz/permissions.mjs",
-      "components/widget-admin/IconPicker.jsx"
+      "components/widget-admin/IconPicker.jsx",
+      "components/contact-center/AgentDesktop.jsx",
+      "components/contact-center/DashboardWorkspace.jsx"
     ]
   },
   "m108eee7f": {
@@ -19945,7 +20054,11 @@
       "components/email/EmailDraftComposer.jsx",
       "components/ai-reporting/Workspace.jsx",
       "components/workforce/Schedules.jsx",
-      "components/ai-reporting/SavedReportManager.jsx"
+      "components/ai-reporting/SavedReportManager.jsx",
+      "components/contact-center/AgentDashboard.jsx",
+      "components/contact-center/DashboardSettings.jsx",
+      "lib/contact-center/dashboard-layout.mjs",
+      "components/contact-center/DashboardWorkspace.jsx"
     ]
   },
   "m011bfef1": {
@@ -19975,7 +20088,8 @@
       "components/whatsapp/WhatsAppAdmin.jsx",
       "app/(portal)/admin/workflows/[id]/page.jsx",
       "components/admin/administration-chat/AdministrationChat.jsx",
-      "components/admin/WorkflowItemFields.jsx"
+      "components/admin/WorkflowItemFields.jsx",
+      "components/contact-center/DashboardSettings.jsx"
     ]
   },
   "m2ff9d5dc": {
@@ -21369,7 +21483,8 @@
       "app/(portal)/admin/logging/page.jsx",
       "components/contact-center/outbound/MessagingSettingsCard.jsx",
       "components/assistants/AssistantMonitoringSettings.jsx",
-      "components/contact-center/assistant-monitor/AssistantMonitor.jsx"
+      "components/contact-center/assistant-monitor/AssistantMonitor.jsx",
+      "components/home/PortalHome.jsx"
     ]
   },
   "mde021cfe": {
@@ -21644,7 +21759,9 @@
   "mea156fdc": {
     "source": "Columns",
     "files": [
-      "components/forms/FormEditor.jsx"
+      "components/forms/FormEditor.jsx",
+      "components/contact-center/DashboardSettings.jsx",
+      "lib/contact-center/dashboard-layout.mjs"
     ]
   },
   "maaa1b96f": {
@@ -23444,7 +23561,8 @@
     "source": "Role",
     "files": [
       "components/permissions/RolesTable.jsx",
-      "app/(portal)/admin/users/page.jsx"
+      "app/(portal)/admin/users/page.jsx",
+      "app/(portal)/admin/system/dashboard/page.jsx"
     ]
   },
   "m8d86615a": {
@@ -25718,7 +25836,10 @@
     "source": "Team",
     "files": [
       "components/teams/EditSheet.jsx",
-      "components/processes/ProcessNodeEditor.jsx"
+      "components/processes/ProcessNodeEditor.jsx",
+      "components/contact-center/DashboardSettings.jsx",
+      "components/contact-center/DashboardWorkspace.jsx",
+      "lib/contact-center/dashboard-layout.mjs"
     ]
   },
   "md0696d6a": {
@@ -30839,7 +30960,8 @@
     "source": "Configured",
     "files": [
       "components/whatsapp/WhatsAppAdmin.jsx",
-      "components/admin/AccountSettings.jsx"
+      "components/admin/AccountSettings.jsx",
+      "components/admin/MfaSettings.jsx"
     ]
   },
   "m602d0ce9": {
@@ -31040,7 +31162,8 @@
   "mcb8e95b7": {
     "source": "Verification code",
     "files": [
-      "components/whatsapp/WhatsAppPhoneNumbersSection.jsx"
+      "components/whatsapp/WhatsAppPhoneNumbersSection.jsx",
+      "components/auth/Onboarding.jsx"
     ]
   },
   "mba2214ab": {
@@ -31645,7 +31768,11 @@
       "components/widget-admin/RulesDecisionBuilder.jsx",
       "components/widget-admin/WidgetStudioControls.jsx",
       "components/widget-admin/IconPicker.jsx",
-      "lib/i18n/interaction-labels.mjs"
+      "lib/i18n/interaction-labels.mjs",
+      "components/app-sidebar.jsx",
+      "components/home/Announcements.jsx",
+      "components/help/HelpTopicContent.jsx",
+      "lib/help/help-registry.js"
     ]
   },
   "mad1f704b": {
@@ -33780,7 +33907,8 @@
   "m3c0c37af": {
     "source": "Visualization",
     "files": [
-      "components/widget-admin/WidgetStudioControls.jsx"
+      "components/widget-admin/WidgetStudioControls.jsx",
+      "components/contact-center/DashboardSettings.jsx"
     ]
   },
   "m5b8c7c59": {
@@ -36441,7 +36569,10 @@
       "components/admin/AutomationsSectionNav.jsx",
       "lib/authz/permissions.mjs",
       "lib/help/help-registry.js",
-      "components/help/HelpTopicContent.jsx"
+      "components/help/HelpTopicContent.jsx",
+      "components/contact-center/DashboardSettings.jsx",
+      "components/contact-center/PerformanceCards.jsx",
+      "lib/contact-center/dashboard-layout.mjs"
     ]
   },
   "mde644218": {
@@ -36731,7 +36862,10 @@
       "components/whatsapp/WhatsAppAdmin.jsx",
       "lib/authz/permissions.mjs",
       "lib/help/help-registry.js",
-      "components/help/HelpTopicContent.jsx"
+      "components/help/HelpTopicContent.jsx",
+      "components/contact-center/DashboardSettings.jsx",
+      "components/contact-center/PerformanceCards.jsx",
+      "lib/contact-center/dashboard-layout.mjs"
     ]
   },
   "mb33c255f": {
@@ -37670,7 +37804,9 @@
     "files": [
       "app/(portal)/admin/logging/page.jsx",
       "app/(portal)/admin/system/settings/ai-copilot/page.jsx",
-      "app/(portal)/profile/page.jsx"
+      "app/(portal)/profile/page.jsx",
+      "components/contact-center/AgentDashboard.jsx",
+      "components/contact-center/DashboardWorkspace.jsx"
     ]
   },
   "m63e9d33e": {
@@ -38401,7 +38537,10 @@
   "mc8d2dcdf": {
     "source": "Inventory",
     "files": [
-      "app/(portal)/admin/numbers/page.jsx"
+      "app/(portal)/admin/numbers/page.jsx",
+      "components/contact-center/DashboardSettings.jsx",
+      "components/contact-center/DashboardWorkspace.jsx",
+      "lib/contact-center/dashboard-layout.mjs"
     ]
   },
   "m6a80d967": {
@@ -39670,7 +39809,10 @@
       "lib/help/help-registry.js",
       "components/help/HelpTopicContent.jsx",
       "components/voice-flow/AiDecisionMonitorEvent.jsx",
-      "components/flows/flow-copilot-prompts.mjs"
+      "components/flows/flow-copilot-prompts.mjs",
+      "components/contact-center/DashboardSettings.jsx",
+      "components/contact-center/PerformanceCards.jsx",
+      "lib/contact-center/dashboard-layout.mjs"
     ]
   },
   "m7e36ea85": {
@@ -39737,7 +39879,8 @@
       "components/i18n/use-ui-text.jsx",
       "lib/i18n/status-labels.mjs",
       "components/workforce/personal-calendar.mjs",
-      "components/workforce/PersonalScheduleCalendar.jsx"
+      "components/workforce/PersonalScheduleCalendar.jsx",
+      "components/contact-center/PerformanceCards.jsx"
     ]
   },
   "mc0d780c2": {
@@ -39830,7 +39973,10 @@
   "m25db363e": {
     "source": "Connections",
     "files": [
-      "app/(portal)/admin/system/dashboard/page.jsx"
+      "app/(portal)/admin/system/dashboard/page.jsx",
+      "components/contact-center/DashboardSettings.jsx",
+      "components/contact-center/DashboardWorkspace.jsx",
+      "lib/contact-center/dashboard-layout.mjs"
     ]
   },
   "mb63c56b8": {
@@ -39842,25 +39988,37 @@
   "me367776e": {
     "source": "Primary database",
     "files": [
-      "app/(portal)/admin/system/dashboard/page.jsx"
+      "app/(portal)/admin/system/dashboard/page.jsx",
+      "components/contact-center/DashboardSettings.jsx",
+      "components/contact-center/PerformanceCards.jsx",
+      "lib/contact-center/dashboard-layout.mjs"
     ]
   },
   "maada8cea": {
     "source": "Telnyx account",
     "files": [
-      "app/(portal)/admin/system/dashboard/page.jsx"
+      "app/(portal)/admin/system/dashboard/page.jsx",
+      "components/contact-center/DashboardSettings.jsx",
+      "components/contact-center/PerformanceCards.jsx",
+      "lib/contact-center/dashboard-layout.mjs"
     ]
   },
   "m0fead175": {
     "source": "Application API",
     "files": [
-      "app/(portal)/admin/system/dashboard/page.jsx"
+      "app/(portal)/admin/system/dashboard/page.jsx",
+      "components/contact-center/DashboardSettings.jsx",
+      "components/contact-center/PerformanceCards.jsx",
+      "lib/contact-center/dashboard-layout.mjs"
     ]
   },
   "m6570c72b": {
     "source": "Platform activity",
     "files": [
-      "app/(portal)/admin/system/dashboard/page.jsx"
+      "app/(portal)/admin/system/dashboard/page.jsx",
+      "components/contact-center/DashboardSettings.jsx",
+      "components/contact-center/PerformanceCards.jsx",
+      "lib/contact-center/dashboard-layout.mjs"
     ]
   },
   "m57621a9c": {
@@ -39878,7 +40036,10 @@
   "mfc52fa45": {
     "source": "Role distribution",
     "files": [
-      "app/(portal)/admin/system/dashboard/page.jsx"
+      "app/(portal)/admin/system/dashboard/page.jsx",
+      "components/contact-center/DashboardSettings.jsx",
+      "components/contact-center/PerformanceCards.jsx",
+      "lib/contact-center/dashboard-layout.mjs"
     ]
   },
   "m345ade1f": {
@@ -39890,7 +40051,10 @@
   "mf8d701ca": {
     "source": "Recent platform activity",
     "files": [
-      "app/(portal)/admin/system/dashboard/page.jsx"
+      "app/(portal)/admin/system/dashboard/page.jsx",
+      "components/contact-center/DashboardSettings.jsx",
+      "components/contact-center/PerformanceCards.jsx",
+      "lib/contact-center/dashboard-layout.mjs"
     ]
   },
   "maf20baac": {
@@ -40613,7 +40777,8 @@
       "config/menu.jsx",
       "lib/authz/permissions.mjs",
       "lib/help/help-registry.js",
-      "components/help/HelpTopicContent.jsx"
+      "components/help/HelpTopicContent.jsx",
+      "components/home/PortalHome.jsx"
     ]
   },
   "m1877a251": {
@@ -42685,7 +42850,9 @@
       "app/(portal)/supervisor/call-history/[id]/page.jsx",
       "components/contact-center/CustomerJourney.jsx",
       "components/contact-center/live-copilot/HistoryReview.jsx",
-      "components/contact-center/live-copilot/CustomerJourneyReview.jsx"
+      "components/contact-center/live-copilot/CustomerJourneyReview.jsx",
+      "components/contact-center/DashboardSettings.jsx",
+      "lib/contact-center/dashboard-layout.mjs"
     ]
   },
   "m0583096b": {
@@ -44285,7 +44452,8 @@
   "md767140e": {
     "source": "Wrap-up code",
     "files": [
-      "app/(portal)/supervisor/outbound-dialer/page.jsx"
+      "app/(portal)/supervisor/outbound-dialer/page.jsx",
+      "components/contact-center/PerformanceCards.jsx"
     ]
   },
   "mf7d89048": {
@@ -46425,7 +46593,8 @@
       "components/assistants/AssistantEditor.jsx",
       "components/permissions/RoleEditor.jsx",
       "components/tasks/EditSheet.jsx",
-      "components/web-pages/EditSheet.jsx"
+      "components/web-pages/EditSheet.jsx",
+      "components/admin/MfaSettings.jsx"
     ]
   },
   "mcf4d2542": {
@@ -47671,7 +47840,8 @@
     "source": "Agent Desktop",
     "files": [
       "app/(portal)/agent/desktop/page.jsx",
-      "components/i18n/use-ui-text.jsx"
+      "components/i18n/use-ui-text.jsx",
+      "components/home/PortalHome.jsx"
     ]
   },
   "m2247edc5": {
@@ -50529,7 +50699,11 @@
       "components/widget-admin/WidgetTestHostPage.jsx",
       "components/contact-center/CustomerJourney.jsx",
       "components/contact-center/live-copilot/LiveCopilotPanel.jsx",
-      "components/admin/AccountSettings.jsx"
+      "components/admin/AccountSettings.jsx",
+      "components/contact-center/AgentDashboard.jsx",
+      "components/contact-center/DashboardSettings.jsx",
+      "lib/contact-center/dashboard-layout.mjs",
+      "components/contact-center/DashboardWorkspace.jsx"
     ]
   },
   "m2c5cd740": {
@@ -52007,7 +52181,8 @@
       "components/forms/FormEditor.jsx",
       "components/workforce/AgentWorkforce.jsx",
       "components/workforce/Data.jsx",
-      "components/workforce/PersonalScheduleCalendar.jsx"
+      "components/workforce/PersonalScheduleCalendar.jsx",
+      "components/contact-center/PerformanceCards.jsx"
     ]
   },
   "m22119ba9": {
@@ -52386,7 +52561,8 @@
   "m76c94fa0": {
     "source": "Open workspace",
     "files": [
-      "components/nav-main.jsx"
+      "components/nav-main.jsx",
+      "components/home/PortalHome.jsx"
     ]
   },
   "m9b6e6445": {
@@ -56216,7 +56392,8 @@
     "source": "Monitoring",
     "files": [
       "config/menu.jsx",
-      "lib/authz/permissions.mjs"
+      "lib/authz/permissions.mjs",
+      "app/(portal)/supervisor/monitor/page.jsx"
     ]
   },
   "m8b25c8b2": {
@@ -56232,7 +56409,9 @@
       "lib/authz/permissions.mjs",
       "lib/help/help-registry.js",
       "components/help/HelpTopicContent.jsx",
-      "components/contact-center/CustomerJourney.jsx"
+      "components/contact-center/CustomerJourney.jsx",
+      "app/(portal)/supervisor/analytics/page.jsx",
+      "components/contact-center/SupervisorCallHistoryView.jsx"
     ]
   },
   "mfb38198d": {
@@ -58943,7 +59122,8 @@
   "mdec4f188": {
     "source": "System dashboard",
     "files": [
-      "lib/authz/permissions.mjs"
+      "lib/authz/permissions.mjs",
+      "components/home/PortalHome.jsx"
     ]
   },
   "mf3e56759": {
@@ -59300,26 +59480,30 @@
   "m13072b42": {
     "source": "Distinct interactions created",
     "files": [
-      "components/contact-center/MultichannelDashboard.jsx"
+      "components/contact-center/MultichannelDashboard.jsx",
+      "components/contact-center/PerformanceCards.jsx"
     ]
   },
   "m54b7ff08": {
     "source": "Completed, abandoned and failed",
     "files": [
-      "components/contact-center/MultichannelDashboard.jsx"
+      "components/contact-center/MultichannelDashboard.jsx",
+      "components/contact-center/PerformanceCards.jsx"
     ]
   },
   "m3b85e367": {
     "source": "Queued and offered interactions",
     "files": [
       "components/contact-center/MultichannelDashboard.jsx",
-      "components/contact-center/OverviewDashboardView.jsx"
+      "components/contact-center/OverviewDashboardView.jsx",
+      "components/contact-center/PerformanceCards.jsx"
     ]
   },
   "mf5f0fbd6": {
     "source": "Live interactions · all ages",
     "files": [
-      "components/contact-center/MultichannelDashboard.jsx"
+      "components/contact-center/MultichannelDashboard.jsx",
+      "components/contact-center/PerformanceCards.jsx"
     ]
   },
   "m38355527": {
@@ -59689,7 +59873,8 @@
     "files": [
       "lib/i18n/status-labels.mjs",
       "components/workforce/personal-calendar.mjs",
-      "components/workforce/PersonalScheduleCalendar.jsx"
+      "components/workforce/PersonalScheduleCalendar.jsx",
+      "components/contact-center/PerformanceCards.jsx"
     ]
   },
   "mea126089": {
@@ -60191,7 +60376,8 @@
   "m0eb8c982": {
     "source": "Unread",
     "files": [
-      "lib/i18n/interaction-labels.mjs"
+      "lib/i18n/interaction-labels.mjs",
+      "components/NotificationCenter.jsx"
     ]
   },
   "maa20a418": {
@@ -62189,7 +62375,8 @@
     "source": "Manage",
     "files": [
       "components/nav-main.jsx",
-      "components/ai-reporting/Workspace.jsx"
+      "components/ai-reporting/Workspace.jsx",
+      "components/home/Announcements.jsx"
     ]
   },
   "m298fa721": {
@@ -66949,7 +67136,9 @@
     "files": [
       "components/contact-center/MultichannelDashboard.jsx",
       "components/admin/administration-chat/PromptGroups.jsx",
-      "lib/admin-chat/catalog.mjs"
+      "lib/admin-chat/catalog.mjs",
+      "components/contact-center/AgentDashboard.jsx",
+      "components/home/PortalHome.jsx"
     ]
   },
   "m087c40eb": {
@@ -67821,7 +68010,8 @@
   "m2a53bcd0": {
     "source": "Evaluated measurements: {value0}",
     "files": [
-      "components/contact-center/MultichannelDashboard.jsx"
+      "components/contact-center/MultichannelDashboard.jsx",
+      "components/contact-center/PerformanceCards.jsx"
     ]
   },
   "mcf6dc8a7": {
@@ -75738,7 +75928,8 @@
     "source": "Loading stations",
     "files": [
       "components/telephony/StationAdministration.jsx",
-      "components/telephony/CompactPhonePicker.jsx"
+      "components/telephony/CompactPhonePicker.jsx",
+      "components/telephony/PhoneSelection.jsx"
     ]
   },
   "m7c4a2a10": {
@@ -81971,7 +82162,10 @@
       "components/workforce/Settings.jsx",
       "lib/ai-reporting/business-catalog.mjs",
       "lib/ai-reporting/spec.mjs",
-      "components/contact-center/live-copilot/LiveCopilotPanel.jsx"
+      "components/contact-center/live-copilot/LiveCopilotPanel.jsx",
+      "components/contact-center/DashboardSettings.jsx",
+      "components/contact-center/DashboardWorkspace.jsx",
+      "lib/contact-center/dashboard-layout.mjs"
     ]
   },
   "m37251bbc": {
@@ -82001,7 +82195,8 @@
     "files": [
       "components/workforce/AgentWorkforce.jsx",
       "components/workforce/personal-calendar.mjs",
-      "components/workforce/PersonalScheduleCalendar.jsx"
+      "components/workforce/PersonalScheduleCalendar.jsx",
+      "components/contact-center/PerformanceCards.jsx"
     ]
   },
   "m1392030e": {
@@ -82141,7 +82336,10 @@
     "source": "Published schedules",
     "files": [
       "components/workforce/Dashboard.jsx",
-      "components/workforce/PersonalScheduleCalendar.jsx"
+      "components/workforce/PersonalScheduleCalendar.jsx",
+      "components/contact-center/DashboardSettings.jsx",
+      "components/contact-center/PerformanceCards.jsx",
+      "lib/contact-center/dashboard-layout.mjs"
     ]
   },
   "m92e56eda": {
@@ -86566,7 +86764,9 @@
   "m8d2937a1": {
     "source": "List",
     "files": [
-      "components/processes/ProcessFieldControls.jsx"
+      "components/processes/ProcessFieldControls.jsx",
+      "components/contact-center/DashboardSettings.jsx",
+      "lib/contact-center/dashboard-layout.mjs"
     ]
   },
   "mf73397c4": {
@@ -86603,7 +86803,8 @@
     "source": "Minimum length",
     "files": [
       "components/processes/ProcessFieldControls.jsx",
-      "components/auth/Onboarding.jsx"
+      "components/auth/Onboarding.jsx",
+      "app/set-password/[token]/page.jsx"
     ]
   },
   "m55110d7b": {
@@ -89768,28 +89969,32 @@
     "source": "On queue",
     "files": [
       "components/workforce/personal-calendar.mjs",
-      "components/workforce/PersonalScheduleCalendar.jsx"
+      "components/workforce/PersonalScheduleCalendar.jsx",
+      "components/contact-center/PerformanceCards.jsx"
     ]
   },
   "m07bdc39a": {
     "source": "Meal",
     "files": [
       "components/workforce/personal-calendar.mjs",
-      "components/workforce/PersonalScheduleCalendar.jsx"
+      "components/workforce/PersonalScheduleCalendar.jsx",
+      "components/contact-center/PerformanceCards.jsx"
     ]
   },
   "mc06d00da": {
     "source": "Meeting",
     "files": [
       "components/workforce/personal-calendar.mjs",
-      "components/workforce/PersonalScheduleCalendar.jsx"
+      "components/workforce/PersonalScheduleCalendar.jsx",
+      "components/contact-center/PerformanceCards.jsx"
     ]
   },
   "me7aebaef": {
     "source": "Coaching",
     "files": [
       "components/workforce/personal-calendar.mjs",
-      "components/workforce/PersonalScheduleCalendar.jsx"
+      "components/workforce/PersonalScheduleCalendar.jsx",
+      "components/contact-center/PerformanceCards.jsx"
     ]
   },
   "mb4706d43": {
@@ -94877,7 +95082,8 @@
   "m3f1ab51d": {
     "source": "Scan a QR code to register an app that generates codes offline.",
     "files": [
-      "components/admin/MfaSettings.jsx"
+      "components/admin/MfaSettings.jsx",
+      "components/admin/AccountSettings.jsx"
     ]
   },
   "m3650c523": {
@@ -94889,13 +95095,15 @@
   "mcb85781a": {
     "source": "PL, DE",
     "files": [
-      "components/admin/MfaSettings.jsx"
+      "components/admin/MfaSettings.jsx",
+      "components/admin/AccountSettings.jsx"
     ]
   },
   "m99dc3dfc": {
     "source": "Saved Verify profile",
     "files": [
-      "components/admin/MfaSettings.jsx"
+      "components/admin/MfaSettings.jsx",
+      "components/admin/AccountSettings.jsx"
     ]
   },
   "m8e47cfce": {
@@ -94907,7 +95115,8 @@
   "m008cb289": {
     "source": "Save authentication settings",
     "files": [
-      "components/admin/MfaSettings.jsx"
+      "components/admin/MfaSettings.jsx",
+      "app/(portal)/admin/system/settings/page.jsx"
     ]
   },
   "mb738e329": {
@@ -95144,37 +95353,43 @@
   "m2a4b0b6e": {
     "source": "Users choose a channel for their registered mobile number. Codes expire after five minutes.",
     "files": [
-      "components/admin/MfaSettings.jsx"
+      "components/admin/MfaSettings.jsx",
+      "components/admin/AccountSettings.jsx"
     ]
   },
   "m9a76488e": {
     "source": "WhatsApp uses the default Telnyx Verify sender and template.",
     "files": [
-      "components/admin/MfaSettings.jsx"
+      "components/admin/MfaSettings.jsx",
+      "components/admin/AccountSettings.jsx"
     ]
   },
   "m704174b3": {
     "source": "Allowed destinations for all Verify channels",
     "files": [
-      "components/admin/MfaSettings.jsx"
+      "components/admin/MfaSettings.jsx",
+      "components/admin/AccountSettings.jsx"
     ]
   },
   "m0f4a5ea6": {
     "source": "Use two-letter country codes. Saving creates or reuses a dedicated Verify profile.",
     "files": [
-      "components/admin/MfaSettings.jsx"
+      "components/admin/MfaSettings.jsx",
+      "components/admin/AccountSettings.jsx"
     ]
   },
   "mce9dc1c5": {
     "source": "Check that each destination supports the SMS sender ID Telnyx.",
     "files": [
-      "components/admin/MfaSettings.jsx"
+      "components/admin/MfaSettings.jsx",
+      "components/admin/AccountSettings.jsx"
     ]
   },
   "mb172e67a": {
     "source": "All methods are off. Sign-in will not require a second factor.",
     "files": [
-      "components/admin/MfaSettings.jsx"
+      "components/admin/MfaSettings.jsx",
+      "components/admin/AccountSettings.jsx"
     ]
   },
   "m21d3c37c": {
@@ -95429,7 +95644,8 @@
   "mba2bcf97": {
     "source": "Notification Center",
     "files": [
-      "components/NotificationCenter.jsx"
+      "components/NotificationCenter.jsx",
+      "components/home/PortalHome.jsx"
     ]
   },
   "m83988d98": {
@@ -95465,37 +95681,43 @@
   "m0690d26f": {
     "source": "Email notifications",
     "files": [
-      "components/admin/AccountSettings.jsx"
+      "components/admin/AccountSettings.jsx",
+      "components/admin/MfaSettings.jsx"
     ]
   },
   "ma390a3c2": {
     "source": "Telnyx Verify",
     "files": [
-      "components/admin/AccountSettings.jsx"
+      "components/admin/AccountSettings.jsx",
+      "components/admin/MfaSettings.jsx"
     ]
   },
   "me7048979": {
     "source": "Google sign-in",
     "files": [
-      "components/admin/AccountSettings.jsx"
+      "components/admin/AccountSettings.jsx",
+      "components/admin/MfaSettings.jsx"
     ]
   },
   "m477b6bb7": {
     "source": "Self-registration",
     "files": [
-      "components/admin/AccountSettings.jsx"
+      "components/admin/AccountSettings.jsx",
+      "components/admin/MfaSettings.jsx"
     ]
   },
   "mc901fa44": {
     "source": "Recovery codes",
     "files": [
-      "components/admin/AccountSettings.jsx"
+      "components/admin/AccountSettings.jsx",
+      "components/admin/MfaSettings.jsx"
     ]
   },
   "m183bf7f5": {
     "source": "Off or unavailable",
     "files": [
-      "components/admin/AccountSettings.jsx"
+      "components/admin/AccountSettings.jsx",
+      "components/admin/MfaSettings.jsx"
     ]
   },
   "m86e17840": {
@@ -95567,7 +95789,8 @@
   "me8d2aa2e": {
     "source": "Multi-factor authentication",
     "files": [
-      "components/admin/MfaSettings.jsx"
+      "components/admin/MfaSettings.jsx",
+      "components/admin/AccountSettings.jsx"
     ]
   },
   "m0feb7dc5": {
@@ -95579,7 +95802,8 @@
   "m9d4b21eb": {
     "source": "Users covered by the policy must verify at their next sign-in. Existing sessions stay active.",
     "files": [
-      "components/admin/MfaSettings.jsx"
+      "components/admin/MfaSettings.jsx",
+      "components/admin/AccountSettings.jsx"
     ]
   },
   "mc50eb92c": {
@@ -96466,7 +96690,8 @@
   "m2cd60bb7": {
     "source": "Registration approved",
     "files": [
-      "lib/accounts/onboarding.mjs"
+      "lib/accounts/onboarding.mjs",
+      "components/users/EditSheet.jsx"
     ]
   },
   "m8f9474bd": {
@@ -96623,6 +96848,613 @@
     "source": "Invitation delivery failed",
     "files": [
       "components/NotificationCenter.jsx"
+    ]
+  },
+  "ma03abd2c": {
+    "source": "Back to settings",
+    "files": [
+      "components/contact-center/AgentDashboard.jsx",
+      "components/contact-center/DashboardWorkspace.jsx"
+    ]
+  },
+  "mb007638c": {
+    "source": "Dashboard settings",
+    "files": [
+      "components/contact-center/AgentDashboard.jsx",
+      "components/contact-center/AgentDesktop.jsx",
+      "components/contact-center/DashboardSettings.jsx",
+      "components/contact-center/DashboardWorkspace.jsx"
+    ]
+  },
+  "mbea4659b": {
+    "source": "Choose cards in Dashboard settings to build your dashboard.",
+    "files": [
+      "components/contact-center/AgentDashboard.jsx",
+      "components/contact-center/DashboardWorkspace.jsx"
+    ]
+  },
+  "maa781f5c": {
+    "source": "Tab order",
+    "files": [
+      "components/contact-center/DashboardSettings.jsx"
+    ]
+  },
+  "m5f005025": {
+    "source": "Card gallery",
+    "files": [
+      "components/contact-center/DashboardSettings.jsx"
+    ]
+  },
+  "m332ca499": {
+    "source": "Card category",
+    "files": [
+      "components/contact-center/DashboardSettings.jsx"
+    ]
+  },
+  "m93422063": {
+    "source": "All cards",
+    "files": [
+      "components/contact-center/DashboardSettings.jsx"
+    ]
+  },
+  "md7f82b99": {
+    "source": "Closed by channel",
+    "files": [
+      "components/contact-center/DashboardSettings.jsx",
+      "components/contact-center/PerformanceCards.jsx",
+      "lib/contact-center/dashboard-layout.mjs"
+    ]
+  },
+  "m23102bee": {
+    "source": "Closed over time",
+    "files": [
+      "components/contact-center/DashboardSettings.jsx",
+      "components/contact-center/PerformanceCards.jsx",
+      "lib/contact-center/dashboard-layout.mjs"
+    ]
+  },
+  "ma1f27d17": {
+    "source": "Received interactions",
+    "files": [
+      "components/contact-center/DashboardSettings.jsx",
+      "components/contact-center/PerformanceCards.jsx",
+      "lib/contact-center/dashboard-layout.mjs"
+    ]
+  },
+  "m03c2972d": {
+    "source": "SLA by channel",
+    "files": [
+      "components/contact-center/DashboardSettings.jsx",
+      "components/contact-center/PerformanceCards.jsx",
+      "lib/contact-center/dashboard-layout.mjs"
+    ]
+  },
+  "mf23ce28e": {
+    "source": "Current shift",
+    "files": [
+      "components/contact-center/DashboardSettings.jsx",
+      "components/contact-center/PerformanceCards.jsx",
+      "lib/contact-center/dashboard-layout.mjs"
+    ]
+  },
+  "m4ce8a254": {
+    "source": "My workforce time",
+    "files": [
+      "components/contact-center/DashboardSettings.jsx",
+      "components/contact-center/PerformanceCards.jsx",
+      "lib/contact-center/dashboard-layout.mjs"
+    ]
+  },
+  "me0e70d25": {
+    "source": "KPI",
+    "files": [
+      "components/contact-center/DashboardSettings.jsx",
+      "lib/contact-center/dashboard-layout.mjs"
+    ]
+  },
+  "m2875acef": {
+    "source": "Donut",
+    "files": [
+      "components/contact-center/DashboardSettings.jsx",
+      "lib/contact-center/dashboard-layout.mjs"
+    ]
+  },
+  "me70f7a10": {
+    "source": "Gauge",
+    "files": [
+      "components/contact-center/DashboardSettings.jsx",
+      "lib/contact-center/dashboard-layout.mjs"
+    ]
+  },
+  "md70ceb7f": {
+    "source": "Table",
+    "files": [
+      "components/contact-center/DashboardSettings.jsx",
+      "lib/contact-center/dashboard-layout.mjs"
+    ]
+  },
+  "m4992fa72": {
+    "source": "Add card",
+    "files": [
+      "components/contact-center/DashboardSettings.jsx"
+    ]
+  },
+  "mc8efcf41": {
+    "source": "The first non-empty tab opens by default.",
+    "files": [
+      "components/contact-center/DashboardSettings.jsx"
+    ]
+  },
+  "m477e9bc5": {
+    "source": "Drag cards or use the arrows to reorder.",
+    "files": [
+      "components/contact-center/DashboardSettings.jsx"
+    ]
+  },
+  "m56eb14c4": {
+    "source": "Half",
+    "files": [
+      "components/contact-center/DashboardSettings.jsx",
+      "lib/contact-center/dashboard-layout.mjs"
+    ]
+  },
+  "m7fa5ff5c": {
+    "source": "Full",
+    "files": [
+      "components/contact-center/DashboardSettings.jsx",
+      "lib/contact-center/dashboard-layout.mjs"
+    ]
+  },
+  "m853bfff7": {
+    "source": "Card width",
+    "files": [
+      "components/contact-center/DashboardSettings.jsx"
+    ]
+  },
+  "mc7c47e91": {
+    "source": "Add a card from the gallery. Empty tabs are hidden.",
+    "files": [
+      "components/contact-center/DashboardSettings.jsx"
+    ]
+  },
+  "mb5eca605": {
+    "source": "Restore defaults",
+    "files": [
+      "components/contact-center/DashboardSettings.jsx"
+    ]
+  },
+  "m9d89ad4e": {
+    "source": "Restore defaults?",
+    "files": [
+      "components/contact-center/DashboardSettings.jsx"
+    ]
+  },
+  "mcd814e59": {
+    "source": "This resets every tab. Save changes to keep the default layout.",
+    "files": [
+      "components/contact-center/DashboardSettings.jsx"
+    ]
+  },
+  "m035a6278": {
+    "source": "Schedule unavailable.",
+    "files": [
+      "components/contact-center/PerformanceCards.jsx"
+    ]
+  },
+  "m64f1d31a": {
+    "source": "No shift in progress.",
+    "files": [
+      "components/contact-center/PerformanceCards.jsx"
+    ]
+  },
+  "mfdc2801d": {
+    "source": "No upcoming shifts in this period.",
+    "files": [
+      "components/contact-center/PerformanceCards.jsx"
+    ]
+  },
+  "m3f2c8783": {
+    "source": "No interactions in this period.",
+    "files": [
+      "components/contact-center/PerformanceCards.jsx"
+    ]
+  },
+  "mc9ae267f": {
+    "source": "Unable to load data.",
+    "files": [
+      "components/home/Announcements.jsx"
+    ]
+  },
+  "m9c8031d0": {
+    "source": "This announcement has changed. Refresh and retry.",
+    "files": [
+      "components/home/Announcements.jsx"
+    ]
+  },
+  "m296912f3": {
+    "source": "Could not save announcement.",
+    "files": [
+      "components/home/Announcements.jsx"
+    ]
+  },
+  "m0b0d6bf0": {
+    "source": "Edit announcement",
+    "files": [
+      "components/home/Announcements.jsx"
+    ]
+  },
+  "m6618cef0": {
+    "source": "New announcement",
+    "files": [
+      "components/home/Announcements.jsx"
+    ]
+  },
+  "m61b351f3": {
+    "source": "Published announcements are visible to everyone on Home.",
+    "files": [
+      "components/home/Announcements.jsx"
+    ]
+  },
+  "maa55a56e": {
+    "source": "Pin to top",
+    "files": [
+      "components/home/Announcements.jsx"
+    ]
+  },
+  "mb7f1ac82": {
+    "source": "Save and publish",
+    "files": [
+      "components/home/Announcements.jsx"
+    ]
+  },
+  "me41a32cc": {
+    "source": "Published and drafts",
+    "files": [
+      "components/home/Announcements.jsx"
+    ]
+  },
+  "m3f2266eb": {
+    "source": "Announcements",
+    "files": [
+      "components/home/Announcements.jsx",
+      "components/help/HelpTopicContent.jsx",
+      "lib/help/help-registry.js"
+    ]
+  },
+  "m07de3bbe": {
+    "source": "No announcements yet.",
+    "files": [
+      "components/home/Announcements.jsx"
+    ]
+  },
+  "m6d0ba1af": {
+    "source": "Pinned",
+    "files": [
+      "components/home/Announcements.jsx"
+    ]
+  },
+  "mfd2b4fb6": {
+    "source": "Channel status",
+    "files": [
+      "components/home/PortalHome.jsx"
+    ]
+  },
+  "m3349cbe8": {
+    "source": "Enabled queues and published widgets",
+    "files": [
+      "components/home/PortalHome.jsx"
+    ]
+  },
+  "m462076b7": {
+    "source": "No active queue",
+    "files": [
+      "components/home/PortalHome.jsx"
+    ]
+  },
+  "m593a88c1": {
+    "source": "My tasks",
+    "files": [
+      "components/home/PortalHome.jsx"
+    ]
+  },
+  "m3ae04ab7": {
+    "source": "No pending tasks.",
+    "files": [
+      "components/home/PortalHome.jsx"
+    ]
+  },
+  "m00e3746c": {
+    "source": "Customize dashboard",
+    "files": [
+      "components/home/PortalHome.jsx"
+    ]
+  },
+  "me9f74616": {
+    "source": "All releases",
+    "files": [
+      "components/home/PortalHome.jsx"
+    ]
+  },
+  "mf368dba9": {
+    "source": "What’s new in Contact Center",
+    "files": [
+      "components/home/PortalHome.jsx"
+    ]
+  },
+  "m588a5993": {
+    "source": "Welcome",
+    "files": [
+      "components/home/PortalHome.jsx"
+    ]
+  },
+  "me9461a30": {
+    "source": "Good morning",
+    "files": [
+      "components/home/PortalHome.jsx"
+    ]
+  },
+  "m183e60ec": {
+    "source": "Good afternoon",
+    "files": [
+      "components/home/PortalHome.jsx"
+    ]
+  },
+  "mf1e04bf4": {
+    "source": "Good evening",
+    "files": [
+      "components/home/PortalHome.jsx"
+    ]
+  },
+  "m02050f69": {
+    "source": "Supervisor Monitor",
+    "files": [
+      "components/home/PortalHome.jsx"
+    ]
+  },
+  "m9b14b6a4": {
+    "source": "Could not load dashboard settings.",
+    "files": [
+      "components/contact-center/AgentDashboard.jsx",
+      "components/contact-center/DashboardWorkspace.jsx"
+    ]
+  },
+  "m1ea0d7b6": {
+    "source": "Could not save dashboard settings. Try again.",
+    "files": [
+      "components/contact-center/AgentDashboard.jsx",
+      "components/contact-center/DashboardWorkspace.jsx"
+    ]
+  },
+  "m5b6c5c5e": {
+    "source": "Move {value0} up",
+    "files": [
+      "components/contact-center/DashboardSettings.jsx"
+    ]
+  },
+  "mf69225a7": {
+    "source": "Move {value0} down",
+    "files": [
+      "components/contact-center/DashboardSettings.jsx"
+    ]
+  },
+  "ma4fed72e": {
+    "source": "WebRTC Voice",
+    "files": [
+      "components/home/PortalHome.jsx"
+    ]
+  },
+  "m6b8da82f": {
+    "source": "WebRTC Video",
+    "files": [
+      "components/home/PortalHome.jsx"
+    ]
+  },
+  "m276790d7": {
+    "source": "System overview",
+    "files": [
+      "app/(portal)/admin/system/dashboard/page.jsx"
+    ]
+  },
+  "m7f315ddb": {
+    "source": "Monitoring dashboard",
+    "files": [
+      "app/(portal)/supervisor/monitor/page.jsx"
+    ]
+  },
+  "m7d5f8fac": {
+    "source": "Dashboard Settings",
+    "files": [
+      "components/admin/SystemSectionNav.jsx",
+      "components/contact-center/AgentDesktop.jsx",
+      "components/contact-center/MonitorSectionNav.jsx"
+    ]
+  },
+  "m2fa9be31": {
+    "source": "Choose dashboard cards and tab order",
+    "files": [
+      "components/admin/SystemSectionNav.jsx",
+      "components/contact-center/MonitorSectionNav.jsx"
+    ]
+  },
+  "m301d6e7e": {
+    "source": "Total talk time",
+    "files": [
+      "components/contact-center/DashboardSettings.jsx",
+      "components/contact-center/PerformanceCards.jsx",
+      "lib/contact-center/dashboard-layout.mjs"
+    ]
+  },
+  "m26880eff": {
+    "source": "Wrap-up codes by channel",
+    "files": [
+      "components/contact-center/DashboardSettings.jsx",
+      "components/contact-center/PerformanceCards.jsx",
+      "lib/contact-center/dashboard-layout.mjs"
+    ]
+  },
+  "mde03046f": {
+    "source": "Agent participation",
+    "files": [
+      "components/contact-center/DashboardSettings.jsx",
+      "components/contact-center/MultichannelDashboard.jsx",
+      "components/contact-center/PerformanceCards.jsx",
+      "lib/contact-center/dashboard-layout.mjs"
+    ]
+  },
+  "m847017a2": {
+    "source": "Closed by channel over time",
+    "files": [
+      "components/contact-center/DashboardSettings.jsx",
+      "components/contact-center/PerformanceCards.jsx",
+      "lib/contact-center/dashboard-layout.mjs"
+    ]
+  },
+  "ma36a9466": {
+    "source": "No SLA measurements require attention.",
+    "files": [
+      "components/contact-center/MultichannelDashboard.jsx"
+    ]
+  },
+  "m45e4787f": {
+    "source": "Capacity unavailable",
+    "files": [
+      "components/contact-center/MultichannelDashboard.jsx"
+    ]
+  },
+  "mb81980ad": {
+    "source": "No disposition",
+    "files": [
+      "components/contact-center/PerformanceCards.jsx"
+    ]
+  },
+  "m76af8328": {
+    "source": "Elapsed handling time including wrap-up",
+    "files": [
+      "components/contact-center/PerformanceCards.jsx"
+    ]
+  },
+  "m099b8761": {
+    "source": "Talk time on answered calls",
+    "files": [
+      "components/contact-center/PerformanceCards.jsx"
+    ]
+  },
+  "m40f0d66d": {
+    "source": "New tab name",
+    "files": [
+      "components/contact-center/DashboardSettings.jsx"
+    ]
+  },
+  "m1e090bbb": {
+    "source": "Add tab",
+    "files": [
+      "components/contact-center/DashboardSettings.jsx"
+    ]
+  },
+  "mb897732f": {
+    "source": "Give each tab a unique name.",
+    "files": [
+      "components/contact-center/DashboardSettings.jsx",
+      "components/contact-center/DashboardWorkspace.jsx"
+    ]
+  },
+  "ma48315e5": {
+    "source": "Tab limit reached.",
+    "files": [
+      "components/contact-center/DashboardSettings.jsx"
+    ]
+  },
+  "me080ba74": {
+    "source": "Tab name {value0}",
+    "files": [
+      "components/contact-center/DashboardSettings.jsx"
+    ]
+  },
+  "m2a5dbd0e": {
+    "source": "Delete tab {value0}",
+    "files": [
+      "components/contact-center/DashboardSettings.jsx"
+    ]
+  },
+  "me290d423": {
+    "source": "Delete tab {value0}?",
+    "files": [
+      "components/contact-center/DashboardSettings.jsx"
+    ]
+  },
+  "mad417ae7": {
+    "source": "This removes the tab and its cards from your layout. Other tabs keep their cards.",
+    "files": [
+      "components/contact-center/DashboardSettings.jsx"
+    ]
+  },
+  "m603fe8bd": {
+    "source": "Delete tab",
+    "files": [
+      "components/contact-center/DashboardSettings.jsx"
+    ]
+  },
+  "ma250b077": {
+    "source": "Keep at least one tab.",
+    "files": [
+      "components/contact-center/DashboardSettings.jsx"
+    ]
+  },
+  "m4c4b5922": {
+    "source": "Tab config",
+    "files": [
+      "components/contact-center/DashboardSettings.jsx"
+    ]
+  },
+  "ma17a83d7": {
+    "source": "Untitled tab",
+    "files": [
+      "components/contact-center/DashboardSettings.jsx",
+      "components/contact-center/DashboardWorkspace.jsx"
+    ]
+  },
+  "m44ef20a4": {
+    "source": "Drag tabs or use the arrows. The first non-empty tab opens by default.",
+    "files": [
+      "components/contact-center/DashboardSettings.jsx"
+    ]
+  },
+  "m6737f858": {
+    "source": "Keep at least one tab with a visible card.",
+    "files": [
+      "components/contact-center/DashboardWorkspace.jsx"
+    ]
+  },
+  "mbb9ade61": {
+    "source": "Review channel status, announcements and release notes.",
+    "files": [
+      "components/help/HelpTopicContent.jsx",
+      "lib/help/help-registry.js"
+    ]
+  },
+  "m1ca0d80a": {
+    "source": "Prepare and publish updates for everyone on Home.",
+    "files": [
+      "components/help/HelpTopicContent.jsx",
+      "lib/help/help-registry.js"
+    ]
+  },
+  "m63286728": {
+    "source": "Click the logo to return home. Open Dashboard Settings in your workspace to customize your own dashboard.",
+    "files": [
+      "lib/help/help-registry.js"
+    ]
+  },
+  "m913b66f7": {
+    "source": "Save a draft to keep a message private. Pin an important update to the top of the list.",
+    "files": [
+      "lib/help/help-registry.js"
+    ]
+  },
+  "m1082bd49": {
+    "source": "Click the logo to return home. Open your dashboard and select Settings in the upper-right corner to customize it.",
+    "files": [
+      "lib/help/help-registry.js"
     ]
   }
 }

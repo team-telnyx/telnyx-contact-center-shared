@@ -1,8 +1,9 @@
 "use client";
+import { scheduleLoad } from "../../lib/schedule-load.mjs";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
-import React, { useState, useEffect } from "react";
+import React, { useEffect, useEffectEvent, useState } from "react";
 import {
   Sheet,
   SheetContent,
@@ -31,16 +32,6 @@ export default function DomainEditSheet({
   const [domain, setDomain] = useState("");
   const [isActive, setIsActive] = useState(true);
 
-  useEffect(() => {
-    if (!open) return;
-    if (domainId) {
-      loadDomain();
-    } else {
-      setDomain("");
-      setIsActive(true);
-    }
-  }, [open, domainId]);
-
   async function loadDomain() {
     setLoading(true);
     try {
@@ -65,6 +56,18 @@ export default function DomainEditSheet({
       setLoading(false);
     }
   }
+
+  const onLoadDomainRequest = useEffectEvent(loadDomain);
+  useEffect(() => scheduleLoad(() => {
+    if (!open) return;
+    if (domainId) {
+      onLoadDomainRequest();
+    } else {
+      setDomain("");
+      setIsActive(true);
+    }
+  }), [open, domainId]);
+
 
   async function handleSave() {
     if (!domain.trim()) {

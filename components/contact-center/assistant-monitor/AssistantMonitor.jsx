@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Activity, Bot, Check, ChevronsUpDown, CircleAlert, Radio, RefreshCw, Search, Unplug } from "lucide-react";
+import { SupervisorRefresh } from "../SupervisorPageLayout";
 import { useAuth } from "@/components/auth-provider";
 import { useUiText } from "@/components/i18n/use-ui-text";
 import { Button } from "@/components/ui/button";
@@ -115,19 +116,18 @@ function Message({ title, children, retry, Icon = Radio, error = false }) {
       {retry && (
         <Button variant="outline" size="sm" onClick={retry}>
           <RefreshCw />
-          {tUi("Refresh")}
+          {tUi("Retry")}
         </Button>
       )}
     </section>
   );
 }
-function MissingFeed({ assistant, retry }) {
+function MissingFeed({ assistant }) {
   const tUi = useUiText();
   const remote = assistant.state === "remote";
   return (
     <Message
       Icon={Unplug}
-      retry={retry}
       title={
         remote
           ? tUi("Monitoring is configured on another instance")
@@ -214,7 +214,7 @@ function CallRow({ call, now, selected, onSelect }) {
   );
 }
 
-function Workspace({ assistants, assistant, choose, refresh }) {
+function Workspace({ assistants, assistant, choose }) {
   const tUi = useUiText();
   const { can, canScreen } = useAuth();
   const [callId, select] = useState(null);
@@ -294,24 +294,15 @@ function Workspace({ assistants, assistant, choose, refresh }) {
               : calls
                 ? tUi("Monitor connected")
                 : tUi("Connecting…")}
-          <Button
-            className="ml-auto size-7"
-            size="icon"
-            variant="ghost"
-            aria-label={tUi("Refresh assistants")}
-            onClick={refresh}
-          >
-            <RefreshCw />
-          </Button>
         </footer>
       </section>
       {!enabled ? (
-        <MissingFeed assistant={assistant} retry={refresh} />
+        <MissingFeed assistant={assistant} />
       ) : error ? (
         <Message
           error
           Icon={CircleAlert}
-          retry={error === "disabled" || error === "access" ? refresh : retry}
+          retry={error === "disabled" || error === "access" ? undefined : retry}
           title={
             error === "reconnecting"
               ? tUi("Reconnecting to live calls…")
@@ -354,11 +345,11 @@ export default function AssistantMonitor() {
   const assistant = assistants?.find((a) => a.id === selected) || assistants?.find(enabledHere) || assistants?.[0];
   return (
     <div className={styles.monitor} data-testid="assistant-monitor">
+      <SupervisorRefresh onClick={refresh} loading={!assistants && !error} aria-label={tUi("Refresh assistants")} />
       {error ? (
         <Message
           error
           Icon={CircleAlert}
-          retry={refresh}
           title={[401, 403].includes(error) ? tUi("Access denied") : tUi("Could not load AI assistants.")}
         />
       ) : !assistants ? (
@@ -369,9 +360,9 @@ export default function AssistantMonitor() {
           <Loading />
         </div>
       ) : !assistant ? (
-        <Message retry={refresh} title={tUi("No assistants available")} />
+        <Message title={tUi("No assistants available")} />
       ) : (
-        <Workspace key={assistant.id} {...{ assistants, assistant, choose, refresh }} />
+        <Workspace key={assistant.id} {...{ assistants, assistant, choose }} />
       )}
     </div>
   );

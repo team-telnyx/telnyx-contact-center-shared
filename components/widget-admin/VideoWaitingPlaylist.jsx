@@ -1,8 +1,9 @@
 "use client";
+import { scheduleLoad } from "../../lib/schedule-load.mjs";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { ArrowDown, ArrowUp, Film, Link2, Loader2, Trash2, UploadCloud } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -24,7 +25,7 @@ export default function VideoWaitingPlaylist({ items, onChange }) {
   const fileRef = useRef(null);
   // The latest playlist, for an upload that finishes after the user kept editing.
   const itemsRef = useRef(items);
-  itemsRef.current = items;
+  useLayoutEffect(() => { itemsRef.current = items; });
   const linkValid = /^https:\/\/\S+$/i.test(link.trim());
 
   const loadLibrary = async () => {
@@ -36,7 +37,7 @@ export default function VideoWaitingPlaylist({ items, onChange }) {
       setLibrary((current) => { const fetched = body.media || []; const known = new Set(fetched.map((media) => media.id)); return [...(current || []).filter((media) => !known.has(media.id)), ...fetched]; });
     } catch (loadError) { setError(loadError.message); setLibrary((current) => current || []); }
   };
-  useEffect(() => { void loadLibrary(); }, []);
+  useEffect(() => scheduleLoad(() => { void loadLibrary(); }), []);
 
   const update = (next) => onChange(next.slice(0, MAX_ITEMS));
   const addLink = () => { if (!linkValid || items.length >= MAX_ITEMS) return; update([...items, { source: "url", url: link.trim(), mediaId: "", label: "" }]); setLink(""); };

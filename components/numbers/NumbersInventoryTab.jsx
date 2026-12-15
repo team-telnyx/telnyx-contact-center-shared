@@ -1,9 +1,10 @@
 "use client";
+import { scheduleLoad } from "../../lib/schedule-load.mjs";
 import { operationalStatusLabel } from "@/lib/i18n/interaction-labels.mjs";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useEffectEvent, useMemo, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -202,14 +203,15 @@ export default function NumbersInventoryTab() {
     }
   }
 
-  useEffect(() => {
-    load();
-  }, [query]);
+  const onLoadRequest = useEffectEvent(load);
+  useEffect(() => scheduleLoad(() => {
+    onLoadRequest();
+  }), [query]);
 
-  useEffect(() => {
+  useEffect(() => scheduleLoad(() => {
     loadConnections();
     loadMessagingProfiles();
-  }, []);
+  }), []);
 
   function requestConnectionChange(number, newConnectionId) {
     const oldConnection = connections.find(

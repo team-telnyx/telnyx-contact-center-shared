@@ -1,4 +1,6 @@
 "use client";
+import { scheduleLoad } from "../../../../lib/schedule-load.mjs";
+import { useInputsChanged } from "../../../../hooks/use-inputs-changed";
 import { TtsCatalogFields, useTtsCatalog } from "@/components/speech/TtsCatalogFields";
 
 import { CompactTtsVoiceSelector } from "@/components/tts/CompactTtsVoiceSelector";
@@ -7,7 +9,7 @@ import { operationalStatusLabel } from "@/lib/i18n/interaction-labels.mjs";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { IconActivity, IconAdjustmentsHorizontal, IconBrandWhatsapp, IconCalendar, IconChartBar, IconCheck, IconChevronDown, IconClockHour4, IconCopy, IconDatabase, IconDots, IconEye, IconFilter, IconForms, IconHeadphones, IconInfoCircle, IconListDetails, IconLoader2, IconMail, IconPhoneCall, IconPhoneOff, IconSearch, IconPlayerPause, IconPlayerPlay, IconPlayerStop, IconPlus, IconRefresh, IconReportAnalytics, IconRotateClockwise, IconSettings, IconShieldCheck, IconSparkles, IconStar, IconStarFilled, IconTrash, IconUpload, IconUsers, IconWand, IconX } from "@tabler/icons-react";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -373,7 +375,7 @@ function OutboundDialerWorkspace() {
   const selectedDispositionCode = useMemo(() => dispositionCodes.find((d) => d.id === selectedDispositionCodeId) || dispositionCodes[0] || null, [dispositionCodes, selectedDispositionCodeId]);
   const selectedAttemptControl = useMemo(() => attemptControls.find((a) => a.id === selectedAttemptControlId) || attemptControls[0] || null, [attemptControls, selectedAttemptControlId]);
   const refresh = useCallback(async (toast = false) => { if (!isAuthorized) return; try { setLoading(true); setError(null); const [data, dispositionData] = await Promise.all([api(API), can("disposition_codes:read") ? api(`${API}/disposition-codes`) : Promise.resolve({ dispositionCodes: [], wrapupCodes: [] })]); const nextCampaigns = data.campaigns || []; const nextContactLists = data.contactLists || []; const nextDncLists = data.dncLists || []; const nextFilters = data.filters || []; const nextTimeSets = data.timeSets || []; const nextDispositionCodes = dispositionData.dispositionCodes || []; const nextWrapupCodes = dispositionData.wrapupCodes || []; const nextAttemptControls = data.attemptControls || []; setCampaigns(nextCampaigns); setContactLists(nextContactLists); setDncLists(nextDncLists); setFilters(nextFilters); setTimeSets(nextTimeSets); setDispositionCodes(nextDispositionCodes); setWrapupCodes(nextWrapupCodes); setAttemptControls(nextAttemptControls); setOutboundSettings(data.settings || defaultOutboundSettings()); setInventoryNumbers(data.inventoryNumbers || []); setExecutionDebugByCampaign(data.executionDebugByCampaign || {}); setForms(data.forms || []); setHandlerReferences(data.handlerReferences || { queue: [], call_flow: [], workflow: [], ai_assistant: [] }); setSchema(data.schema || emptySchema); setMessagingSenders(data.messagingSenders || { sms: [] }); setMessagingTemplates(data.messagingTemplates || { sms: [] }); setSelectedCampaignId(keepSelectedRecord(nextCampaigns)); setSelectedListId(keepSelectedRecord(nextContactLists)); setSelectedDncId(keepSelectedRecord(nextDncLists)); setSelectedFilterId(keepSelectedRecord(nextFilters)); setSelectedTimeSetId(keepSelectedRecord(nextTimeSets)); setSelectedDispositionCodeId(keepSelectedRecord(nextDispositionCodes)); setSelectedAttemptControlId(keepSelectedRecord(nextAttemptControls)); if (toast) notify({ title: "Outbound dialer refreshed", description: "Outbound dialer data has been successfully refreshed.", variant: "success" }); } catch (err) { setError(err.message); notify({ title: "Failed to load outbound dialer", description: err.message, variant: "error" }); } finally { setLoading(false); } }, [isAuthorized, can]);
-  useEffect(() => {
+  useEffect(() => scheduleLoad(() => {
     try {
       const savedActive = localStorage.getItem(OUTBOUND_UI_STATE_STORAGE_KEYS.activeSection);
       if (savedActive && NAV_ITEMS.some((item) => item.id === savedActive)) setActive(savedActive);
@@ -388,7 +390,7 @@ function OutboundDialerWorkspace() {
     } finally {
       setOutboundUiStateHydrated(true);
     }
-  }, []);
+  }), []);
   useEffect(() => {
     if (!outboundUiStateHydrated) return;
     try { localStorage.setItem(OUTBOUND_UI_STATE_STORAGE_KEYS.activeSection, active); } catch {}
@@ -426,13 +428,14 @@ function OutboundDialerWorkspace() {
     checkAuth();
     return () => { cancelled = true; };
   }, [router]);
-  useEffect(() => {
-    if (!permissionsLoaded || !outboundUiStateHydrated) return;
-    const requested = searchParams.get("section");
-    const allowed = (id) => NAV_ITEMS.some((item) => item.id === id) && canScreen(`supervisor.outbound-dialer.${id}`);
-    setActive((current) => requested && allowed(requested) ? requested : allowed(current) ? current : NAV_ITEMS.find((item) => allowed(item.id))?.id || "dashboard");
-  }, [permissionsLoaded, outboundUiStateHydrated, searchParams, canScreen]);
-  useEffect(() => { if (isAuthorized) refresh(); }, [isAuthorized, refresh]);
+  const requestedSection = searchParams.get("section");
+  const allowedSections = NAV_ITEMS.filter(({ id }) => canScreen(`supervisor.outbound-dialer.${id}`)).map(({ id }) => id);
+  if (useInputsChanged([permissionsLoaded, outboundUiStateHydrated, requestedSection, allowedSections.join(",")]) &&
+      permissionsLoaded && outboundUiStateHydrated) {
+    setActive((current) => allowedSections.includes(requestedSection) ? requestedSection
+      : allowedSections.includes(current) ? current : allowedSections[0] || "dashboard");
+  }
+  useEffect(() => scheduleLoad(() => { if (isAuthorized) refresh(); }), [isAuthorized, refresh]);
   useEffect(() => {
     if (!isAuthorized || !can("campaigns:read") || active !== "dashboard") return;
 
@@ -517,7 +520,7 @@ function OutboundDialerWorkspace() {
     };
   }, [active, isAuthorized, can]);
 
-  useEffect(() => {
+  useEffect(() => scheduleLoad(() => {
     // Both live-calls endpoints need campaigns:read. A role with this screen
     // but without that grant used to open the stream and the polling fallback
     // anyway, and every 403 raised a "Live calls refresh failed" toast.
@@ -588,23 +591,20 @@ function OutboundDialerWorkspace() {
       if (fallbackTimer) clearInterval(fallbackTimer);
       if (watchdogTimer) clearInterval(watchdogTimer);
     };
-  }, [active, isAuthorized, can]);
+  }), [active, isAuthorized, can]);
 
-  useEffect(() => {
-    if (active !== "dashboard") return;
-    if (!selectedDashboardCampaign?.id) return;
+  if (active === "dashboard" && selectedDashboardCampaign?.id && selectedCampaignId !== selectedDashboardCampaign.id) {
     const selectedCampaignIsDashboard = dashboardCampaigns.some((campaign) => campaign.id === selectedCampaignId);
     const selectedCampaignIsSelectable = selectableDashboardCampaigns.some((campaign) => campaign.id === selectedCampaignId);
-    if (!selectedCampaignIsDashboard || selectedCampaignIsSelectable) return;
-    setSelectedCampaignId(selectedDashboardCampaign.id);
-  }, [active, dashboardCampaigns, selectableDashboardCampaigns, selectedCampaignId, selectedDashboardCampaign?.id]);
+    if (selectedCampaignIsDashboard && !selectedCampaignIsSelectable) setSelectedCampaignId(selectedDashboardCampaign.id);
+  }
 
-  useEffect(() => {
+  if (useInputsChanged([selectedDashboardCampaign?.id])) {
     setSelectedReasonMetricsDay(null);
     setSelectedReasonMetricsCampaignId(selectedDashboardCampaign?.id || null);
-  }, [selectedDashboardCampaign?.id]);
+  }
 
-  useEffect(() => {
+  useEffect(() => scheduleLoad(() => {
     if (!isAuthorized || !can("campaigns:read") || active !== "dashboard") return;
     if (!selectedDashboardCampaign?.id) return;
     const cacheKey = `${selectedDashboardCampaign.id}:${effectiveSelectedReasonMetricsDay || "all"}`;
@@ -630,7 +630,7 @@ function OutboundDialerWorkspace() {
         setReasonMetricsLoading(false);
       });
     return () => { cancelled = true; };
-  }, [active, isAuthorized, can, selectedDashboardCampaign?.id, campaignReasonMetrics, effectiveSelectedReasonMetricsDay]);
+  }), [active, isAuthorized, can, selectedDashboardCampaign?.id, campaignReasonMetrics, effectiveSelectedReasonMetricsDay]);
 
   const selectReasonMetricsDay = useCallback((day) => {
     setSelectedReasonMetricsCampaignId(selectedDashboardCampaign?.id || null);
@@ -676,9 +676,7 @@ function OutboundDialerWorkspace() {
 
   const eventViewerSelection = useMemo(() => singleCampaignSelection(campaigns, eventViewerCampaignId), [campaigns, eventViewerCampaignId]);
   const effectiveEventViewerCampaignId = eventViewerSelection.id;
-  useEffect(() => {
-    if (eventViewerCampaignId !== effectiveEventViewerCampaignId) setEventViewerCampaignId(effectiveEventViewerCampaignId);
-  }, [eventViewerCampaignId, effectiveEventViewerCampaignId]);
+  if (eventViewerCampaignId !== effectiveEventViewerCampaignId) setEventViewerCampaignId(effectiveEventViewerCampaignId);
   const eventViewerTypes = useMemo(() => ["all", ...new Set(outboundEventsFromCampaigns(campaigns, executionDebugByCampaign).filter((event) => !effectiveEventViewerCampaignId || event.campaign_id === effectiveEventViewerCampaignId).map((event) => event.type).filter(Boolean))], [campaigns, executionDebugByCampaign, effectiveEventViewerCampaignId]);
   const validatedContactLists = useMemo(() => campaignContactListTargets(contactLists), [contactLists]);
   const activeDncLists = useMemo(() => dncLists.filter(isActiveConfigItem), [dncLists]);
@@ -708,7 +706,7 @@ function OutboundDialerWorkspace() {
 
 function LiveCallsView({ payload, loading, readable = true, campaignFilter, statusFilter, showDisconnectedCalls, onOpenDetails, onOpenSupervision }) {
   const tUi = useUiText();
-  const [now, setNow] = useState(Date.now());
+  const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(timer); }, []);
   const calls = useMemo(() => (payload?.calls || []).filter((call) => (campaignFilter === "all" || call.campaign_id === campaignFilter) && (statusFilter === "all" || call.status === statusFilter) && shouldShowOutboundLiveCallInUi(call, { now, showDisconnectedCalls })), [payload, campaignFilter, statusFilter, showDisconnectedCalls, now]);
   return <div className="space-y-3">{!readable ? <div className="rounded-xl border bg-muted/20 px-4 py-3 text-sm text-muted-foreground" data-testid="live-calls-permission">{tUi("Live calls are read with the campaigns permission (campaigns:read), which your role does not include. Ask an administrator to add it.")}</div> : null}{loading ? <div className="rounded-xl border bg-muted/20 px-4 py-3 text-sm text-muted-foreground">{tUi("Refreshing live calls…")}</div> : null}{calls.length ? calls.map((call) => <LiveCallCard key={call.id} call={call} now={now} onOpenDetails={() => onOpenDetails(call)} onOpenSupervision={() => onOpenSupervision(call)} />) : <Empty title={tUi("No live calls")} description={tUi("Active campaign calls will appear here when they start ringing, connect, or hang up within the last 60 seconds.")} />}</div>;
@@ -998,10 +996,10 @@ function ReportsView({ campaigns, contactLists, dncLists, executionDebugByCampai
   const selectedCampaign = campaigns.find((c) => c.id === selectedCampaignId) || campaigns[0] || null;
   const selectedContactList = selectedCampaign ? contactLists.find((list) => list.id === selectedCampaign.contact_list_id) : null;
   const campaignDebug = selectedCampaign ? executionDebugByCampaign?.[selectedCampaign.id] : null;
-  const attempts = Array.isArray(campaignDebug?.recent_attempts) ? campaignDebug.recent_attempts : [];
-  const records = Array.isArray(campaignDebug?.contact_records) ? campaignDebug.contact_records : [];
+  const attempts = Array.isArray(campaignDebug?.recent_attempts) ? campaignDebug.recent_attempts : EMPTY_ATTEMPTS;
+  const records = Array.isArray(campaignDebug?.contact_records) ? campaignDebug.contact_records : EMPTY_RECORDS;
   const recordGroups = useMemo(() => groupAttemptsByContactRecord(records, attempts, selectedContactList), [records, attempts, selectedContactList]);
-  useEffect(() => { setAttemptsPage(1); setExpandedRecordId(null); }, [selectedCampaign?.id, attemptsPageSize]);
+  if (useInputsChanged([selectedCampaign?.id, attemptsPageSize])) { setAttemptsPage(1); setExpandedRecordId(null); }
   const paginatedRecordGroups = useMemo(() => paginateItems(recordGroups, attemptsPage, attemptsPageSize), [recordGroups, attemptsPage, attemptsPageSize]);
   const progress = selectedCampaign ? campaignContactProgress(selectedCampaign, contactLists, campaignDebug) : { total: 0, completed: 0, remaining: 0 };
   const summary = campaignDebug?.summary || {};
@@ -1082,7 +1080,7 @@ function EventViewerView({ campaigns, executionDebugByCampaign, campaignId, type
   const selectedCampaign = campaigns.find((campaign) => campaign.id === campaignId) || null;
   const allEvents = useMemo(() => outboundEventsFromCampaigns(campaigns, executionDebugByCampaign), [campaigns, executionDebugByCampaign]);
   const events = useMemo(() => allEvents.filter((event) => event.campaign_id === campaignId && (typeFilter === "all" || event.type === typeFilter)), [allEvents, campaignId, typeFilter]);
-  useEffect(() => { setEventsPage(1); }, [campaignId, typeFilter, eventsPageSize]);
+  if (useInputsChanged([campaignId, typeFilter, eventsPageSize])) { setEventsPage(1); }
   const paginatedEvents = useMemo(() => paginateItems(events, eventsPage, eventsPageSize), [events, eventsPage, eventsPageSize]);
   return <div className="space-y-4"><div className="rounded-2xl border bg-background/85 p-5 shadow-sm"><div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="text-lg font-semibold">{tUi("Event viewer")}</h3><p className="text-sm text-muted-foreground">{tUi("Campaign status changes for the selected campaign only.")}</p>{selectedCampaign ? <p className="mt-1 text-xs text-muted-foreground">{tUi("Campaign: ")}<span className="font-medium text-foreground">{selectedCampaign.name}</span></p> : null}</div><Badge variant="outline" className="bg-card">{events.length}{tUi(" events")}</Badge></div></div><SettingCard icon={IconListDetails} title={tUi("Campaign status timeline")} subtitle={tUi("Dialing-attempt events are intentionally hidden")}><div className="space-y-3"><PaginatedListControls total={events.length} page={eventsPage} pageSize={eventsPageSize} onPageChange={setEventsPage} onPageSizeChange={setEventsPageSize} label={tUi("events")} /><EventList events={paginatedEvents.items} empty={campaignId ? "No matching campaign status events for the selected campaign/type." : "Select a campaign to view its status events."} /></div></SettingCard></div>;
 }
@@ -1192,7 +1190,7 @@ function EventViewerSettings({ campaigns, selectedCampaignId, setSelectedCampaig
 export function CampaignSettingsForm({ campaign, outboundSettings, messagingSenders = {}, messagingTemplates = {}, forms, contactLists, dncLists, filters, timeSets, attemptControls, handlerReferences, schema, saveCampaign, saving, registerHeaderSaveAction }) {
   const tUi = useUiText();
   const [draft, setDraft] = useState(campaign || defaultCampaign());
-  useEffect(() => setDraft(campaign || defaultCampaign()), [campaign]);
+  if (useInputsChanged([campaign])) { setDraft(campaign || defaultCampaign()); }
   const update = (patch) => setDraft((d) => ({ ...d, ...patch }));
   const updateJson = (key, patch) => setDraft((d) => ({ ...d, [key]: { ...(d[key] || {}), ...patch } }));
   const updateMetadata = (patch) => updateJson("metadata", patch);
@@ -1289,7 +1287,7 @@ export function CampaignSettingsForm({ campaign, outboundSettings, messagingSend
     if (value.startsWith("form:")) return update({ attached_form_id: value.slice(5), metadata: { ...(draft.metadata || {}), attached_workflow_id: null, workflow_id: null } });
     if (value.startsWith("workflow:")) return update({ attached_form_id: null, metadata: { ...(draft.metadata || {}), attached_workflow_id: value.slice(9), workflow_id: value.slice(9) } });
   };
-  const save = useCallback(() => {
+  function save() {
     const campaignToSave = { ...draft, mode: isMessaging ? "broadcast" : mode, handler_type: isMessaging ? "queue" : referenceKind };
     const requirements = campaignSaveRequirements(campaignToSave, { maxAttempts: campaignMaxAttempts, settings: outboundSettings, templateVariables: messagingTemplateVariables });
     if (!requirements.canSave) {
@@ -1301,8 +1299,10 @@ export function CampaignSettingsForm({ campaign, outboundSettings, messagingSend
       return;
     }
     saveCampaign({ ...campaignToSave, retry_policy: { ...(draft.retry_policy || {}), maxAttempts: campaignMaxAttempts }, amd_config: { ...(draft.amd_config || {}), enabled: amdAvailable && draft.amd_config?.enabled === true }, metadata: { ...(draft.metadata || {}), dial_timeout_secs: campaignDialTimeoutSecs } });
-  }, [amdAvailable, campaignDialTimeoutSecs, campaignMaxAttempts, draft, isMessaging, messagingTemplateVariables, mode, outboundSettings, referenceKind, saveCampaign]);
-  useEffect(() => { registerHeaderSaveAction({ section: "campaigns", label: "Save campaign", disabled: saving || !saveRequirements.canSave, busy: saving, onSave: save }); return () => registerHeaderSaveAction(null); }, [saveRequirements.canSave, saving, save, registerHeaderSaveAction]);
+  }
+  const saveRef = useRef(save);
+  useLayoutEffect(() => { saveRef.current = save; });
+  useEffect(() => { registerHeaderSaveAction({ section: "campaigns", label: "Save campaign", disabled: saving || !saveRequirements.canSave, busy: saving, onSave: () => saveRef.current() }); return () => registerHeaderSaveAction(null); }, [saveRequirements.canSave, saving, registerHeaderSaveAction]);
   return <div className="@container flex-1 min-h-0 overflow-y-auto overflow-x-hidden p-4 space-y-4">
     <SettingCard icon={IconPhoneCall} title={tUi("Campaign Details")} subtitle={tUi("Name, description, and activation visibility")}>
       <InputBlock label={tUi("Campaign Name")} required value={draft.name} onChange={(v) => update({ name: v })} />
@@ -1440,7 +1440,7 @@ function CampaignAmdSettings({ amdConfig = {}, onChange = () => {} }) {
 function DispositionCodesSettingsForm({ dispositionCode, wrapupCodes = [], campaigns = [], saveDispositionCode, saving, registerHeaderSaveAction }) {
   const tUi = useUiText();
   const [draft, setDraft] = useState(() => dispositionCode || defaultDispositionCode(wrapupCodes));
-  useEffect(() => { setDraft(dispositionCode || defaultDispositionCode(wrapupCodes)); }, [dispositionCode, wrapupCodes]);
+  if (useInputsChanged([dispositionCode, JSON.stringify(wrapupCodes)])) { setDraft(dispositionCode || defaultDispositionCode(wrapupCodes)); }
   const classification = draft.classification || "none";
   const update = (patch) => setDraft((current) => ({ ...current, ...patch }));
   const save = useCallback(() => saveDispositionCode({ ...draft, business_category: classification === "right_party_contact" ? draft.business_category : "none", retry_eligible: classification === "retry" ? draft.retry_eligible !== false : false, requires_callback: classification === "retry" ? draft.requires_callback === true : false }), [classification, draft, saveDispositionCode]);
@@ -1468,7 +1468,7 @@ function AttemptControlSettingsForm({ attemptControl, outboundSettings, schema, 
   const tUi = useUiText();
   const globalMaxAttempts = normalizeGlobalMaxAttempts(outboundSettings?.global_max_attempts ?? outboundSettings?.globalMaxAttempts);
   const [draft, setDraft] = useState(() => normalizeAttemptControlLimits(attemptControl || defaultAttemptControl(), globalMaxAttempts));
-  useEffect(() => setDraft(normalizeAttemptControlLimits(attemptControl || defaultAttemptControl(), globalMaxAttempts)), [attemptControl, globalMaxAttempts]);
+  if (useInputsChanged([attemptControl, globalMaxAttempts])) { setDraft(normalizeAttemptControlLimits(attemptControl || defaultAttemptControl(), globalMaxAttempts)); }
   const timezoneOptions = useMemo(() => { const supported = typeof Intl !== "undefined" && typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : FALLBACK_TIME_ZONES; const now = new Date(); return Array.from(new Set([draft.timezone || "Europe/Warsaw", ...FALLBACK_TIME_ZONES, ...supported].filter(Boolean))).sort().map((zone) => timeZoneOptionFor(zone, now)); }, [draft.timezone]);
   const update = (patch) => setDraft((d) => ({ ...d, ...patch }));
   const recallRules = Array.isArray(draft.recall_rules) ? draft.recall_rules : [];
@@ -1537,22 +1537,21 @@ function ContactListSettingsForm({ contactList, schema, saveList, saving, onImpo
   const [csvFileName, setCsvFileName] = useState("");
   const [csvImportConfig, setCsvImportConfig] = useState({ selectedColumns: [], columnMappings: {} });
   const [importing, setImporting] = useState(false);
-  useEffect(() => {
+  if (useInputsChanged([contactList])) {
     const next = contactList || defaultList();
     setDraft(next);
     setCsv("");
     setCsvFileName("");
     setCsvImportConfig(normalizeCsvImportConfig(next.metadata?.csv_import_settings));
-  }, [contactList]);
+  }
   const update = (patch) => setDraft((d) => ({ ...d, ...patch }));
   const csvPreview = useMemo(() => parseCsvPreview(csv, 10), [csv]);
-  useEffect(() => {
-    if (!csvPreview.headers.length) return;
-    setCsvImportConfig((config) => {
+  if (useInputsChanged([csvPreview.headersKey])) {
+    if (csvPreview.headers.length) setCsvImportConfig((config) => {
       const retainedColumns = config.selectedColumns?.length ? config.selectedColumns.filter((column) => csvPreview.headers.includes(column)) : csvPreview.headers;
       return { ...config, selectedColumns: retainedColumns.length ? retainedColumns : csvPreview.headers, columnMappings: Object.fromEntries(Object.entries(config.columnMappings || {}).filter(([column]) => csvPreview.headers.includes(column))), noDuplicateColumns: (config.noDuplicateColumns || []).filter((column) => csvPreview.headers.includes(column)), columnFilters: Object.fromEntries(Object.entries(config.columnFilters || {}).filter(([column]) => csvPreview.headers.includes(column))) };
     });
-  }, [csvPreview.headersKey]);
+  }
   const selectedFieldSchema = useMemo(() => schemaForSelectedCsvColumns(csvPreview.headers, csvImportConfig, draft.custom_field_schema), [csvPreview.headers, csvImportConfig, draft.custom_field_schema]);
   const importMetadata = useMemo(() => buildCsvImportMetadata(csvPreview.headers, csvImportConfig, csvFileName), [csvPreview.headers, csvImportConfig, csvFileName]);
   const validationCandidate = useMemo(() => ({ ...draft, metadata: { ...(draft.metadata || {}), ...(csvPreview.headers.length ? { csv_import_settings: importMetadata } : {}) } }), [draft, csvPreview.headers.length, importMetadata]);
@@ -1575,18 +1574,17 @@ function DncSettingsForm({ dncList, schema, saveDncList, saving, onImported, reg
   const [csvFileName, setCsvFileName] = useState("");
   const [csvImportConfig, setCsvImportConfig] = useState(() => normalizeCsvImportConfig(dncList?.metadata?.csv_import_settings));
   const [importing, setImporting] = useState(false);
-  useEffect(() => { setDraft(dncList || defaultDncList()); setCsvImportConfig(normalizeCsvImportConfig(dncList?.metadata?.csv_import_settings)); setCsv(""); setCsvFileName(""); }, [dncList]);
+  if (useInputsChanged([dncList])) { setDraft(dncList || defaultDncList()); setCsvImportConfig(normalizeCsvImportConfig(dncList?.metadata?.csv_import_settings)); setCsv(""); setCsvFileName(""); }
   const update = (patch) => setDraft((d) => ({ ...d, ...patch }));
   const csvPreview = useMemo(() => parseCsvPreview(csv, 10), [csv]);
-  const dncColumnStats = useMemo(() => classifyDncPreviewColumns(csvPreview.records, csvPreview.headers), [csvPreview.headersKey, csvPreview.records]);
-  useEffect(() => {
-    if (!csvPreview.headers.length) return;
-    setCsvImportConfig((config) => {
+  const dncColumnStats = useMemo(() => classifyDncPreviewColumns(csvPreview.records, csvPreview.headers), [csvPreview.headers, csvPreview.records]);
+  if (useInputsChanged([csvPreview.headersKey, dncColumnStats, draft.match_strategy])) {
+    if (csvPreview.headers.length) setCsvImportConfig((config) => {
       const allowedColumns = csvPreview.headers.filter((column) => dncColumnAllowed(dncColumnStats[column], draft.match_strategy || "phone"));
       const retainedColumns = config.selectedColumns?.length ? config.selectedColumns.filter((column) => allowedColumns.includes(column)) : allowedColumns;
       return { ...config, selectedColumns: retainedColumns, columnMappings: Object.fromEntries(Object.entries(config.columnMappings || {}).filter(([column]) => csvPreview.headers.includes(column))), noDuplicateColumns: (config.noDuplicateColumns || []).filter((column) => csvPreview.headers.includes(column)), columnFilters: Object.fromEntries(Object.entries(config.columnFilters || {}).filter(([column]) => csvPreview.headers.includes(column))) };
     });
-  }, [csvPreview.headersKey, dncColumnStats, draft.match_strategy]);
+  }
   const importMetadata = useMemo(() => buildCsvImportMetadata(csvPreview.headers, csvImportConfig, csvFileName), [csvPreview.headers, csvImportConfig, csvFileName]);
   // The import endpoint applies the stored match strategy while the preview
   // and the column check follow the draft's, so an existing list whose
@@ -1612,20 +1610,19 @@ function FilterSettingsForm({ filter, contactLists, schema, saveFilter, saving, 
   const [testing, setTesting] = useState(false);
   const testingRef = useRef(false);
   const [testResult, setTestResult] = useState(null);
-  useEffect(() => { setDraft(withRequiredContactList(filter || defaultFilter())); setTestResult(null); setPreviewOpen(false); }, [filter, withRequiredContactList]);
+  if (useInputsChanged([filter, withRequiredContactList])) { setDraft(withRequiredContactList(filter || defaultFilter())); setTestResult(null); setPreviewOpen(false); }
   const update = (patch) => setDraft((d) => ({ ...d, ...patch }));
   const selectedList = contactLists.find((l) => l.id === draft.contact_list_id);
   const fieldOptions = contactListFieldOptions(selectedList, schema).map((name) => ({ value: name, label: name }));
   const fieldValues = fieldOptions.map((option) => option.value);
   const firstField = fieldOptions[0]?.value || "";
   const operators = ["is present", "equals", "does not equal", "contains", "greater than", "less than", "before", "after"];
-  const conditions = draft.conditions || [];
+  const conditions = draft.conditions || EMPTY_CONDITIONS;
   const normalizeConditionsForFields = useCallback((rows = []) => rows.map((row) => ({ ...row, field: fieldValues.includes(row.field) ? row.field : firstField })).filter((row) => row.field), [fieldValues, firstField]);
-  useEffect(() => {
-    if (!firstField) return;
+  if (firstField) {
     const nextConditions = normalizeConditionsForFields(conditions);
     if (JSON.stringify(nextConditions) !== JSON.stringify(conditions)) update({ conditions: nextConditions.length ? nextConditions : [{ field: firstField, operator: "is present", value: "" }] });
-  }, [firstField, normalizeConditionsForFields, conditions]);
+  }
   const updateCondition = (idx, patch) => update({ conditions: conditions.map((row, i) => i === idx ? { ...row, ...patch } : row) });
   const removeCondition = (idx) => update({ conditions: conditions.filter((_, i) => i !== idx) });
   const addCondition = () => { if (firstField) update({ conditions: [...conditions, { field: firstField, operator: "is present", value: "" }] }); };
@@ -1704,7 +1701,7 @@ function FilterTestPreviewSheet({ open, onOpenChange, filterName, selectedList, 
 function TimeSetSettingsForm({ timeSet, outboundSettings, saveTimeSet, saving, registerHeaderSaveAction, view, setView }) {
   const tUi = useUiText();
   const [draft, setDraft] = useState(timeSet || defaultTimeSetFromSettings(outboundSettings));
-  useEffect(() => { setDraft(timeSet || defaultTimeSetFromSettings(outboundSettings)); }, [timeSet, outboundSettings]);
+  if (useInputsChanged([timeSet, outboundSettings])) { setDraft(timeSet || defaultTimeSetFromSettings(outboundSettings)); }
   const timezoneOptions = useMemo(() => {
     const supported = typeof Intl !== "undefined" && typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : FALLBACK_TIME_ZONES;
     const now = new Date();
@@ -1897,7 +1894,7 @@ function CsvPreviewSheet({ open, onOpenChange, preview, importConfig, setImportC
   const tUi = useUiText();
   const selectedColumns = Array.isArray(importConfig.selectedColumns) ? importConfig.selectedColumns : preview.headers;
   const [applied, setApplied] = useState(() => applyCsvImportRules(preview.records || [], preview.headers || [], importConfig));
-  useEffect(() => { if (open) setApplied(applyCsvImportRules(preview.records || [], preview.headers || [], importConfig)); }, [open, preview.headersKey, preview.records, importConfig, preview.headers]);
+  if (useInputsChanged([open, preview.headersKey, preview.records, importConfig, preview.headers])) { if (open) setApplied(applyCsvImportRules(preview.records || [], preview.headers || [], importConfig)); }
   const previewRowCount = 10;
   const displayedRecords = (applied.records || []).slice(0, previewRowCount);
   const visibleRecordRows = displayedRecords.length || 1;
@@ -2107,3 +2104,9 @@ function ErrorState({ error, onRetry }) {
 function Empty({ title: t, description }) {
   const tUi = useUiText(); return <div className="rounded-xl border border-dashed p-6 text-center"><h4 className="font-semibold">{tUi(t)}</h4><p className="mt-1 text-sm text-muted-foreground">{tUi(description)}</p></div>; }
 function readiness(c) { let score = 20; if (c.contact_list_id) score += 25; if (c.attached_form_id) score += 20; if ((c.form_variable_mapping || []).length) score += 20; if (["ready", "running", "completed"].includes(c.status)) score += 15; return Math.min(score, 100); }
+
+const EMPTY_ATTEMPTS = [];
+
+const EMPTY_RECORDS = [];
+
+const EMPTY_CONDITIONS = [];

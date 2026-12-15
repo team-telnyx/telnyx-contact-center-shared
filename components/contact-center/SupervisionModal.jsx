@@ -1,11 +1,12 @@
 "use client";
+import { scheduleLoad } from "../../lib/schedule-load.mjs";
 import { operationalStatusLabel } from "@/lib/i18n/interaction-labels.mjs";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
 import { supervisionCustomerIdentity } from "@/lib/contact-center/customer-identity";
 
-import { useState, useEffect, useMemo, useRef, useCallback } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import {
   Dialog,
   DialogContent,
@@ -388,7 +389,125 @@ export function SupervisionModal({ open, onOpenChange, call }) {
     fetchSupervisorNumber();
   }, []);
 
-  useEffect(() => {
+  // Helper to check if custom headers contain X-Supervisor-Call
+  const hasSupervisorCallHeader = (call) => {
+    if (!call) return false;
+
+    // Check if custom_headers is an array (from webhooks)
+    if (Array.isArray(call.custom_headers)) {
+      return call.custom_headers.some(
+        (h) => h?.name === "X-Supervisor-Call" && h?.value === "true",
+      );
+    }
+
+    // Check if customHeaders is an object (converted format)
+    if (call.customHeaders && typeof call.customHeaders === "object") {
+      return call.customHeaders["X-Supervisor-Call"] === "true";
+    }
+
+    // Check headers object
+    if (call.headers && typeof call.headers === "object") {
+      return call.headers["X-Supervisor-Call"] === "true";
+    }
+
+    return false;
+  };
+
+  const checkSupervisorCall = async () => {
+    // Use refs to check current state (avoid stale closures)
+    const currentActiveRole = activeRoleRef.current;
+    const currentSupervisorCallControlId = supervisorCallControlIdRef.current;
+    const userInitiated = userInitiatedSupervisionRef.current;
+
+    // Don't reset activeRole if it's already set (user might have just clicked a tile)
+    // OR if user just initiated supervision (state might not be set yet but refs are)
+    if (
+      userInitiated ||
+      (currentActiveRole && currentSupervisorCallControlId)
+    ) {
+      console.log(
+        "[SupervisionModal] Skipping checkSupervisorCall - user initiated or already have state:",
+        {
+          userInitiated,
+          activeRole: currentActiveRole,
+          supervisorCallControlId: currentSupervisorCallControlId,
+        },
+      );
+      return;
+    }
+
+    // Check if call has supervisor metadata
+    if (call?.supervisorCallControlId) {
+      setSupervisorCallControlId(call.supervisorCallControlId);
+      supervisorCallControlIdRef.current = call.supervisorCallControlId;
+      const roleToSet =
+        call.supervisorRole ||
+        getStoredRole() ||
+        currentActiveRole ||
+        "monitor";
+      if (roleToSet && roleToSet !== currentActiveRole) {
+        setActiveRole(roleToSet);
+        activeRoleRef.current = roleToSet;
+      }
+      return;
+    }
+
+    // Check if active call in store is a supervisor call
+    // Check by fromNumber OR by custom header X-Supervisor-Call
+    const currentActiveCall = useActiveCallStore.getState().call;
+    const fromNumber = useActiveCallStore.getState().fromNumber;
+    const fromName = useActiveCallStore.getState().fromName;
+
+    // Check if it's a supervisor call by fromNumber or custom headers
+    const isSupervisorCall =
+      currentActiveCall &&
+      (fromNumber === supervisorNumber ||
+        fromName === "Supervisor Call" ||
+        hasSupervisorCallHeader(currentActiveCall));
+
+    if (isSupervisorCall) {
+      // This is a supervisor call - extract the call control ID
+      const callControlId =
+        currentActiveCall.callControlId ||
+        currentActiveCall.call_control_id ||
+        currentActiveCall.id ||
+        currentActiveCall.callId;
+      if (callControlId) {
+        setSupervisorCallControlId(callControlId);
+        supervisorCallControlIdRef.current = callControlId;
+        // Restore role from localStorage, but don't overwrite if already set
+        const storedRole = getStoredRole();
+        if (!currentActiveRole) {
+          if (storedRole) {
+            setActiveRole(storedRole);
+            activeRoleRef.current = storedRole;
+          } else {
+            setActiveRole("monitor");
+            activeRoleRef.current = "monitor";
+          }
+        }
+        console.log("[SupervisionModal] Detected active supervisor call:", {
+          callControlId,
+          activeRole: currentActiveRole || storedRole || "monitor",
+        });
+      }
+    }
+  };
+
+  const loadUserInfo = async () => {
+    try {
+      const res = await fetch("/api/auth/me", { cache: "no-store" });
+      const data = await res.json();
+      if (data.isAuth && data.user) {
+        setUser(data.user);
+      }
+    } catch (err) {
+      console.error("[SupervisionModal] Failed to load user info:", err);
+    }
+  };
+
+  const onCheckSupervisorCallRequest = useEffectEvent(checkSupervisorCall);
+  useEffect(() => scheduleLoad(() => {
     if (open && call) {
       loadUserInfo();
       // Check if supervisor call already exists (but don't reset activeRole if already set)
@@ -402,12 +521,12 @@ export function SupervisionModal({ open, onOpenChange, call }) {
             supervisorCallControlIdRef: supervisorCallControlIdRef.current,
           },
         );
-        checkSupervisorCall();
+        onCheckSupervisorCallRequest();
       }, 100);
       return () => clearTimeout(timer);
     }
     // Don't reset state when modal closes - keep state for next open
-  }, [open, call]); // Removed activeCall from deps to prevent resetting state when call arrives
+  }), [open, call]); // Removed activeCall from deps to prevent resetting state when call arrives
 
   // Listen for incoming supervisor calls - same as mini phone
   // When supervisorCallControlId is set, any incoming call must be the supervisor call
@@ -468,7 +587,7 @@ export function SupervisionModal({ open, onOpenChange, call }) {
         client.off?.("telnyx.notification", onNotification);
       } catch (_) {}
     };
-  }, [client, supervisorCallControlId, activeCall, setActiveCall]);
+  }, [client, supervisorCallControlId, activeCall, setActiveCall, supervisorNumber]);
 
   // Auto-answer supervisor call when it arrives after clicking a role tile
   useEffect(() => {
@@ -563,123 +682,10 @@ export function SupervisionModal({ open, onOpenChange, call }) {
     }
   }, [supervisorCallControlId]);
 
-  const loadUserInfo = async () => {
-    try {
-      const res = await fetch("/api/auth/me", { cache: "no-store" });
-      const data = await res.json();
-      if (data.isAuth && data.user) {
-        setUser(data.user);
-      }
-    } catch (err) {
-      console.error("[SupervisionModal] Failed to load user info:", err);
-    }
-  };
 
-  // Helper to check if custom headers contain X-Supervisor-Call
-  const hasSupervisorCallHeader = (call) => {
-    if (!call) return false;
 
-    // Check if custom_headers is an array (from webhooks)
-    if (Array.isArray(call.custom_headers)) {
-      return call.custom_headers.some(
-        (h) => h?.name === "X-Supervisor-Call" && h?.value === "true",
-      );
-    }
-
-    // Check if customHeaders is an object (converted format)
-    if (call.customHeaders && typeof call.customHeaders === "object") {
-      return call.customHeaders["X-Supervisor-Call"] === "true";
-    }
-
-    // Check headers object
-    if (call.headers && typeof call.headers === "object") {
-      return call.headers["X-Supervisor-Call"] === "true";
-    }
-
-    return false;
-  };
 
   // Check if there's an active supervisor call when modal opens
-  const checkSupervisorCall = async () => {
-    // Use refs to check current state (avoid stale closures)
-    const currentActiveRole = activeRoleRef.current;
-    const currentSupervisorCallControlId = supervisorCallControlIdRef.current;
-    const userInitiated = userInitiatedSupervisionRef.current;
-
-    // Don't reset activeRole if it's already set (user might have just clicked a tile)
-    // OR if user just initiated supervision (state might not be set yet but refs are)
-    if (
-      userInitiated ||
-      (currentActiveRole && currentSupervisorCallControlId)
-    ) {
-      console.log(
-        "[SupervisionModal] Skipping checkSupervisorCall - user initiated or already have state:",
-        {
-          userInitiated,
-          activeRole: currentActiveRole,
-          supervisorCallControlId: currentSupervisorCallControlId,
-        },
-      );
-      return;
-    }
-
-    // Check if call has supervisor metadata
-    if (call?.supervisorCallControlId) {
-      setSupervisorCallControlId(call.supervisorCallControlId);
-      supervisorCallControlIdRef.current = call.supervisorCallControlId;
-      const roleToSet =
-        call.supervisorRole ||
-        getStoredRole() ||
-        currentActiveRole ||
-        "monitor";
-      if (roleToSet && roleToSet !== currentActiveRole) {
-        setActiveRole(roleToSet);
-        activeRoleRef.current = roleToSet;
-      }
-      return;
-    }
-
-    // Check if active call in store is a supervisor call
-    // Check by fromNumber OR by custom header X-Supervisor-Call
-    const currentActiveCall = useActiveCallStore.getState().call;
-    const fromNumber = useActiveCallStore.getState().fromNumber;
-    const fromName = useActiveCallStore.getState().fromName;
-
-    // Check if it's a supervisor call by fromNumber or custom headers
-    const isSupervisorCall =
-      currentActiveCall &&
-      (fromNumber === supervisorNumber ||
-        fromName === "Supervisor Call" ||
-        hasSupervisorCallHeader(currentActiveCall));
-
-    if (isSupervisorCall) {
-      // This is a supervisor call - extract the call control ID
-      const callControlId =
-        currentActiveCall.callControlId ||
-        currentActiveCall.call_control_id ||
-        currentActiveCall.id ||
-        currentActiveCall.callId;
-      if (callControlId) {
-        setSupervisorCallControlId(callControlId);
-        supervisorCallControlIdRef.current = callControlId;
-        // Restore role from localStorage, but don't overwrite if already set
-        const storedRole = getStoredRole();
-        if (!currentActiveRole) {
-          if (storedRole) {
-            setActiveRole(storedRole);
-            activeRoleRef.current = storedRole;
-          } else {
-            setActiveRole("monitor");
-            activeRoleRef.current = "monitor";
-          }
-        }
-        console.log("[SupervisionModal] Detected active supervisor call:", {
-          callControlId,
-          activeRole: currentActiveRole || storedRole || "monitor",
-        });
-      }
-    }
-  };
 
   const handleStartSupervision = async (role) => {
     if (phoneUnavailable) return;

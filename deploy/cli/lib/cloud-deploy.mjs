@@ -149,14 +149,12 @@ export async function buildAndPackageImage({
   let lastErr;
   for (let attempt = 0; attempt <= buildRetries; attempt += 1) {
     try {
-      // eslint-disable-next-line no-await-in-loop -- intentional sequential retry.
       await execImpl('docker', dockerBuildArgs, { cwd: repoRoot, maxBuffer: 1024 * 1024 * 64 });
       lastErr = null;
       break;
     } catch (err) {
       lastErr = err;
       if (attempt < buildRetries) {
-        // eslint-disable-next-line no-await-in-loop -- intentional sequential retry.
         await sleep(retryDelayMs);
       }
     }
@@ -287,7 +285,6 @@ export async function uploadArtifact({
   await execImpl('aws', ['s3', 'cp', checksumPath, `${prefix}/${archiveName}.sha256`, '--only-show-errors']);
   await execImpl('aws', ['s3', 'cp', manifestPath, `${prefix}/manifest.json`, '--content-type', 'application/json', '--only-show-errors']);
   for (const [name, path] of Object.entries(extraFiles)) {
-    // eslint-disable-next-line no-await-in-loop -- small, fixed set (compose.yaml/Caddyfile), sequential upload is fine and keeps error attribution simple.
     await execImpl('aws', ['s3', 'cp', path, `${prefix}/${name}`, '--only-show-errors']);
   }
   return { s3Prefix: prefix };
@@ -395,11 +392,9 @@ export async function runSsmDeployCommand({
 
   const start = now();
   while (now() - start < timeoutMs) {
-    // eslint-disable-next-line no-await-in-loop -- intentional poll loop.
     await sleep(pollIntervalMs);
     let invocation;
     try {
-      // eslint-disable-next-line no-await-in-loop -- intentional poll loop.
       const { stdout } = await execImpl('aws', [
         'ssm', 'get-command-invocation',
         '--region', region,
@@ -409,7 +404,7 @@ export async function runSsmDeployCommand({
       ]);
       invocation = JSON.parse(stdout);
     } catch {
-      continue; // eslint-disable-line no-continue -- invocation record may not exist yet immediately after send-command.
+      continue;
     }
     const status = invocation.Status;
     if (['Success', 'Failed', 'Cancelled', 'TimedOut'].includes(status)) {
@@ -447,11 +442,9 @@ async function waitTargetState({
   execImpl = execFileAsync, sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 }) {
   for (let i = 0; i < maxAttempts; i += 1) {
-    // eslint-disable-next-line no-await-in-loop -- intentional poll loop.
     const state = await targetHealthState({ targetGroupArn, instanceId, port, region, execImpl });
     if (wanted === 'unused' && (!state || state === 'unused')) return true;
     if (state === wanted) return true;
-    // eslint-disable-next-line no-await-in-loop -- intentional poll loop.
     await sleep(intervalMs);
   }
   return false;
@@ -516,14 +509,12 @@ export async function deployHaRolling({
 } = {}) {
   const results = [];
   for (const instanceId of instanceIds) {
-    // eslint-disable-next-line no-await-in-loop -- deliberately sequential: one node at a time, per the plan's rolling-deploy requirement.
     const ssmReady = await waitForSsmOnlineImpl({ instanceId, region, execImpl, sleep });
     if (!ssmReady.online) {
       throw new Error(`Instance ${instanceId} never registered with SSM (PingStatus=Online) after ${ssmReady.attempts} attempts.`);
     }
     // Validate every node before draining any of them. Missing shared storage
     // or a routable relay must leave the running fleet untouched.
-    // eslint-disable-next-line no-await-in-loop -- validate all hosts before rollout.
     const preflight = await runSsmDeployCommandImpl({
       instanceId, region, s3Prefix, execImpl, script: HA_VIDEO_PREFLIGHT,
       env: { AWS_REGION: region, APP_ENV_SECRET: appEnvSecretName },
@@ -532,9 +523,7 @@ export async function deployHaRolling({
     if (!preflight.success) throw new Error(`HA Video AI preflight failed on ${instanceId}: ${preflight.error || preflight.output}`.slice(0, 4000));
   }
   for (const instanceId of instanceIds) {
-    // eslint-disable-next-line no-await-in-loop -- deliberately sequential.
     await deregisterFromAlbImpl({ appTargetGroupArn, wsTargetGroupArn, instanceId, appPort, wsPort: streamingWsPort, region, execImpl, sleep });
-    // eslint-disable-next-line no-await-in-loop -- deliberately sequential.
     const result = await runSsmDeployCommandImpl({
       instanceId, region, s3Prefix, execImpl,
       script: REMOTE_DEPLOY_SCRIPT_HA,
@@ -544,7 +533,6 @@ export async function deployHaRolling({
     if (!result.success) {
       throw new Error(`HA rolling deploy failed on ${instanceId} (status ${result.status}): ${result.error || result.output}`.slice(0, 4000));
     }
-    // eslint-disable-next-line no-await-in-loop -- deliberately sequential.
     await registerWithAlbImpl({ appTargetGroupArn, wsTargetGroupArn, instanceId, appPort, wsPort: streamingWsPort, region, execImpl, sleep });
     results.push({ instanceId, ...result });
   }

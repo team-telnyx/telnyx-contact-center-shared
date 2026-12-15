@@ -25,7 +25,7 @@ export function AuthRightImage() {
 
   if (authRightImageUri) {
     return (
-      <img
+      <Image unoptimized width={1000} height={1000}
         src={authRightImageUri}
         alt={tUi("Contact Center")}
         className="absolute inset-0 h-full w-full object-cover grayscale"

@@ -3,6 +3,7 @@ import { useUiText } from "@/components/i18n/use-ui-text";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { createPortal } from "react-dom";
 import {
   Activity,
   ArrowDownLeft,
@@ -26,9 +27,16 @@ import {
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { InteractionChannel } from "./InteractionChannel";
-import AgentShiftSchedule from "./AgentShiftSchedule";
+import PerformanceCards from "./PerformanceCards";
 import AnalyticsReportFilters from "./AnalyticsReportFilters";
 import { quickCallHistoryDateRange } from "@/lib/contact-center/call-history-date-range.mjs";
 import { channelDefinition } from "@/lib/acd/channel-registry.mjs";
@@ -112,7 +120,9 @@ function ReportTable({ headers, children, empty = false }) {
               <td
                 colSpan={headers.length}
                 className="p-8 text-center text-muted-foreground"
-              >{tUi("No matching interactions in this period.")}</td>
+              >
+                {tUi("No matching interactions in this period.")}
+              </td>
             </tr>
           ) : (
             children
@@ -122,7 +132,14 @@ function ReportTable({ headers, children, empty = false }) {
     </div>
   );
 }
-function WorkloadCard({ workload, personal = false, loading = false, channel, queueId, onOpenInteraction }) {
+function WorkloadCard({
+  workload,
+  personal = false,
+  loading = false,
+  channel,
+  queueId,
+  onOpenInteraction,
+}) {
   const tUi = useUiText();
   return (
     <Card data-testid="live-workload-card">
@@ -134,15 +151,21 @@ function WorkloadCard({ workload, personal = false, loading = false, channel, qu
               {personal ? tUi("Working now") : tUi("Workforce capacity")}
             </h3>
             <p className="mt-1 text-xs text-muted-foreground">
-              {tUi("All channels, including offered work and wrap-up")}{tUi(". Capacity remains global when filtering a channel.")}</p>
+              {tUi("All channels, including offered work and wrap-up")}
+              {tUi(". Capacity remains global when filtering a channel.")}
+            </p>
           </div>
-          {loading ? <Skeleton className="h-7 w-28" /> : (
+          {loading ? (
+            <Skeleton className="h-7 w-28" />
+          ) : (
             <span className="text-lg font-semibold tabular-nums">
               {formatCapacityUtilization(workload.used, workload.budget)}
             </span>
           )}
         </div>
-        {loading ? <Skeleton className="mt-4 h-2 w-full" /> : (
+        {loading ? (
+          <Skeleton className="mt-4 h-2 w-full" />
+        ) : (
           <div className="mt-4 h-2 overflow-hidden rounded-full bg-muted">
             <div
               className="h-full rounded-full bg-emerald-500 transition-all"
@@ -184,15 +207,15 @@ function WorkloadCard({ workload, personal = false, loading = false, channel, qu
                 </button>
               ))}
             {!workload.interactions.length && (
-              <p className="text-xs text-muted-foreground">{tUi("No current assignments.")}</p>
+              <p className="text-xs text-muted-foreground">
+                {tUi("No current assignments.")}
+              </p>
             )}
-            {!onOpenInteraction &&
-              workload.interactions.length > 0 && (
-                <Link
-                  href="/agent/desktop"
-                  className="text-xs underline"
-                >{tUi("Open Agent Desktop to handle interactions")}</Link>
-              )}
+            {!onOpenInteraction && workload.interactions.length > 0 && (
+              <Link href="/agent/desktop" className="text-xs underline">
+                {tUi("Open Agent Desktop to handle interactions")}
+              </Link>
+            )}
           </div>
         )}
       </CardContent>
@@ -202,10 +225,12 @@ function WorkloadCard({ workload, personal = false, loading = false, channel, qu
 const td = "whitespace-nowrap px-4 py-3";
 export default function MultichannelDashboard({
   personal = false,
+  cards,
   className = "",
   report = "overview",
   onOpenInteraction,
   refreshKey,
+  updatedTarget,
 }) {
   const tUi = useUiText();
   const [channel, setChannel] = useState("all"),
@@ -222,13 +247,16 @@ export default function MultichannelDashboard({
   const request = useRef(null),
     lastQuery = useRef(null);
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    setChannel(params.get("channel") || "all");
-    setPeriod(params.get("period") || "today");
-    setQueueId(params.get("queueId") || "all");
-    setCustomFrom(params.get("reportFrom") || "");
-    setCustomTo(params.get("reportTo") || "");
-    setTimezone(Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC");
+    const frame = requestAnimationFrame(() => {
+      const params = new URLSearchParams(window.location.search);
+      setChannel(params.get("channel") || "all");
+      setPeriod(params.get("period") || "today");
+      setQueueId(params.get("queueId") || "all");
+      setCustomFrom(params.get("reportFrom") || "");
+      setCustomTo(params.get("reportTo") || "");
+      setTimezone(Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC");
+    });
+    return () => cancelAnimationFrame(frame);
   }, []);
   useEffect(() => {
     if (!timezone) return;
@@ -287,7 +315,6 @@ export default function MultichannelDashboard({
     }
   }, [personal, query, timezone]);
   useEffect(() => {
-    load();
     const timer = setInterval(() => {
       if (document.visibilityState === "visible") load();
     }, 15000);
@@ -310,7 +337,8 @@ export default function MultichannelDashboard({
     };
   }, [load]);
   useEffect(() => {
-    if (refreshKey != null) load();
+    const pending = setTimeout(load, 0);
+    return () => clearTimeout(pending);
   }, [refreshKey, load]);
   const trend = useMemo(() => {
     const points = new Map();
@@ -324,14 +352,6 @@ export default function MultichannelDashboard({
   const totals = data?.totals,
     workload = data?.workload,
     initial = loading && !data;
-  const reportTitles = {
-    overview: personal ? "My performance" : "Contact center overview",
-    "queue-performance": "Queue performance",
-    "agent-performance": "Agent scorecard",
-    abandonment: "Unserved & abandonment",
-    "wrapup-codes": "Wrap-up outcomes",
-    "transfers-holds": "Transfers & holds",
-  };
   const openRow = (row) => {
     if (personal && row.work_state && !row.terminal_at) {
       const assigned = workload?.interactions.find(
@@ -346,6 +366,505 @@ export default function MultichannelDashboard({
   };
   const ServiceLevelSection = personal ? "section" : "details";
   const ServiceLevelHeading = personal ? "h3" : "summary";
+  const sections = data
+    ? {
+        channelTrend: !personal && (
+          <Card>
+            <CardContent className="p-5">
+              <div className="mb-5 flex items-center justify-between">
+                <h3 className="text-sm font-semibold">
+                  {tUi("Closed interactions by channel")}
+                </h3>
+                <Badge variant="outline">
+                  {data.scope.bucket === "hour" ? tUi("Hourly") : tUi("Daily")}
+                </Badge>
+              </div>
+              {trend.length ? (
+                <div className="h-80">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={trend}>
+                      <CartesianGrid
+                        vertical={false}
+                        strokeDasharray="3 3"
+                        opacity={0.25}
+                      />
+                      <XAxis
+                        dataKey="bucket"
+                        tick={{ fontSize: 10 }}
+                        tickFormatter={(v) =>
+                          data.scope.bucket === "hour"
+                            ? v.slice(11)
+                            : v.slice(5, 10)
+                        }
+                      />
+                      <YAxis
+                        allowDecimals={false}
+                        tick={{ fontSize: 10 }}
+                        width={35}
+                      />
+                      <Tooltip
+                        cursor={{
+                          fill: "var(--color-muted)",
+                          fillOpacity: 0.5,
+                        }}
+                        contentStyle={{
+                          background: "var(--color-popover)",
+                          color: "var(--color-popover-foreground)",
+                          borderColor: "var(--color-border)",
+                          borderRadius: 12,
+                          fontSize: 12,
+                        }}
+                      />
+                      <Legend
+                        iconType="circle"
+                        wrapperStyle={{ fontSize: 11 }}
+                      />
+                      {data.channels.map((row) => (
+                        <Bar
+                          key={row.channel}
+                          dataKey={row.channel}
+                          name={row.label}
+                          stackId="volume"
+                          fill={
+                            colors[channelDefinition(row.channel).tone] ||
+                            colors.slate
+                          }
+                          maxBarSize={40}
+                        />
+                      ))}
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              ) : (
+                <div className="grid h-60 place-items-center text-sm text-muted-foreground">
+                  {tUi("No closed interactions in this period.")}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        ),
+        breaches:
+          !personal &&
+          (data.breaches?.length ? (
+            <section className="space-y-3">
+              <h3 className="text-sm font-semibold">
+                {tUi("SLA attention · latest ")}
+                {data.breaches.length}
+                {tUi(" measurements")}
+              </h3>
+              <ReportTable
+                headers={[
+                  "Channel",
+                  "Customer",
+                  "Queue",
+                  "Status",
+                  "Deadline",
+                  "Evidence",
+                ]}
+              >
+                {data.breaches.map((row) => (
+                  <tr key={row.id}>
+                    <td className={td}>
+                      <InteractionChannel channel={row.channel} />
+                    </td>
+                    <td className={td}>
+                      {row.customer_address || tUi("Customer")}
+                    </td>
+                    <td className={td}>{row.queue_name || tUi("No queue")}</td>
+                    <td className={td}>
+                      <Badge variant="outline">
+                        {row.at_risk ? tUi("At risk") : row.state}
+                      </Badge>
+                    </td>
+                    <td className={td}>
+                      {new Date(row.deadline_at).toLocaleString(tUi.locale)}
+                    </td>
+                    <td className={td}>
+                      {
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          disabled={
+                            personal &&
+                            !row.terminal_at &&
+                            (!onOpenInteraction ||
+                              !workload?.interactions.some(
+                                (item) =>
+                                  item.id === row.work_item_id &&
+                                  !item.release_requested_at,
+                              ))
+                          }
+                          onClick={() => openRow(row)}
+                        >
+                          {personal && !row.terminal_at
+                            ? tUi("Open assigned work")
+                            : channelDefinition(row.channel).capabilities
+                                  .conversation
+                              ? tUi("Conversation")
+                              : tUi("Details")}
+                        </Button>
+                      }
+                    </td>
+                  </tr>
+                ))}
+              </ReportTable>
+            </section>
+          ) : (
+            <div className="space-y-3">
+              <h3 className="text-sm font-semibold">{tUi("SLA attention")}</h3>
+              <p className="text-sm text-muted-foreground">
+                {tUi("No SLA measurements require attention.")}
+              </p>
+            </div>
+          )),
+        capacity:
+          !personal &&
+          (workload ? (
+            <WorkloadCard workload={workload} />
+          ) : (
+            <p>{tUi("Capacity unavailable")}</p>
+          )),
+        agents: !personal && (
+          <section className="space-y-3">
+            <h3 className="text-sm font-semibold">
+              {tUi("Agent participation")}
+            </h3>
+            <ReportTable
+              headers={[
+                "Agent",
+                "Channel",
+                "Interactions",
+                "Completed",
+                "Transfers",
+              ]}
+              empty={!data.agents?.length}
+            >
+              {data.agents?.map((row, i) => (
+                <tr key={i}>
+                  <td className={td}>
+                    {[row.first_name, row.last_name]
+                      .filter(Boolean)
+                      .join(" ") ||
+                      row.username ||
+                      "—"}
+                  </td>
+                  <td className={td}>
+                    <InteractionChannel channel={row.channel} />
+                  </td>
+                  <td className={td}>{row.total}</td>
+                  <td className={td}>{row.completed}</td>
+                  <td className={td}>{row.transfers}</td>
+                </tr>
+              ))}
+            </ReportTable>
+          </section>
+        ),
+        working: personal && workload && (
+          <WorkloadCard
+            workload={workload}
+            personal
+            loading={initial}
+            channel={channel}
+            queueId={queueId}
+            onOpenInteraction={onOpenInteraction}
+          />
+        ),
+        sla: (
+          <Card data-testid="dashboard-service-level">
+            <CardContent className="p-5">
+              <div className="flex items-center gap-2 text-sm font-semibold">
+                <ShieldCheck className="size-4 text-emerald-600" />
+                {tUi("Service level")}
+              </div>
+              <div className="mt-5 text-4xl font-semibold tracking-tight">
+                {percent(data.sla.rate)}
+              </div>
+              <p className="mt-2 text-xs text-muted-foreground">
+                {tUi("Evaluated measurements: {value0}", {
+                  value0: data.sla.denominator,
+                })}
+              </p>
+              <div className="mt-5 grid grid-cols-2 gap-3 text-xs">
+                {[
+                  ["Within SLA", data.sla.met],
+                  ["Breached", data.sla.breached],
+                  ["Unserved", data.sla.unserved],
+                  ["Pending", data.sla.pending],
+                ].map(([label, value]) => (
+                  <div
+                    key={label}
+                    className="rounded-lg border bg-background/60 p-3"
+                  >
+                    <span className="text-muted-foreground">{tUi(label)}</span>
+                    <strong className="mt-1 block text-lg tabular-nums">
+                      {value}
+                    </strong>
+                  </div>
+                ))}
+              </div>
+              <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-2 text-[11px] text-muted-foreground">
+                {[
+                  ["At risk", data.sla.atRisk],
+                  ["Not configured", data.sla.not_configured],
+                  ["Disabled", data.sla.disabled],
+                  ["Excluded", data.sla.excluded],
+                  ["No historical rule", data.sla.unavailable],
+                ].map(([label, value]) => (
+                  <div key={label} className="flex justify-between gap-2">
+                    <dt>{tUi(label)}</dt>
+                    <dd className="font-medium text-foreground">
+                      {value ?? 0}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+              <p className="mt-4 text-[10px] leading-relaxed text-muted-foreground">
+                {tUi(
+                  "Met ÷ (met + breached + unserved). Pending and unconfigured measurements are excluded. Voice counts queue visits; messaging counts first replies.",
+                )}
+              </p>
+            </CardContent>
+          </Card>
+        ),
+        workforce: personal && data.workforce && (
+          <section className="space-y-3">
+            <h3 className="text-sm font-semibold">
+              {tUi("My workforce time · all channels")}
+            </h3>
+            <p className="text-[11px] text-muted-foreground">
+              {tUi(
+                "Elapsed presence and status time in the selected period, including the current interval. Concurrent interactions do not multiply these durations.",
+              )}
+            </p>
+            <div className="grid gap-3 sm:grid-cols-3">
+              {[
+                ["Logged in", data.workforce.agents[0]?.loggedInSeconds],
+                ["Available", data.workforce.agents[0]?.availableSeconds],
+                ["Break time", data.workforce.agents[0]?.breakSeconds],
+              ].map(([label, value]) => (
+                <Metric
+                  key={label}
+                  label={tUi(label)}
+                  value={duration(value)}
+                  detail={tUi("Global workforce time")}
+                />
+              ))}
+            </div>
+          </section>
+        ),
+        channels: (
+          <section className="space-y-3">
+            <h3 className="text-sm font-semibold">
+              {tUi("Channel performance")}
+            </h3>
+            <ReportTable
+              headers={[
+                "Channel",
+                "Received",
+                "Closed",
+                "Completed",
+                "Abandoned",
+                "Failed",
+                "Queue wait",
+                "Handling elapsed",
+                "Voice talk",
+                "Customer first response",
+                ...(personal ? ["My first response"] : []),
+                "Resolution",
+                "SLA",
+              ]}
+            >
+              {data.channels.map((row) => (
+                <tr key={row.channel}>
+                  <td className={td}>
+                    <InteractionChannel channel={row.channel} label />
+                  </td>
+                  {[
+                    "received",
+                    "closed",
+                    "completed",
+                    "abandoned",
+                    "failed",
+                  ].map((key) => (
+                    <td key={key} className={td}>
+                      {row[key]}
+                    </td>
+                  ))}
+                  {[
+                    "avgWaitSeconds",
+                    "avgHandlingSeconds",
+                    "avgTalkSeconds",
+                    "avgResponseSeconds",
+                    ...(personal ? ["avgAgentResponseSeconds"] : []),
+                    "avgResolutionSeconds",
+                  ].map((key) => (
+                    <td
+                      key={key}
+                      className={td}
+                      title={
+                        key === "avgResponseSeconds"
+                          ? tUi(
+                              "{value0} interactions with measured evidence",
+                              { value0: row.responseCoverage },
+                            )
+                          : undefined
+                      }
+                    >
+                      {duration(row[key])}
+                    </td>
+                  ))}
+                  <td className={td}>
+                    {percent(row.sla.rate)}
+                    <span className="mt-1 block text-[10px] text-muted-foreground">
+                      {row.sla.not_configured
+                        ? tUi("Not configured for some work")
+                        : row.sla.disabled
+                          ? tUi("Disabled for some work")
+                          : tUi("Measurements: {value0}", {
+                              value0: row.sla.denominator,
+                            })}
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </ReportTable>
+            <p className="text-[10px] text-muted-foreground">
+              {tUi(
+                "Durations are averages. Messaging handling is elapsed assignment time, including concurrent work; it is not talk time or occupancy. My first response measures each assignment until the agent’s first persisted reply or accepted email send.",
+              )}
+            </p>
+          </section>
+        ),
+        slaDetails: (
+          <ServiceLevelSection
+            className={personal ? "space-y-3" : "rounded-xl border bg-card p-4"}
+          >
+            <ServiceLevelHeading
+              className={`text-sm font-semibold ${personal ? "" : "cursor-pointer"}`}
+            >
+              {tUi("Service-level detail and trend")}
+            </ServiceLevelHeading>
+            <div className="mt-4 space-y-4">
+              <ReportTable
+                headers={[
+                  "Channel",
+                  "Evaluated",
+                  "Met",
+                  "Breached",
+                  "Unserved",
+                  "Avg lateness",
+                  "P95 lateness",
+                ]}
+              >
+                {data.channels.map((row) => (
+                  <tr key={row.channel}>
+                    <td className={td}>
+                      <InteractionChannel channel={row.channel} label />
+                    </td>
+                    {["denominator", "met", "breached", "unserved"].map(
+                      (key) => (
+                        <td key={key} className={td}>
+                          {row.sla[key]}
+                        </td>
+                      ),
+                    )}
+                    <td className={td}>
+                      {duration(row.sla.avgLatenessSeconds)}
+                    </td>
+                    <td className={td}>
+                      {duration(row.sla.p95LatenessSeconds)}
+                    </td>
+                  </tr>
+                ))}
+              </ReportTable>
+              <p className="text-[11px] text-muted-foreground">
+                {tUi(
+                  "Lateness covers breached measurements. Pending work is not counted as met. Each bucket uses the measurement start time.",
+                )}
+              </p>
+              <div className="max-h-80 overflow-y-auto">
+                <ReportTable
+                  headers={[
+                    "Channel",
+                    "Started",
+                    "Met",
+                    "Evaluated",
+                    "Attainment",
+                    "Breached",
+                    "Pending",
+                  ]}
+                  empty={!data.slaTrend?.length}
+                >
+                  {(data.slaTrend || []).map((row, i) => (
+                    <tr key={i}>
+                      <td className={td}>
+                        <InteractionChannel channel={row.channel} />
+                      </td>
+                      <td className={td}>{row.bucket}</td>
+                      <td className={td}>{row.met}</td>
+                      <td className={td}>{row.evaluated}</td>
+                      <td className={td}>
+                        {percent(
+                          row.evaluated
+                            ? (100 * row.met) / row.evaluated
+                            : null,
+                        )}
+                      </td>
+                      <td className={td}>{row.breached}</td>
+                      <td className={td}>{row.pending}</td>
+                    </tr>
+                  ))}
+                </ReportTable>
+              </div>
+            </div>
+          </ServiceLevelSection>
+        ),
+        queues: (
+          <section className="space-y-3">
+            <h3 className="text-sm font-semibold">
+              {tUi("Queue participation")}
+            </h3>
+            <ReportTable
+              headers={[
+                "Channel",
+                "Queue",
+                "Interactions",
+                "Completed",
+                "Abandoned",
+                "Failed",
+              ]}
+              empty={!data.queues.length}
+            >
+              {data.queues.map((row, i) => (
+                <tr key={i}>
+                  <td className={td}>
+                    <InteractionChannel channel={row.channel} />
+                  </td>
+                  <td className={td}>{row.queue_name}</td>
+                  {["total", "completed", "abandoned", "failed"].map((key) => (
+                    <td key={key} className={td}>
+                      {row[key]}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </ReportTable>
+            <p className="text-[10px] text-muted-foreground">
+              {tUi(
+                "A transferred interaction can participate in several queues. Global totals count it once.",
+              )}
+            </p>
+          </section>
+        ),
+      }
+    : {};
+  const updated = data
+    ? tUi("Updated {value0}", {
+        value0: new Date(data.timestamp).toLocaleTimeString(tUi.locale),
+      })
+    : error
+      ? tUi("Report unavailable")
+      : tUi("Loading report…");
   return (
     <div
       className={`space-y-4 ${className}`}
@@ -356,19 +875,25 @@ export default function MultichannelDashboard({
       }
     >
       {personal && (
-        <div>
-          <h2 className="text-2xl font-semibold tracking-tight">{tUi(reportTitles[report] || tUi("Interaction performance"))}</h2>
-          {personal && <p className="mt-2 max-w-2xl text-xs leading-relaxed text-muted-foreground">{tUi("Your participation across channels. SLA describes the customer’s experience, including waiting before assignment.")}</p>}
-        </div>
+        <p className="text-xs text-muted-foreground">
+          {tUi(
+            "Your participation across channels. SLA describes the customer’s experience, including waiting before assignment.",
+          )}
+        </p>
       )}
-      {personal && <AgentShiftSchedule />}
       <AnalyticsReportFilters
         channel={channel}
         onChannelChange={setChannel}
-        range={customFrom || customTo ? "custom" : { today: "1d", "7days": "7d", "30days": "30d" }[period]}
+        range={
+          customFrom || customTo
+            ? "custom"
+            : { today: "1d", "7days": "7d", "30days": "30d" }[period]
+        }
         onRangeChange={(value) => {
           if (value === "custom") {
-            const dates = quickCallHistoryDateRange({ today: 1, "7days": 7, "30days": 30 }[period] || 1);
+            const dates = quickCallHistoryDateRange(
+              { today: 1, "7days": 7, "30days": 30 }[period] || 1,
+            );
             setCustomFrom(dates.from);
             setCustomTo(dates.to);
           } else {
@@ -383,23 +908,32 @@ export default function MultichannelDashboard({
         onToChange={setCustomTo}
         onRefresh={load}
         loading={loading}
-        queueFilter={(
-          <select aria-label={tUi("Queue")} value={queueId} onChange={(event) => setQueueId(event.target.value)} className="h-10 max-w-48 rounded-lg border bg-background px-3 text-xs">
-            <option value="all">{tUi("All queues")}</option>
-            <option value="none">{tUi("No queue")}</option>
-            {data?.filters?.queues.map((queue) => <option key={queue.id} value={queue.id}>{queue.display_name || queue.name}</option>)}
-          </select>
-        )}
+        queueFilter={
+          <Select value={queueId} onValueChange={setQueueId}>
+            <SelectTrigger aria-label={tUi("Queue")} className="w-48">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">{tUi("All queues")}</SelectItem>
+              <SelectItem value="none">{tUi("No queue")}</SelectItem>
+              {data?.filters?.queues?.map((queue) => (
+                <SelectItem key={queue.id} value={queue.id}>
+                  {queue.display_name || queue.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        }
       />
       <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
-        <span>{tUi("Timezone: ")}{timezone || "…"}{tUi(" · Outcomes: closed in range · SLA: started in range")}</span>
         <span>
-          {data
-            ? tUi("Updated {value0}", { value0: new Date(data.timestamp).toLocaleTimeString(tUi.locale) })
-            : error
-              ? tUi("Report unavailable")
-              : tUi("Loading report…")}
+          {tUi("Timezone: ")}
+          {timezone || "…"}
+          {tUi(" · Outcomes: closed in range · SLA: started in range")}
         </span>
+        {updatedTarget && data
+          ? createPortal(<Badge variant="secondary">{updated}</Badge>, updatedTarget)
+          : <span>{updated}</span>}
       </div>
       {error && (
         <div
@@ -410,429 +944,79 @@ export default function MultichannelDashboard({
           {data ? tUi(" · Showing the last successful snapshot.") : ""}
         </div>
       )}
-      {(data || initial) && (!personal && report !== "overview" ? (
-        <SupervisorReportContent report={report} data={data} loading={initial} onPreview={openRow} />
+      {cards ? (
+        <PerformanceCards
+          scope={personal ? "agent" : "supervisor"}
+          cards={cards}
+          data={data}
+          sections={sections}
+          loading={initial}
+        />
       ) : (
-        <>
-          {personal && (workload || initial) && (
-            <WorkloadCard workload={workload} personal loading={initial} channel={channel} queueId={queueId} onOpenInteraction={onOpenInteraction} />
-          )}
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            <Metric
-              loading={initial}
-              icon={ArrowDownLeft}
-              tone="sky"
-              label={tUi("Received in range")}
-              value={totals?.received}
-              detail={tUi("Distinct interactions created")}
-            />
-            <Metric
-              loading={initial}
-              icon={CheckCheck}
-              tone="emerald"
-              label={tUi("Closed in range")}
-              value={totals?.closed}
-              detail={tUi("Completed, abandoned and failed")}
-            />
-            <Metric
-              loading={initial}
-              icon={Clock3}
-              tone="amber"
-              label={tUi("Waiting now")}
-              value={totals ? totals.waiting + totals.offered : null}
-              detail={tUi("Queued and offered interactions")}
-            />
-            <Metric
-              loading={initial}
-              icon={Activity}
-              tone="violet"
-              label={tUi("Handling now")}
-              value={totals?.active}
-              detail={tUi("Live interactions · all ages")}
-            />
-          </div>
-          {initial ? (
-            <div className="grid gap-4 lg:grid-cols-2">
-              <Skeleton className="h-64 rounded-2xl" />
-              <Skeleton className="h-64 rounded-2xl" />
+        (data || initial) &&
+        (report !== "overview" ? (
+          <SupervisorReportContent report={report}
+            data={data}
+            loading={initial}
+            onPreview={openRow}
+          />
+        ) : (
+          <>
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              <Metric
+                loading={initial}
+                icon={ArrowDownLeft}
+                tone="sky"
+                label={tUi("Received in range")}
+                value={totals?.received}
+                detail={tUi("Distinct interactions created")}
+              />
+              <Metric
+                loading={initial}
+                icon={CheckCheck}
+                tone="emerald"
+                label={tUi("Closed in range")}
+                value={totals?.closed}
+                detail={tUi("Completed, abandoned and failed")}
+              />
+              <Metric
+                loading={initial}
+                icon={Clock3}
+                tone="amber"
+                label={tUi("Waiting now")}
+                value={totals ? totals.waiting + totals.offered : null}
+                detail={tUi("Queued and offered interactions")}
+              />
+              <Metric
+                loading={initial}
+                icon={Activity}
+                tone="violet"
+                label={tUi("Handling now")}
+                value={totals?.active}
+                detail={tUi("Live interactions · all ages")}
+              />
             </div>
-          ) : (
-            <>
-              <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_330px]">
-                <Card>
-                  <CardContent className="p-5">
-                    <div className="mb-5 flex items-center justify-between">
-                      <h3 className="text-sm font-semibold">{tUi("Closed interactions by channel")}</h3>
-                      <Badge variant="outline">
-                        {data.scope.bucket === "hour" ? tUi("Hourly") : tUi("Daily")}
-                      </Badge>
-                    </div>
-                    {trend.length ? (
-                      <div className="h-80">
-                        <ResponsiveContainer width="100%" height="100%">
-                          <BarChart data={trend}>
-                            <CartesianGrid
-                              vertical={false}
-                              strokeDasharray="3 3"
-                              opacity={0.25}
-                            />
-                            <XAxis
-                              dataKey="bucket"
-                              tick={{ fontSize: 10 }}
-                              tickFormatter={(v) =>
-                                data.scope.bucket === "hour"
-                                  ? v.slice(11)
-                                  : v.slice(5, 10)
-                              }
-                            />
-                            <YAxis
-                              allowDecimals={false}
-                              tick={{ fontSize: 10 }}
-                              width={35}
-                            />
-                            <Tooltip
-                              cursor={{ fill: "var(--color-muted)", fillOpacity: 0.5 }}
-                              contentStyle={{
-                                background: "var(--color-popover)",
-                                color: "var(--color-popover-foreground)",
-                                borderColor: "var(--color-border)",
-                                borderRadius: 12,
-                                fontSize: 12,
-                              }}
-                            />
-                            <Legend
-                              iconType="circle"
-                              wrapperStyle={{ fontSize: 11 }}
-                            />
-                            {data.channels.map((row) => (
-                              <Bar
-                                key={row.channel}
-                                dataKey={row.channel}
-                                name={row.label}
-                                stackId="volume"
-                                fill={
-                                  colors[channelDefinition(row.channel).tone] ||
-                                  colors.slate
-                                }
-                                maxBarSize={40}
-                              />
-                            ))}
-                          </BarChart>
-                        </ResponsiveContainer>
-                      </div>
-                    ) : (
-                      <div className="grid h-60 place-items-center text-sm text-muted-foreground">{tUi("No closed interactions in this period.")}</div>
-                    )}
-                  </CardContent>
-                </Card>
-                <Card data-testid="dashboard-service-level">
-                  <CardContent className="p-5">
-                    <div className="flex items-center gap-2 text-sm font-semibold">
-                      <ShieldCheck className="size-4 text-emerald-600" />{tUi("Service level")}</div>
-                    <div className="mt-5 text-4xl font-semibold tracking-tight">
-                      {percent(data.sla.rate)}
-                    </div>
-                    <p className="mt-2 text-xs text-muted-foreground">
-                      {tUi("Evaluated measurements: {value0}", { value0: data.sla.denominator })}</p>
-                    <div className="mt-5 grid grid-cols-2 gap-3 text-xs">
-                      {[
-                        ["Within SLA", data.sla.met],
-                        ["Breached", data.sla.breached],
-                        ["Unserved", data.sla.unserved],
-                        ["Pending", data.sla.pending],
-                      ].map(([label, value]) => (
-                        <div
-                          key={label}
-                          className="rounded-lg border bg-background/60 p-3"
-                        >
-                          <span className="text-muted-foreground">{tUi(label)}</span>
-                          <strong className="mt-1 block text-lg tabular-nums">
-                            {value}
-                          </strong>
-                        </div>
-                      ))}
-                    </div>
-                    <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-2 text-[11px] text-muted-foreground">
-                      {[
-                        ["At risk", data.sla.atRisk],
-                        ["Not configured", data.sla.not_configured],
-                        ["Disabled", data.sla.disabled],
-                        ["Excluded", data.sla.excluded],
-                        ["No historical rule", data.sla.unavailable],
-                      ].map(([label, value]) => (
-                        <div key={label} className="flex justify-between gap-2">
-                          <dt>{tUi(label)}</dt>
-                          <dd className="font-medium text-foreground">
-                            {value ?? 0}
-                          </dd>
-                        </div>
-                      ))}
-                    </dl>
-                    <p className="mt-4 text-[10px] leading-relaxed text-muted-foreground">{tUi("Met ÷ (met + breached + unserved). Pending and unconfigured measurements are excluded. Voice counts queue visits; messaging counts first replies.")}</p>
-                  </CardContent>
-                </Card>
+            {initial ? (
+              <div className="grid gap-4 lg:grid-cols-2">
+                <Skeleton className="h-64 rounded-2xl" />
+                <Skeleton className="h-64 rounded-2xl" />
               </div>
-              {personal && data.workforce && (
-                <section className="space-y-3">
-                  <h3 className="text-sm font-semibold">{tUi("My workforce time · all channels")}</h3>
-                  <p className="text-[11px] text-muted-foreground">{tUi("Elapsed presence and status time in the selected period, including the current interval. Concurrent interactions do not multiply these durations.")}</p>
-                  <div className="grid gap-3 sm:grid-cols-3">
-                    {[
-                      ["Logged in", data.workforce.agents[0]?.loggedInSeconds],
-                      ["Available", data.workforce.agents[0]?.availableSeconds],
-                      ["Break time", data.workforce.agents[0]?.breakSeconds],
-                    ].map(([label, value]) => (
-                      <Metric
-                        key={label}
-                        label={tUi(label)}
-                        value={duration(value)}
-                        detail={tUi("Global workforce time")}
-                      />
-                    ))}
-                  </div>
-                </section>
-              )}
-              <section className="space-y-3">
-                <h3 className="text-sm font-semibold">{tUi("Channel performance")}</h3>
-                <ReportTable
-                  headers={[
-                    "Channel",
-                    "Received",
-                    "Closed",
-                    "Completed",
-                    "Abandoned",
-                    "Failed",
-                    "Queue wait",
-                    "Handling elapsed",
-                    "Voice talk",
-                    "Customer first response",
-                    ...(personal ? ["My first response"] : []),
-                    "Resolution",
-                    "SLA",
-                  ]}
-                >
-                  {data.channels.map((row) => (
-                    <tr key={row.channel}>
-                      <td className={td}>
-                        <InteractionChannel channel={row.channel} label />
-                      </td>
-                      {[
-                        "received",
-                        "closed",
-                        "completed",
-                        "abandoned",
-                        "failed",
-                      ].map((key) => (
-                        <td key={key} className={td}>
-                          {row[key]}
-                        </td>
-                      ))}
-                      {[
-                        "avgWaitSeconds",
-                        "avgHandlingSeconds",
-                        "avgTalkSeconds",
-                        "avgResponseSeconds",
-                        ...(personal ? ["avgAgentResponseSeconds"] : []),
-                        "avgResolutionSeconds",
-                      ].map((key) => (
-                        <td
-                          key={key}
-                          className={td}
-                          title={
-                            key === "avgResponseSeconds"
-                              ? tUi("{value0} interactions with measured evidence", { value0: row.responseCoverage })
-                              : undefined
-                          }
-                        >
-                          {duration(row[key])}
-                        </td>
-                      ))}
-                      <td className={td}>
-                        {percent(row.sla.rate)}
-                        <span className="mt-1 block text-[10px] text-muted-foreground">
-                          {row.sla.not_configured
-                            ? tUi("Not configured for some work")
-                            : row.sla.disabled
-                              ? tUi("Disabled for some work")
-                              : tUi("Measurements: {value0}", { value0: row.sla.denominator })}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-                </ReportTable>
-                <p className="text-[10px] text-muted-foreground">{tUi("Durations are averages. Messaging handling is elapsed assignment time, including concurrent work; it is not talk time or occupancy. My first response measures each assignment until the agent’s first persisted reply or accepted email send.")}</p>
-              </section>
-              <ServiceLevelSection className={personal ? "space-y-3" : "rounded-xl border bg-card p-4"}>
-                <ServiceLevelHeading className={`text-sm font-semibold ${personal ? "" : "cursor-pointer"}`}>{tUi("Service-level detail and trend")}</ServiceLevelHeading>
-                <div className="mt-4 space-y-4">
-                  <ReportTable
-                    headers={[
-                      "Channel",
-                      "Evaluated",
-                      "Met",
-                      "Breached",
-                      "Unserved",
-                      "Avg lateness",
-                      "P95 lateness",
-                    ]}
-                  >
-                    {data.channels.map((row) => (
-                      <tr key={row.channel}>
-                        <td className={td}>
-                          <InteractionChannel channel={row.channel} label />
-                        </td>
-                        {["denominator", "met", "breached", "unserved"].map(
-                          (key) => (
-                            <td key={key} className={td}>
-                              {row.sla[key]}
-                            </td>
-                          ),
-                        )}
-                        <td className={td}>
-                          {duration(row.sla.avgLatenessSeconds)}
-                        </td>
-                        <td className={td}>
-                          {duration(row.sla.p95LatenessSeconds)}
-                        </td>
-                      </tr>
-                    ))}
-                  </ReportTable>
-                  <p className="text-[11px] text-muted-foreground">{tUi("Lateness covers breached measurements. Pending work is not counted as met. Each bucket uses the measurement start time.")}</p>
-                  <div className="max-h-80 overflow-y-auto">
-                    <ReportTable
-                      headers={[
-                        "Channel",
-                        "Started",
-                        "Met",
-                        "Evaluated",
-                        "Attainment",
-                        "Breached",
-                        "Pending",
-                      ]}
-                      empty={!data.slaTrend?.length}
-                    >
-                      {(data.slaTrend || []).map((row, i) => (
-                        <tr key={i}>
-                          <td className={td}>
-                            <InteractionChannel channel={row.channel} />
-                          </td>
-                          <td className={td}>{row.bucket}</td>
-                          <td className={td}>{row.met}</td>
-                          <td className={td}>{row.evaluated}</td>
-                          <td className={td}>
-                            {percent(
-                              row.evaluated
-                                ? (100 * row.met) / row.evaluated
-                                : null,
-                            )}
-                          </td>
-                          <td className={td}>{row.breached}</td>
-                          <td className={td}>{row.pending}</td>
-                        </tr>
-                      ))}
-                    </ReportTable>
-                  </div>
+            ) : (
+              <>
+                <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_330px]">
+                  {sections.channelTrend}
+                  {sections.sla}
                 </div>
-              </ServiceLevelSection>
-              {!personal && workload && <WorkloadCard workload={workload} />}
-              {report === "overview" && (
-                <section className="space-y-3">
-                  <h3 className="text-sm font-semibold">{tUi("Queue participation")}</h3>
-                  <ReportTable
-                    headers={[
-                      "Channel",
-                      "Queue",
-                      "Interactions",
-                      "Completed",
-                      "Abandoned",
-                      "Failed",
-                    ]}
-                    empty={!data.queues.length}
-                  >
-                    {data.queues.map((row, i) => (
-                      <tr key={i}>
-                        <td className={td}>
-                          <InteractionChannel channel={row.channel} />
-                        </td>
-                        <td className={td}>{row.queue_name}</td>
-                        {["total", "completed", "abandoned", "failed"].map(
-                          (key) => (
-                            <td key={key} className={td}>
-                              {row[key]}
-                            </td>
-                          ),
-                        )}
-                      </tr>
-                    ))}
-                  </ReportTable>
-                  <p className="text-[10px] text-muted-foreground">{tUi("A transferred interaction can participate in several queues. Global totals count it once.")}</p>
-                </section>
-              )}
-              {!personal && !!data.breaches.length && (
-                <section className="space-y-3">
-                  <h3 className="text-sm font-semibold">{tUi("SLA attention · latest ")}{data.breaches.length}{tUi(" measurements")}</h3>
-                  <ReportTable
-                    headers={[
-                      "Channel",
-                      "Customer",
-                      "Queue",
-                      "Status",
-                      "Deadline",
-                      "Evidence",
-                    ]}
-                  >
-                    {data.breaches.map((row) => (
-                      <tr key={row.id}>
-                        <td className={td}>
-                          <InteractionChannel channel={row.channel} />
-                        </td>
-                        <td className={td}>
-                          {row.customer_address || tUi("Customer")}
-                        </td>
-                        <td className={td}>{row.queue_name || tUi("No queue")}</td>
-                        <td className={td}>
-                          <Badge variant="outline">
-                            {row.at_risk ? tUi("At risk") : row.state}
-                          </Badge>
-                        </td>
-                        <td className={td}>
-                          {new Date(row.deadline_at).toLocaleString(tUi.locale)}
-                        </td>
-                        <td className={td}>
-                          {
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              disabled={
-                                personal &&
-                                !row.terminal_at &&
-                                (!onOpenInteraction ||
-                                  !workload?.interactions.some(
-                                    (item) =>
-                                      item.id === row.work_item_id &&
-                                      !item.release_requested_at,
-                                  ))
-                              }
-                              onClick={() => openRow(row)}
-                            >
-                              {personal && !row.terminal_at
-                                ? tUi("Open assigned work")
-                                : channelDefinition(row.channel).capabilities
-                                      .conversation
-                                  ? tUi("Conversation")
-                                  : tUi("Details")}
-                            </Button>
-                          }
-                        </td>
-                      </tr>
-                    ))}
-                  </ReportTable>
-                </section>
-              )}
-            </>
-          )}
-        </>
-      ))}
+                {sections.channels}
+                {sections.slaDetails}
+                {sections.capacity}
+                {sections.queues}
+                {!personal && !!data.breaches.length && sections.breaches}
+              </>
+            )}
+          </>
+        ))
+      )}
       <InteractionRecordPreview
         interaction={selectedRecord}
         onOpenChange={(open) => {

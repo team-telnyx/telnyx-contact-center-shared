@@ -170,8 +170,8 @@ describe("hardphone bridge product integration", () => {
     const page = await file("app/(portal)/admin/phones-provisioning/page.jsx");
     assert.match(page, /setInterval\(\(\) => refresh\(false, \{ silent: true, includeAvailablePhoneNumbers: false \}\), 10000\)/);
     assert.match(page, /resetting the draft on every\s*\/\/ refresh would wipe unsaved edits in Context Settings/);
-    assert.match(page, /\}, \[selectedPhoneId, hardphoneConfig\.userTimezone\]\);/);
-    assert.doesNotMatch(page, /\}, \[selectedPhone, hardphoneConfig\.userTimezone\]\);/);
+    assert.match(page, /useInputsChanged\(\[selectedPhoneId, hardphoneConfig\.userTimezone\]\)/);
+    assert.doesNotMatch(page, /useInputsChanged\(\[selectedPhone,/);
   });
 
   it("syncs Numbers menu SIP assignment back into hp_phones", async () => {

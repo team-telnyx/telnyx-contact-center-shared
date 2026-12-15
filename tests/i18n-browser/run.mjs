@@ -116,7 +116,16 @@ try {
     assert.equal(values[1],'Save'); assert.equal(values[5],'Available'); assert.equal(values[6],'Training'); assert.equal(values[7],'Campaigns (3)');
     const report = await page.$eval('[data-testid="report"]',e=>e.textContent);
     for (const source of ['1 day','7 days','30 days','Custom','Within SLA','Breached','Unserved','Pending','At risk','Not configured','Disabled','Excluded','No historical rule','Customer first response','Queue wait','Handling elapsed']) assert(report.includes(textOf(source)), `${id}: report ${source}`);
-    assert.equal(await page.$eval('[data-testid="report"] option[value="native-queue"]',e=>e.textContent),'Save');
+    const queueTrigger = '[data-testid="report"] [data-testid="analytics-report-filters"] [data-slot="select-trigger"]';
+    assert.equal(await page.$eval(queueTrigger, el => el.getAttribute('aria-label')), textOf('Queue'));
+    await page.focus(queueTrigger);
+    await page.keyboard.press('ArrowDown');
+    const queueOptions = '[data-slot="select-content"] [role="option"]';
+    await page.waitForSelector(queueOptions);
+    assert.deepEqual(await page.$$eval(queueOptions, els => els.map(el => el.textContent.trim())),
+      [textOf('All queues'), textOf('No queue'), 'Save'], id + ': keep the configured queue name unchanged');
+    await page.keyboard.press('Escape');
+    await page.waitForSelector(queueOptions, {hidden:true});
     await page.waitForSelector('[data-testid="agent-status"]:not([disabled])');
     await page.click('[data-testid="agent-status"]');
     await page.waitForSelector('[role="option"][data-status="Training"]');

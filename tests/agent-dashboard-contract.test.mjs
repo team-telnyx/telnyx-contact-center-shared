@@ -4,9 +4,9 @@ import { test } from 'node:test';
 const read=path=>readFileSync(path,'utf8');
 const dashboard=read('components/contact-center/MultichannelDashboard.jsx');
 const route=read('app/api/dashboard/stats/route.js');
-test('both personal dashboard entry points use the shared channel reporting view',()=>{
-  assert.match(read('components/contact-center/AgentDashboard.jsx'),/MultichannelDashboard personal/);
-  assert.match(dashboard,/My performance/);assert.match(dashboard,/AnalyticsReportFilters/);
+test('the agent desktop personal dashboard uses the shared channel reporting view',()=>{
+  assert.match(read('components/contact-center/AgentDashboard.jsx'),/MultichannelDashboard\s+personal/);
+  assert.match(read('components/contact-center/AgentDashboard.jsx'),/My performance/);assert.match(dashboard,/AnalyticsReportFilters/);
   assert.doesNotMatch(dashboard,/Calls handled|vs yesterday|label="Occupancy"/);
 });
 test('personal metrics distinguish customer response, agent response and global capacity',()=>{

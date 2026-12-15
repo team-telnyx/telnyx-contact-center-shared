@@ -1,10 +1,11 @@
 "use client";
-import { useCallback,useEffect,useRef,useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 const accepted=new Set(['accepted','sent','delivered','scheduled','deferred','bounced']);
 export default function useEmailDrafts(endpoint,{canEdit,onChanged}) {
-  const requests=useRef(0),appliedRequest=useRef(0),epoch=useRef(0),closed=useRef(new Set()),records=useRef(new Map()),mounted=useRef(true),initialized=useRef(false),detailRef=useRef(null),editableRef=useRef(canEdit);
-  editableRef.current=canEdit;
+  const [initialized,setInitialized]=useState(false);
+  const requests=useRef(0),appliedRequest=useRef(0),epoch=useRef(0),closed=useRef(new Set()),records=useRef(new Map()),mounted=useRef(true),detailRef=useRef(null),editableRef=useRef(canEdit);
+  useLayoutEffect(() => { editableRef.current=canEdit; });
   const [drafts,setDrafts]=useState([]),[detail,setDetail]=useState(null),[error,setError]=useState('');
   const publish=useCallback(()=>{if(mounted.current)setDrafts([...records.current.values()].map(row=>({...row})));},[]);
   const refresh=useCallback(async()=>{
@@ -33,7 +34,7 @@ export default function useEmailDrafts(endpoint,{canEdit,onChanged}) {
         }
         if(message&&message.status==='ambiguous')row.error='The send outcome is uncertain. Waiting for delivery evidence; do not send another copy.';
       }
-      initialized.current=true;publish();return data;
+      setInitialized(true);publish();return data;
     }catch(e){if(mounted.current)setError(e.message);}
   },[endpoint,publish]);
   const persist=useCallback((row,discard=false)=>{
@@ -95,5 +96,5 @@ export default function useEmailDrafts(endpoint,{canEdit,onChanged}) {
       for(const row of currentRecords.values()){clearTimeout(row.timer);if(editableRef.current&&row.dirty&&!row.pending&&!row.submittedMessageId)void persist(row).catch(()=>{});}
     };
   },[refresh,persist]);
-  return {detail,drafts,error,change,create,discard,reload,send,refresh,loading:!initialized.current};
+  return {detail,drafts,error,change,create,discard,reload,send,refresh,loading:!initialized};
 }

@@ -25,10 +25,10 @@ async function GET_handler(request, _context, authz) {
     const scope = await resolveReportingScope(db, params, authz.scope);
     const report = await readInteractionReport(db, scope, section);
     if (!mobilePaging(params)) {
-    report.workload = await readLiveWorkload(db, scope.agentId);
+    report.workload = await readLiveWorkload(db, scope.agentId, authz.scope);
     if (authz.scope.restricted) {
       report.workload.interactions = report.workload.interactions.filter((item) =>
-        interactionInScope(authz.scope, { channel: item.channel, queueIds: [item.queue_id], agentIds: [item.agent_id] }));
+        interactionInScope(authz.scope, { channel: item.channel, queueIds: [item.queue_id], agentIds: [scope.agentId] }));
     }
     }
     const queueVals = [];

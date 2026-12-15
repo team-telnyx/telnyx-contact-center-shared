@@ -1,4 +1,5 @@
 "use client";
+import { useInputsChanged } from "../../hooks/use-inputs-changed";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
@@ -185,7 +186,7 @@ export default function DialNodeEditor({
   const [transcriptionExpanded, setTranscriptionExpanded] = useState(false);
 
   // Sync state from config changes
-  useEffect(() => {
+  if (useInputsChanged([JSON.stringify(config)])) {
     if (config.to !== undefined) setTo(config.to);
     if (config.from !== undefined) setFrom(config.from);
     if (config.from_display_name !== undefined)
@@ -267,7 +268,7 @@ export default function DialNodeEditor({
       setTranscriptionEngineConfig(config.transcription_engine_config);
     if (config.transcription_tracks !== undefined)
       setTranscriptionTracks(config.transcription_tracks);
-  }, [config]);
+  }
 
   const buildConfig = (
     updatedSipHeaders = null,

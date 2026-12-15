@@ -1,4 +1,5 @@
 "use client";
+import { useInputsChanged } from "../../hooks/use-inputs-changed";
 import { SpeechLanguageSelect } from "@/components/speech/SpeechLanguageSelect";
 import { TranscriptionCatalogFields, useTranscriptionCatalog } from "@/components/speech/TranscriptionModelSelect";
 import { SpeechCatalogSelect, SpeechSelectContent } from "@/components/speech/SpeechCatalogSelect";
@@ -177,11 +178,13 @@ export default function StreamingStartNodeEditor({
   const [provider, setProvider] = useState(initialProvider);
   const [chosenSttModel, setTelnyxSttModel] = useState(initialTelnyxSttModel);
   const telnyxSttModel = chosenSttModel || DEFAULT_TELNYX_STT_MODEL;
-  const [streamUrlError, setStreamUrlError] = useState(null);
+
   const [wsBaseUrl, setWsBaseUrl] = useState(null);
   const [advancedOpen, setAdvancedOpen] = useState(false);
 
   const isCustom = provider === "custom";
+  const streamUrlValidation = isCustom && config.stream_url ? validateWebSocketUrl(config.stream_url) : null;
+  const streamUrlError = streamUrlValidation?.error || null;
   const isOpenAI = provider === "openai-realtime";
   const isGemini = provider === "google-gemini";
   const providerConfig =
@@ -250,14 +253,7 @@ export default function StreamingStartNodeEditor({
 
   // Update configuration when provider changes
   useEffect(() => {
-    if (isCustom) {
-      if (config.stream_url) {
-        const validation = validateWebSocketUrl(config.stream_url);
-        setStreamUrlError(validation.valid ? null : validation.error);
-      }
-      return;
-    }
-
+    if (isCustom) return;
     const selectedProviderConfig =
       provider === "telnyx-stt"
         ? streamProviders[telnyxSttModel]
@@ -266,7 +262,6 @@ export default function StreamingStartNodeEditor({
 
     if (isTelnyxStt) {
       const streamUrl = getWebSocketUrl("telnyx-stt");
-      const validation = validateWebSocketUrl(streamUrl);
       const newConfig = {
         ...config,
         ai_streaming_provider: "telnyx-stt",
@@ -278,13 +273,10 @@ export default function StreamingStartNodeEditor({
         stream_url: streamUrl,
         ...selectedProviderConfig.telnyx,
       };
-      setStreamUrlError(validation.valid ? null : validation.error);
       onChange?.(newConfig);
     } else {
       const wsProvider = isGemini ? "google" : "openai";
       const streamUrl = getWebSocketUrl(wsProvider);
-      const validation = validateWebSocketUrl(streamUrl);
-      setStreamUrlError(validation.valid ? null : validation.error);
       const newConfig = {
         ...config,
         ai_streaming_provider: provider,
@@ -295,19 +287,7 @@ export default function StreamingStartNodeEditor({
     }
   }, [provider, telnyxSttModel, wsBaseUrl]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Validate stream URL
-  useEffect(() => {
-    if (config.stream_url && isCustom) {
-      const validation = validateWebSocketUrl(config.stream_url);
-      setStreamUrlError(validation.valid ? null : validation.error);
-    } else {
-      setStreamUrlError(null);
-    }
-  }, [config.stream_url, isCustom]);
-
-  // Sync provider from config
-  useEffect(() => {
-    if (!config.ai_streaming_provider) return;
+  if (useInputsChanged([config.ai_streaming_provider, config.telnyx_stt_model]) && config.ai_streaming_provider) {
     const nextProvider =
       config.ai_streaming_provider === "telnyx-stt" ||
       streamProviders[config.ai_streaming_provider]?.type === "telnyx-stt"
@@ -322,7 +302,7 @@ export default function StreamingStartNodeEditor({
     if (nextProvider === "telnyx-stt" && nextModel !== telnyxSttModel) {
       setTelnyxSttModel(nextModel);
     }
-  }, [config.ai_streaming_provider, config.telnyx_stt_model]); // eslint-disable-line react-hooks/exhaustive-deps
+  }
 
   const handleProviderChange = (newProvider) => {
     setProvider(newProvider);
@@ -361,10 +341,6 @@ export default function StreamingStartNodeEditor({
 
   const handleFieldChange = (field, value) => {
     const newConfig = { ...config, [field]: value };
-    if (field === "stream_url" && isCustom) {
-      const validation = validateWebSocketUrl(value);
-      setStreamUrlError(validation.valid ? null : validation.error);
-    }
     onChange?.(newConfig);
   };
 

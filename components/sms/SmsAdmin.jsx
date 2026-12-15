@@ -1,4 +1,5 @@
 "use client";
+import { scheduleLoad } from "../../lib/schedule-load.mjs";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 import { useCallback,useEffect,useRef,useState } from 'react';
@@ -73,7 +74,7 @@ const sectionFromLocation=()=>{try{const value=new URLSearchParams(window.locati
 export default function SmsAdmin({initialSection='numbers'}){
   const tUi = useUiText();
   const [tab,setTab]=useState(()=>SMS_SECTIONS.some(section=>section.id===initialSection)?initialSection:'numbers'),[overview,setOverview]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
-  useEffect(()=>{const fromQuery=sectionFromLocation();if(fromQuery)setTab(fromQuery);},[]);
+  useEffect(() => scheduleLoad(()=>{const fromQuery=sectionFromLocation();if(fromQuery)setTab(fromQuery);}),[]);
   const [inventory,setInventory]=useState([]),[profiles,setProfiles]=useState([]),[inventoryError,setInventoryError]=useState('');
   const [mapping,setMapping]=useState(null),[profileChoice,setProfileChoice]=useState(''),[newProfileName,setNewProfileName]=useState('Contact Center');
   const [deliveries,setDeliveries]=useState([]),[optOuts,setOptOuts]=useState([]),[copilot,setCopilot]=useState(null);
@@ -92,7 +93,7 @@ export default function SmsAdmin({initialSection='numbers'}){
       if(summary.status==='rejected')throw summary.reason;
     }finally{if(revision===refreshRevision.current){setOverviewLoading(false);setInventoryLoading(false);}}
   },[]);
-  useEffect(()=>{void refresh().catch(e=>setError(e.message));},[refresh]);
+  useEffect(() => scheduleLoad(()=>{void refresh().catch(e=>setError(e.message));}),[refresh]);
   const loadTab=useCallback(async()=>{
     const revision=++loadRevision.current;setError('');
     if(tab!=='delivery')return;
@@ -104,7 +105,7 @@ export default function SmsAdmin({initialSection='numbers'}){
     }catch(error){if(revision===loadRevision.current)throw error;}
     finally{if(revision===loadRevision.current)setResourceLoading(false);}
   },[tab]);
-  useEffect(()=>{void loadTab().catch(e=>setError(e.message));},[loadTab,resourceRevision]);
+  useEffect(() => scheduleLoad(()=>{void loadTab().catch(e=>setError(e.message));}),[loadTab,resourceRevision]);
   async function action(body){
     setBusy(true);setError('');
     try{

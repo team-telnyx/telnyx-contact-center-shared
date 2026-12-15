@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useLayoutEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { VoiceAssistantInvite } from "../../components/contact-center/VoiceAssistantInvite";
 import { adoptStationRegistration } from "../../lib/telephony/endpoint-client";
@@ -46,7 +46,7 @@ window.fetch = async (url, options = {}) => {
   return Response.json({ ok: true, invite: fixture.invite }, { status: 202 });
 };
 function Fixture() {
-  const [id, setId] = useState("call-1"); fixture.switchInteraction = setId;
+  const [id, setId] = useState("call-1"); useLayoutEffect(() => { fixture.switchInteraction = setId; }, []);
   return <main className="m-6 rounded-xl border bg-card p-5 text-card-foreground">
     <h1 className="mb-4 text-lg font-semibold">Interaction Details</h1>
     <VoiceAssistantInvite interactionId={id} />

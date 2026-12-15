@@ -92,7 +92,6 @@ export async function findCertificatesForDomain({
   // sequential calls keep az CLI's own auth-token cache from being hammered
   // concurrently, mirroring findCertificateInOtherRegions' loop style.
   for (const { name } of certs) {
-    // eslint-disable-next-line no-await-in-loop -- intentional, see above.
     const described = await describeCertificate({ vaultName, name, execImpl }).catch(() => null);
     if (!described || !described.enabled) continue;
     if (new Date(described.validTo).getTime() <= Date.now()) continue;

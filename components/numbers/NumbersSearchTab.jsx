@@ -1,8 +1,9 @@
 "use client";
+import { scheduleLoad } from "../../lib/schedule-load.mjs";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
-import { Fragment, useState, useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -127,29 +128,6 @@ export default function NumbersSearchTab() {
   const [regionSearchQuery, setRegionSearchQuery] = useState("");
 
   // Load area codes when search_by changes to area_code
-  useEffect(() => {
-    if (searchParams.search_by === "area_code") {
-      loadAreaCodes();
-    }
-  }, [searchParams.search_by]);
-
-  // Load regions with debounce when user types
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      if (
-        searchParams.search_by === "city_region" &&
-        regionSearchQuery.length >= 3
-      ) {
-        loadRegions(regionSearchQuery);
-      } else if (regionSearchQuery.length < 3) {
-        setRegions([]);
-      }
-    }, 300); // Debounce
-
-    return () => clearTimeout(timer);
-  }, [regionSearchQuery, searchParams.search_by]);
-
-  // Load area codes from new endpoint
   async function loadAreaCodes() {
     setLoadingAreaCodes(true);
     try {
@@ -165,7 +143,13 @@ export default function NumbersSearchTab() {
     }
   }
 
-  // Load regions via typeahead
+  useEffect(() => scheduleLoad(() => {
+    if (searchParams.search_by === "area_code") {
+      loadAreaCodes();
+    }
+  }), [searchParams.search_by]);
+
+  // Load regions with debounce when user types
   async function loadRegions(query) {
     if (!query || query.length < 3) {
       setRegions([]);
@@ -214,6 +198,25 @@ export default function NumbersSearchTab() {
       setLoadingRegions(false);
     }
   }
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (
+        searchParams.search_by === "city_region" &&
+        regionSearchQuery.length >= 3
+      ) {
+        loadRegions(regionSearchQuery);
+      } else if (regionSearchQuery.length < 3) {
+        setRegions([]);
+      }
+    }, 300); // Debounce
+
+    return () => clearTimeout(timer);
+  }, [regionSearchQuery, searchParams.search_by]);
+
+  // Load area codes from new endpoint
+
+  // Load regions via typeahead
 
   async function handleSearch() {
     setLoading(true);

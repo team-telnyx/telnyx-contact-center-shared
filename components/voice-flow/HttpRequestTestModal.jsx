@@ -1,8 +1,9 @@
 "use client";
+import { useInputsChanged } from "../../hooks/use-inputs-changed";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -94,7 +95,7 @@ export default function HttpRequestTestModal({
   const usedVariables = extractUsedVariables();
 
   // Initialize test variables with empty values
-  useEffect(() => {
+  if (useInputsChanged([open, JSON.stringify(usedVariables)])) {
     if (open && usedVariables.length > 0) {
       const initialVars = {};
       usedVariables.forEach((varName) => {
@@ -106,7 +107,7 @@ export default function HttpRequestTestModal({
         setTestVariables((prev) => ({ ...prev, ...initialVars }));
       }
     }
-  }, [open, usedVariables]);
+  }
 
   const handleVariableChange = (varName, value) => {
     setTestVariables((prev) => ({

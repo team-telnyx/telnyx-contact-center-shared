@@ -1,4 +1,5 @@
 "use client";
+import { scheduleLoad } from "../../lib/schedule-load.mjs";
 import { isBusinessIntent } from "@/lib/agent-assist/turn-analysis-config.mjs";
 import { operationalStatusLabel } from "@/lib/i18n/interaction-labels.mjs";
 import { transcriptSpeaker, transcriptSpeakerLabel } from "@/lib/agent-assist/transcription-speaker.mjs";
@@ -737,13 +738,13 @@ function ArticleViewer({
 
   // Auto-generate LLM response when transcription is selected and LLM is enabled
   // LLM can work with just transcription (article is optional)
-  useEffect(() => {
-    if (useLLM && transcription) {
+  useEffect(() => scheduleLoad(() => {
+    if (useLLM && transcription?.id) {
       generateLLMResponse();
     } else if (!useLLM) {
       setLlmResponse("");
     }
-  }, [useLLM, transcription?.id, generateLLMResponse]);
+  }), [useLLM, transcription?.id, generateLLMResponse]);
 
   const handleLLMToggle = (checked) => {
     setUseLLM(checked);

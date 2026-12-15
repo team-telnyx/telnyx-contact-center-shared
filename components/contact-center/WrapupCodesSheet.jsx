@@ -1,4 +1,5 @@
 "use client";
+import { useInputsChanged } from "../../hooks/use-inputs-changed";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 import { voiceFetch } from "@/lib/telephony/endpoint-client";
@@ -219,11 +220,11 @@ export default function WrapupCodesSheet({
   // (GlobalWrapupSheet), so a stale saveFailed would otherwise let the next
   // wrap-up be dismissed without dispositioning if the sheet reopens before
   // loadWrapupCodes runs (e.g. rapid back-to-back calls).
-  useEffect(() => {
+  if (useInputsChanged([open])) {
     if (!open) {
       setSaveFailed(false);
     }
-  }, [open]);
+  }
 
   async function sendWrapupEnd(nextStatus = null) {
     if (!interactionId) return;

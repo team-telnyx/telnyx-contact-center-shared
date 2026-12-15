@@ -1,5 +1,6 @@
 "use client";
 
+import { useInputsChanged } from "../hooks/use-inputs-changed";
 import {
   createContext,
   useCallback,
@@ -35,6 +36,9 @@ export function AIWidgetUIProvider({ children }) {
   const [authState, setAuthState] = useState(() =>
     client?.isAuthenticated ? "authenticated" : "idle"
   );
+  if (useInputsChanged([client])) {
+    setAuthState(client?.isAuthenticated ? "authenticated" : client?.isAuthenticating ? "authenticating" : "idle");
+  }
   const [connectionInfo, setConnectionInfo] = useState(null);
   const [error, setError] = useState(null);
   const [canRetryConnection, setCanRetryConnection] = useState(false);
@@ -81,9 +85,6 @@ export function AIWidgetUIProvider({ children }) {
     client.on("agent.connected", handleConnected);
     client.on("agent.disconnected", handleDisconnected);
     client.on("agent.error", handleError);
-
-    if (client.isAuthenticated) setAuthState("authenticated");
-    else if (client.isAuthenticating) setAuthState("authenticating");
 
     return () => {
       client.off("agent.login.started", handleLoginStarted);

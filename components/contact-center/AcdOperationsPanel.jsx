@@ -1,4 +1,5 @@
 "use client";
+import { scheduleLoad } from "../../lib/schedule-load.mjs";
 import { operationalStatusLabel } from "@/lib/i18n/interaction-labels.mjs";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
@@ -84,11 +85,11 @@ export function AcdOperationsPanel() {
     }
   }, [channel]);
 
-  useEffect(() => {
+  useEffect(() => scheduleLoad(() => {
     load();
     const timer = setInterval(load, 10000);
     return () => {clearInterval(timer);request.current?.abort();};
-  }, [load]);
+  }), [load]);
 
   async function recover(targetId, native = false) {
     setBusyTarget(targetId);

@@ -39,7 +39,7 @@ export default function MCPServersSection({ values, setValues }) {
   const [selectedServerId, setSelectedServerId] = useState("");
   const mcpServers = useMemo(
     () => (Array.isArray(values?.mcp_servers) ? values.mcp_servers : []),
-    [values?.mcp_servers]
+    [values]
   );
 
   useEffect(() => {

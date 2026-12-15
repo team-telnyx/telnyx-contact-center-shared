@@ -1,4 +1,5 @@
 "use client";
+import { scheduleLoad } from "../../lib/schedule-load.mjs";
 import { sourceText } from "@/lib/i18n/source-text.mjs";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
@@ -1228,7 +1229,7 @@ function WorkflowEditor({ values, setValues, assistantId }) {
     // Hydration must never mutate the saved graph. Layout is an explicit action.
     setNodes(current => hydrateWorkflowCanvasNodes(current, flow));
     setEdges(toReactFlowEdges(flow));
-  }, [flow?.start_node_id, flow?.nodes, flow?.edges, flow?._assistantDrafts, setValues, setNodes, setEdges]);
+  }, [flow, setNodes, setEdges]);
 
   const canvasReady = nodes.length > 0 && nodes.every(node => node.width && node.height);
 
@@ -1270,9 +1271,9 @@ function WorkflowEditor({ values, setValues, assistantId }) {
     }
   }, []);
 
-  useEffect(() => {
+  useEffect(() => scheduleLoad(() => {
     loadLibraryTools();
-  }, [loadLibraryTools]);
+  }), [loadLibraryTools]);
 
   const selectedNode = nodes.find((node) => node.id === selectedNodeId) || null;
   const selectedEdge = edges.find((edge) => edge.id === selectedEdgeId) || null;

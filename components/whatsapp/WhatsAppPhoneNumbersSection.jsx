@@ -1,4 +1,5 @@
 "use client";
+import { scheduleLoad } from "../../lib/schedule-load.mjs";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 import { useCallback,useEffect,useRef,useState } from 'react';
@@ -31,7 +32,7 @@ function PhoneNumberEditor({number,profiles,busy,setBusy,onChanged}){
     try{const data=await api({resource:'phone-number',phone:number.phoneNumber});setDetail(data);setForm(profileForm(data.profile));}
     catch(e){setError(e.message);}finally{setLoading(false);}
   },[number.phoneNumber]);
-  useEffect(()=>{void load();},[load]);
+  useEffect(() => scheduleLoad(()=>{void load();}),[load]);
   async function run(body,title){
     setBusy(true);setError('');
     try{const result=await api({},body);notify({title,variant:'success'});await load();onChanged?.();return result;}

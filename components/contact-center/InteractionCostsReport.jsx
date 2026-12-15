@@ -613,9 +613,9 @@ export default function InteractionCostsReport({
     <section className="flex h-full min-h-0 flex-col gap-3">
       <div className="shrink-0">{filters}</div>
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="mr-auto text-xl font-semibold">
+        <h2 className="mr-auto text-lg font-semibold">
           {tUi("Interaction costs")}
-        </h1>
+        </h2>
         <label className="text-sm">
           {tUi("Group by")}{" "}
           <select

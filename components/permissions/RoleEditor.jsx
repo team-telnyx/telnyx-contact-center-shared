@@ -1,4 +1,5 @@
 "use client";
+import { scheduleLoad } from "../../lib/schedule-load.mjs";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
@@ -94,7 +95,7 @@ export function RoleEditor({ roleKey }) {
   const [serverErrors, setServerErrors] = useState([]);
   const [tab, setTab] = useState("screens");
 
-  useEffect(() => {
+  useEffect(() => scheduleLoad(() => {
     if (isNew) return undefined;
     let cancelled = false;
     setLoading(true);
@@ -123,7 +124,7 @@ export function RoleEditor({ roleKey }) {
     return () => {
       cancelled = true;
     };
-  }, [roleKey, isNew]);
+  }), [roleKey, isNew]);
 
   const readOnly = Boolean(role?.isSystem);
   const anchors = useMemo(() => catalogue?.anchors || [], [catalogue]);

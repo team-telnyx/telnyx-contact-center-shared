@@ -1,4 +1,5 @@
 "use client";
+import { scheduleLoad } from "../../lib/schedule-load.mjs";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
@@ -87,13 +88,13 @@ export default function ChatInteractionDetail({interaction,onChanged,composeStor
       }
     }catch(reason){if(reason.name!=="AbortError")setError(reason.message);}
   },[endpoint,cacheKey]);
-  useEffect(()=>{
+  useEffect(() => scheduleLoad(()=>{
     void refresh();
     const timer=setInterval(()=>void refresh(),2000);
     window.addEventListener("contact-center:acd-state",refresh);
     window.addEventListener("contact-center:chat-changed",refresh);
     return()=>{clearInterval(timer);request.current?.abort();window.removeEventListener("contact-center:acd-state",refresh);window.removeEventListener("contact-center:chat-changed",refresh);};
-  },[refresh]);
+  }),[refresh]);
   useEffect(()=>{bottom.current?.scrollIntoView({block:"end"});},[detail?.messages.length]);
 
   const persistDraft=useCallback(async(value)=>{
@@ -239,7 +240,7 @@ export default function ChatInteractionDetail({interaction,onChanged,composeStor
           <Button variant="outline" size="sm" disabled={locked} onClick={()=>{setDraft(draftConflict.body);setDraftConflict(null);setError("");try{sessionStorage.removeItem(cacheKey);}catch{}}}>{tUi("Use saved draft")}</Button>
         </div>}
         <div className="min-h-0 flex-1 space-y-5 overflow-y-auto bg-muted/[0.16] px-4 py-5" aria-label={tUi("Conversation messages")} aria-live="polite">
-          <div className="flex items-center gap-3 text-[10px] text-muted-foreground"><span className="h-px flex-1 bg-border/60"/><span>{new Date(interaction.created_at||Date.now()).toLocaleDateString(tUi.locale,{day:"numeric",month:"long"})}</span><span className="h-px flex-1 bg-border/60"/></div>
+          <div className="flex items-center gap-3 text-[10px] text-muted-foreground"><span className="h-px flex-1 bg-border/60"/><span>{interaction.created_at && new Date(interaction.created_at).toLocaleDateString(tUi.locale,{day:"numeric",month:"long"})}</span><span className="h-px flex-1 bg-border/60"/></div>
           {!detail?!error&&<div role="status" aria-label={tUi("Loading conversation")} className="space-y-5">{[0,1,2].map(i=><div key={i} className={`flex items-end gap-2.5 ${i===1?"flex-row-reverse":""}`}><Skeleton className="size-8 shrink-0 rounded-xl"/><div className="w-3/4 space-y-2"><Skeleton className="h-3 w-24"/><Skeleton className="h-20 rounded-2xl"/></div></div>)}</div>:detail.messages.length===0?<div className="grid place-items-center gap-3 py-12 text-center text-muted-foreground"><MessageCircle className="size-8 opacity-40"/><p className="text-xs">{provider?tUi("No messages yet."):tUi("The visitor has opened a chat.")}</p></div>:detail.messages.map(message=><ChatMessageBubble key={message.id} message={message} customerName={customerName} onAskCopilot={text=>setCopilotSeed({text,id:crypto.randomUUID()})} onReact={whatsapp&&canReply&&!locked?react:undefined}/>)}
           {detail?.customerTyping&&<div className="flex items-center gap-2 text-[11px] text-muted-foreground"><span className="flex gap-1">{[0,1,2].map(i=><span key={i} className="size-1 rounded-full bg-teal-500 motion-safe:animate-pulse"/>)}</span>{customerName}{tUi(" is typing…")}</div>}<div ref={bottom}/>
         </div>

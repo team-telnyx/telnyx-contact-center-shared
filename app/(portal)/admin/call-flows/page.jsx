@@ -1,11 +1,12 @@
 "use client";
+import { scheduleLoad } from "../../../../lib/schedule-load.mjs";
 import {Tabs,TabsList,TabsTrigger} from "@/components/ui/tabs";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
 import { AdminPageHeader, AdminPageShell } from "@/components/contact-center/WorkspacePageLayout";
 import { AutomationsSectionPage } from "@/components/admin/AutomationsSectionNav";
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -69,7 +70,7 @@ export default function CallFlowsPage() {
   const assistantDestination = useAssistantEventDestinationConfirmation();
   const [kind,setKind]=useState("call");
   const [processOnly, setProcessOnly] = useState(false);
-  useEffect(()=>{const value=new URLSearchParams(window.location.search).get("kind");if(["app","call","process"].includes(value))setKind(value);},[]);
+  useEffect(() => scheduleLoad(()=>{const value=new URLSearchParams(window.location.search).get("kind");if(["app","call","process"].includes(value))setKind(value);}),[]);
   const [flows, setFlows] = useState([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -142,11 +143,12 @@ export default function CallFlowsPage() {
     }
   }
 
-  useEffect(() => {
+  const onLoadFlowsRequest = useEffectEvent(loadFlows);
+  useEffect(() => scheduleLoad(() => {
     if (isAuthorized) {
-      loadFlows();
+      onLoadFlowsRequest();
     }
-  }, [page, pageSize, filterName, isAuthorized,kind]);
+  }), [page, pageSize, filterName, isAuthorized,kind]);
 
   async function handleCreate() {
     try {

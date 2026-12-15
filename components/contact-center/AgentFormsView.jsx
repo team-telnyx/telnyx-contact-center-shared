@@ -94,32 +94,12 @@ export function AgentFormsView({
     return () => { cancelled = true; };
   }, [selectedId, selectedInteraction?.id]);
 
-  function objectOrEmpty(value) {
-    return value && typeof value === "object" && !Array.isArray(value) ? value : {};
-  }
-
-  function interactionFormData() {
-    const metadata = objectOrEmpty(selectedInteraction?.metadata);
-    const routingMetadata = objectOrEmpty(selectedInteraction?.routing_metadata || selectedInteraction?.routingMetadata);
-    const metadataClientState = objectOrEmpty(metadata.client_state || metadata.clientState);
-    const routingClientState = objectOrEmpty(routingMetadata.client_state || routingMetadata.clientState);
-    return objectOrEmpty(
-      routingMetadata.form_data ||
-      routingMetadata.formData ||
-      routingClientState.form_data ||
-      routingClientState.formData ||
-      metadataClientState.form_data ||
-      metadataClientState.formData ||
-      metadata.agent_assist_config?.form_data_resolved,
-    );
-  }
-
   const selectedForm = useMemo(() => forms.find((f) => f.id === selectedId), [forms, selectedId]);
 
   const rendererInitialValues = useMemo(() => {
     const base = renderData?.initialValues || {};
     if (!renderData?.form || !selectedId || !formIds.includes(selectedId)) return base;
-    const formData = interactionFormData();
+    const formData = interactionFormData(selectedInteraction);
     if (!Object.keys(formData).length) return base;
     const normalized = normalizeFormDefinition(renderData.form);
     const mapped = { ...base };
@@ -129,8 +109,7 @@ export function AgentFormsView({
       }
     }
     return mapped;
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [renderData?.form, renderData?.initialValues, selectedId, formIds.join(","), selectedInteraction?.id, selectedInteraction?.routing_metadata, selectedInteraction?.metadata]);
+  }, [renderData, selectedId, formIds, selectedInteraction]);
 
   function toastVariantForStatus(data) {
     const actionStatus = data?.dataAction?.status || data?.status;
@@ -193,4 +172,24 @@ export function AgentFormsView({
       {selectedForm && renderData ? <Card><CardContent className="p-4"><FormRenderer form={renderData.form} initialValues={rendererInitialValues} context={renderData.context} onSubmit={submit} submitting={submitting} /></CardContent></Card> : null}
     </div>
   </div>;
+}
+
+function objectOrEmpty(value) {
+  return value && typeof value === "object" && !Array.isArray(value) ? value : {};
+}
+
+function interactionFormData(selectedInteraction) {
+  const metadata = objectOrEmpty(selectedInteraction?.metadata);
+  const routingMetadata = objectOrEmpty(selectedInteraction?.routing_metadata || selectedInteraction?.routingMetadata);
+  const metadataClientState = objectOrEmpty(metadata.client_state || metadata.clientState);
+  const routingClientState = objectOrEmpty(routingMetadata.client_state || routingMetadata.clientState);
+  return objectOrEmpty(
+    routingMetadata.form_data ||
+    routingMetadata.formData ||
+    routingClientState.form_data ||
+    routingClientState.formData ||
+    metadataClientState.form_data ||
+    metadataClientState.formData ||
+    metadata.agent_assist_config?.form_data_resolved,
+  );
 }

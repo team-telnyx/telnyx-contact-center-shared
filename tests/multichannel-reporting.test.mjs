@@ -601,6 +601,7 @@ test("transfer attribution keeps queue durations and each agent reply scoped to 
   });
   const row = personal.channels.find((row) => row.channel === "chat");
   assert.equal(personal.totals.closed, 1);
+  assert.equal(personal.receivedTrend.reduce((sum, bucket) => sum + bucket.total, 0), personal.totals.received);
   assert.equal(row.avgHandlingSeconds, 20);
   assert.equal(row.avgAgentResponseSeconds, 8);
   const last = await readInteractionReport(pool, {
@@ -727,6 +728,32 @@ test("read snapshots perform no writes and revoked identities cannot read", asyn
     { status: 401 },
   );
 });
+test("dashboard SLA, agent participation and capacity respect the supervisor scope", async () => {
+  const q = "dashboard-allowed", other = "dashboard-excluded";
+  await seedQueue(pool, q, [agentId]);
+  await seedQueue(pool, other, [agentId]);
+  const kept = await work("chat", q);
+  const hidden = await work("chat", other);
+  for (const item of [kept, hidden]) {
+    await pool.query("UPDATE acd_sla_measurements SET started_at=now()-interval '100 seconds',deadline_at=now()-interval '10 seconds' WHERE work_item_id=$1", [item.id]);
+  }
+  const restriction = { restricted: true, queueIds: [q], teamAgentIds: [], agentIds: [], selfId: "dashboard-viewer" };
+  const report = await readInteractionReport(pool, {...scope, queueId: null, channel: "chat", restriction});
+  assert.deepEqual(report.breaches.map(row => row.work_item_id), [kept.id]);
+  assert.equal(report.sla.breached, 1);
+  assert.equal(report.slaTrend.reduce((sum,row) => sum + row.breached, 0), 1);
+  const load = await readLiveWorkload(pool, null, restriction);
+  assert.equal(load.agents.length, 0);
+  assert.equal(load.budget, 0);
+  await openSegment(pool, { workItemId: kept.id, kind: "agent", agentId, queueId: q });
+  await closeOpenSegment(pool, kept.id, { outcome: "completed" });
+  await pool.query("UPDATE acd_work_items SET state='completed',terminal_at=now() WHERE id=$1", [kept.id]);
+  const participation = await readInteractionReport(pool, { ...scope, queueId: q, restriction });
+  assert.equal(participation.agents.length, 0);
+  const included = await readInteractionReport(pool, { ...scope, queueId: q, restriction: { ...restriction, agentIds: [agentId] } });
+  assert.equal(included.agents[0].agent_id, agentId);
+});
+
 test("empty filtered SLA populations are unevaluated and no-queue work remains visible", async () => {
   const item = await work("email", null);
   await pool.query(

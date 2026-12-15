@@ -105,11 +105,9 @@ export async function waitForValidationRecords({
 } = {}) {
   const start = now();
   while (now() - start < timeoutMs) {
-    // eslint-disable-next-line no-await-in-loop -- intentional poll loop.
     const cert = await describeCertificate({ certificateArn, region, execImpl });
     const records = extractValidationRecords(cert);
     if (records.length > 0) return records;
-    // eslint-disable-next-line no-await-in-loop -- intentional poll loop.
     await sleep(intervalMs);
   }
   return [];
@@ -165,7 +163,6 @@ export async function waitForCertificateIssued({
   let lastStatus = null;
   while (now() - start < timeoutMs) {
     attempts += 1;
-    // eslint-disable-next-line no-await-in-loop -- intentional poll loop.
     const cert = await describeCertificate({ certificateArn, region, execImpl });
     lastStatus = cert?.Status || null;
     const elapsedMs = now() - start;
@@ -174,7 +171,6 @@ export async function waitForCertificateIssued({
     if (lastStatus === 'FAILED' || lastStatus === 'VALIDATION_TIMED_OUT') {
       return { issued: false, attempts, elapsedMs, status: lastStatus, terminal: true };
     }
-    // eslint-disable-next-line no-await-in-loop -- intentional poll loop.
     await sleep(intervalMs);
   }
   return { issued: false, attempts, elapsedMs: now() - start, status: lastStatus, terminal: false };
@@ -231,7 +227,6 @@ export async function findCertificateInOtherRegions({
   if (!domain) throw new Error('findCertificateInOtherRegions requires { domain }');
   const candidateRegions = (regions || []).filter((r) => r && r !== excludeRegion);
   for (const region of candidateRegions) {
-    // eslint-disable-next-line no-await-in-loop -- sequential probe across a short, fixed region list; simplicity over parallelism here.
     const matches = await listCertificatesForDomain({ domain, region, execImpl }).catch(() => []);
     if (matches.length > 0) {
       return { region, certificates: matches };

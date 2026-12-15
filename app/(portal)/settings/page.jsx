@@ -1,4 +1,5 @@
 "use client";
+import NextImage from "next/image";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
@@ -168,27 +169,11 @@ export default function SettingsPage() {
   const [showResetDialog, setShowResetDialog] = useState(false);
   const [showLeaveDialog, setShowLeaveDialog] = useState(false);
   const [pendingNavigation, setPendingNavigation] = useState(null);
-  const [activeTheme, setActiveTheme] = useState("light");
-  const { theme, setTheme } = useTheme();
+  const { theme, resolvedTheme, setTheme } = useTheme();
   const router = useRouter();
   const pathname = usePathname();
-
-  // Sync activeTheme with actual theme
-  useEffect(() => {
-    if (theme && theme !== "system") {
-      setActiveTheme(theme);
-    } else {
-      // If theme is "system", check the actual class
-      const isDark = document.documentElement.classList.contains("dark");
-      setActiveTheme(isDark ? "dark" : "light");
-    }
-  }, [theme]);
-
-  // Handle tab change - update both local state and actual theme
-  const handleThemeTabChange = (newTheme) => {
-    setActiveTheme(newTheme);
-    setTheme(newTheme);
-  };
+  const activeTheme = theme === "system" ? resolvedTheme || "light" : theme || "light";
+  const handleThemeTabChange = setTheme;
 
   const [brandName, setBrandName] = useState("");
   const [brandLogoUri, setBrandLogoUri] = useState(null);
@@ -205,6 +190,23 @@ export default function SettingsPage() {
   // this (discarding a pending edit) instead of clearing it, so a color reset
   // never wipes the configured company brand.
   const lastSavedBrandNameRef = useRef("");
+
+  const applyColors = (lightColorMap, darkColorMap) => {
+    if (typeof window === "undefined") return;
+    const root = document.documentElement;
+    const isDark = root.classList.contains("dark");
+
+    // Apply colors based on current theme
+    if (isDark && darkColorMap) {
+      Object.entries(darkColorMap).forEach(([key, value]) => {
+        root.style.setProperty(`--${key}`, value);
+      });
+    } else if (lightColorMap) {
+      Object.entries(lightColorMap).forEach(([key, value]) => {
+        root.style.setProperty(`--${key}`, value);
+      });
+    }
+  };
 
   useEffect(() => {
     // Load settings from database
@@ -333,22 +335,6 @@ export default function SettingsPage() {
     loadSettings();
   }, []);
 
-  const applyColors = (lightColorMap, darkColorMap) => {
-    if (typeof window === "undefined") return;
-    const root = document.documentElement;
-    const isDark = root.classList.contains("dark");
-
-    // Apply colors based on current theme
-    if (isDark && darkColorMap) {
-      Object.entries(darkColorMap).forEach(([key, value]) => {
-        root.style.setProperty(`--${key}`, value);
-      });
-    } else if (lightColorMap) {
-      Object.entries(lightColorMap).forEach(([key, value]) => {
-        root.style.setProperty(`--${key}`, value);
-      });
-    }
-  };
 
   // Watch for theme changes
   useEffect(() => {
@@ -1031,7 +1017,7 @@ export default function SettingsPage() {
             <p className="text-sm text-muted-foreground">{tUi("Logo displayed on the left side of sign-in and sign-up pages")}</p>
             <div className="flex items-center gap-4">
               <div className="relative">
-                <img
+                <NextImage unoptimized width={320} height={128}
                   src={brandLogoUri || "/auth_brand_logo.png"}
                   alt={tUi("Brand Logo")}
                   className="h-16 w-auto object-contain border rounded p-2"
@@ -1074,7 +1060,7 @@ export default function SettingsPage() {
             <p className="text-sm text-muted-foreground">{tUi("Image displayed on the right panel of sign-in and sign-up pages")}</p>
             <div className="flex items-center gap-4">
               <div className="relative">
-                <img
+                <NextImage unoptimized width={320} height={128}
                   src={authRightImageUri || "/auth_right_image.png"}
                   alt={tUi("Auth Right Image")}
                   className="h-32 w-48 object-cover border rounded"
@@ -1117,7 +1103,7 @@ export default function SettingsPage() {
             <p className="text-sm text-muted-foreground">{tUi("Logo displayed at the top of the sidebar after authentication")}</p>
             <div className="flex items-center gap-4">
               <div className="relative">
-                <img
+                <NextImage unoptimized width={320} height={128}
                   src={sidebarLogoUri || "/sidebar_logo.png"}
                   alt={tUi("Sidebar Logo")}
                   className="h-12 w-auto object-contain border rounded p-2"

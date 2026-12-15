@@ -64,13 +64,13 @@ export default function AgentWorkforce() {
   const tradeShifts = (schedule.shifts || []).filter(s => s.id && !s.locked && Date.parse(s.start) > schedule.asOf);
   const tradeShift = tradeShifts.find(s => s.key === tradeKey);
   return <AgentPageShell className="bg-background">
-    <AgentPageHeader title={t('My Workforce')} actions={<>
-      {units.loading ? <Skeleton className="h-10 w-48" /> : unit && <div className="min-w-48">
+    <AgentPageHeader title={t('My Workforce')} actionsClassName="min-w-0 max-w-full flex-nowrap items-end" actions={<>
+      {units.loading ? <Skeleton className="h-9 w-48" /> : unit && <div className="w-48 min-w-0">
         <Choice label="Planning unit" value={unit.id} onChange={id => {
           setSelected(id); setPublicName(''); setPublicOptIn(null); setTradeKey('');
         }} options={units.data.items.map(u => ({ value: u.id, label: u.name }))} />
       </div>}
-      <Button variant="outline" onClick={() => setRefresh(r => r + 1)}>{t('Refresh')}</Button>
+      <Button variant="outline" size="sm" onClick={() => setRefresh(r => r + 1)}>{t('Refresh')}</Button>
     </>} />
     <div className="min-h-0 flex-1 p-3"><div className="h-full overflow-y-auto rounded-2xl border bg-card px-3 pb-4 sm:px-5">
       <Feedback command={command} />

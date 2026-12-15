@@ -1,4 +1,5 @@
 "use client";
+import { scheduleLoad } from "../../../../../../lib/schedule-load.mjs";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
@@ -178,12 +179,12 @@ export default function QualityEvaluationDetailPage() {
     }
   }, [evaluationId]);
 
-  useEffect(() => {
+  useEffect(() => scheduleLoad(() => {
     load();
-  }, [load]);
+  }), [load]);
 
-  const schema = evaluation?.form_schema || { sections: [] };
-  const scoringConfig = evaluation?.form_scoring_config || {};
+  const schema = evaluation?.form_schema || EMPTY_SCHEMA;
+  const scoringConfig = evaluation?.form_scoring_config || EMPTY_SCORING_CONFIG;
   const isFinal = evaluation?.status === "final";
   const aiResult = evaluation?.ai_result || null;
 
@@ -580,3 +581,7 @@ export default function QualityEvaluationDetailPage() {
     </SupervisorPageShell>
   );
 }
+
+const EMPTY_SCHEMA = { sections: [] };
+
+const EMPTY_SCORING_CONFIG = {};

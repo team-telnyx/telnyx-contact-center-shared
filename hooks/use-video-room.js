@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { getLocalMedia, joinVideoRoom, stopTracks } from "@/lib/video/room-client.mjs";
 import { VIDEO_SCENES } from "@/lib/video/scenes.mjs";
 
@@ -45,9 +45,9 @@ export function useVideoRoom({ role, name, initialCamera = true, initialLayout =
   const cameraWantedRef = useRef(initialCamera);
   const micWantedRef = useRef(true);
   const onRemoteLayoutRef = useRef(onRemoteLayout);
-  onRemoteLayoutRef.current = onRemoteLayout;
+  useLayoutEffect(() => { onRemoteLayoutRef.current = onRemoteLayout; });
   const onSupervisionRef = useRef(onSupervision);
-  onSupervisionRef.current = onSupervision;
+  useLayoutEffect(() => { onSupervisionRef.current = onSupervision; });
   const supervisionRef = useRef(null);
   const screenRef = useRef(null);
 

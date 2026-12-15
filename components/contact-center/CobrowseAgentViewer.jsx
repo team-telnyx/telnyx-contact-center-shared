@@ -1,8 +1,9 @@
 "use client";
+import { useInputsChanged } from "../../hooks/use-inputs-changed";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, Focus, Hand, MonitorX, MousePointer2, MousePointerClick, Scan, TextCursorInput, ZoomIn, ZoomOut } from "lucide-react";
 import { InteractionActionButton, InteractionActionGroup } from "./InteractionActionGroup";
 
@@ -46,7 +47,7 @@ export default function CobrowseAgentViewer({ interaction, session, onChanged })
   const sessionId = streamingStates.has(session?.state) ? session.id : null;
   const controlActive = session?.controlLevel === "assist" && session?.state === "active" && session?.canControl === true;
   const controlActiveRef = useRef(controlActive);
-  controlActiveRef.current = controlActive;
+  useLayoutEffect(() => { controlActiveRef.current = controlActive; });
   const currentSourceViewport = sourceViewport?.sessionId === sessionId ? sourceViewport : null;
   const sourceWidth = currentSourceViewport?.width || 1280;
   const sourceHeight = currentSourceViewport?.height || 800;
@@ -246,9 +247,9 @@ export default function CobrowseAgentViewer({ interaction, session, onChanged })
     };
   }, [sessionId]);
 
-  useEffect(() => {
+  if (useInputsChanged([controlActive])) {
     if (!controlActive) { setControlMode(false); setSelectedFieldId(null); }
-  }, [controlActive]);
+  }
 
   async function endSharing() {
     if (busy) return;

@@ -1,4 +1,5 @@
 "use client";
+import { scheduleLoad } from "../../lib/schedule-load.mjs";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
@@ -63,7 +64,7 @@ export function RoleAudit({ roleKey }) {
   const tUi = useUiText();
   const [state, setState] = useState({ loading: true, entries: [], error: null });
 
-  useEffect(() => {
+  useEffect(() => scheduleLoad(() => {
     if (!roleKey) {
       setState({ loading: false, entries: [], error: null });
       return undefined;
@@ -82,7 +83,7 @@ export function RoleAudit({ roleKey }) {
     return () => {
       cancelled = true;
     };
-  }, [roleKey]);
+  }), [roleKey]);
 
   if (state.loading) return <Skeleton className="h-16 w-full" />;
   if (state.error) return <p className="text-xs text-destructive">{state.error}</p>;

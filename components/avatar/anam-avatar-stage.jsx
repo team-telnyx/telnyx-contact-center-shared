@@ -1,4 +1,5 @@
 "use client";
+import { scheduleLoad } from "../../lib/schedule-load.mjs";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
@@ -121,7 +122,7 @@ export function AnamAvatarStage({
     }
   }, [hasActiveConversation, stopAvatar]);
 
-  useEffect(() => {
+  useEffect(() => scheduleLoad(() => {
     if (!preparationRequest) {
       setPhase("idle");
       return undefined;
@@ -398,7 +399,7 @@ export function AnamAvatarStage({
       audioInputFormat = null;
       if (clientToStop) void clientToStop.stopStreaming().catch(() => {});
     };
-  }, [
+  }), [
     assistantId,
     avatarId,
     client,

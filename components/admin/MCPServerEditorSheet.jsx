@@ -1,4 +1,6 @@
 "use client";
+import { scheduleLoad } from "../../lib/schedule-load.mjs";
+import { useLayoutEffect } from "react";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
@@ -142,7 +144,7 @@ export default function MCPServerEditorSheet({ open, serverId, onOpenChange, onS
   const oauthSessionIssue = authType === "oauth_authorization_code" && /OAuth session|invalid_client|invalid_grant/i.test(String(toolsError || ""));
   const isOAuthConnected = Boolean(authSecretName) && !oauthSessionIssue;
   const latestContextRef = React.useRef({});
-  latestContextRef.current = { open, id, isNew, type, url, authType, authHeaderName, authScheme, authSecretName };
+  useLayoutEffect(() => { latestContextRef.current = { open, id, isNew, type, url, authType, authHeaderName, authScheme, authSecretName }; });
 
   function buildAuthPayload(overrides = {}) {
     const nextAuthType = overrides.auth_type ?? authType;
@@ -157,7 +159,7 @@ export default function MCPServerEditorSheet({ open, serverId, onOpenChange, onS
     };
   }
 
-  React.useEffect(() => {
+  React.useEffect(() => scheduleLoad(() => {
     if (!open || !id) return;
     let active = true;
     toolsRequestRef.current += 1;
@@ -203,7 +205,7 @@ export default function MCPServerEditorSheet({ open, serverId, onOpenChange, onS
     return () => {
       active = false;
     };
-  }, [open, id, isNew]);
+  }), [open, id, isNew]);
 
   async function loadTools({ authOverride = {} } = {}) {
     if (!type || !url) {
@@ -258,10 +260,10 @@ export default function MCPServerEditorSheet({ open, serverId, onOpenChange, onS
     }
   }
 
-  React.useEffect(() => {
+  React.useEffect(() => scheduleLoad(() => {
     if (open && !loading && !isNew && type && url) loadTools();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, loading, isNew, id]);
+  }), [open, loading, isNew, id]);
 
   async function persistServer({ closeAfterSave = false, overrides = {} } = {}) {
     const payload = {
@@ -361,7 +363,7 @@ export default function MCPServerEditorSheet({ open, serverId, onOpenChange, onS
       });
       const savedId = saved?.id || id;
       if (!savedId || savedId === "new") throw new Error("MCP server was saved without an id; cannot start OAuth.");
-      window.location.href = `/api/admin/mcp-servers/${encodeURIComponent(savedId)}/oauth/begin`;
+      window.location.assign(new URL(`/api/admin/mcp-servers/${encodeURIComponent(savedId)}/oauth/begin`, window.location.origin));
     } catch (error) {
       setToolsError(error?.message || "Failed to start OAuth authentication");
       setOauthConnecting(false);

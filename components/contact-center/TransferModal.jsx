@@ -1,10 +1,11 @@
 "use client";
+import { scheduleLoad } from "../../lib/schedule-load.mjs";
 import { statusLabel } from "@/lib/i18n/status-labels.mjs";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
 import { voiceFetch } from "@/lib/telephony/endpoint-client";
-import { useState, useEffect, useRef } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   Dialog,
   DialogContent,
@@ -62,15 +63,13 @@ import { useAuth } from "@/components/auth-provider";
 import { createLatestRequestScope } from "@/lib/contact-center/latest-request";
 
 // Prevent hydration mismatch by only rendering Select components after mount
+const subscribeMounted = () => () => {};
+
 function ClientOnlySelect({ children, ...props }) {
   const tUi = useUiText();
-  const [mounted, setMounted] = useState(false);
+  const mounted = useSyncExternalStore(subscribeMounted, () => true, () => false);
 
-  useEffect(() => {
-    // Client-only Radix Select must wait until hydration has completed.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setMounted(true);
-  }, []);
+
 
   if (!mounted) {
     return (
@@ -243,7 +242,7 @@ export function TransferModal({
   const canReadAgents = can("agents:read");
   const { client } = useTelnyx();
   const [loading, setLoading] = useState(false);
-  const [mounted, setMounted] = useState(false);
+  const mounted = useSyncExternalStore(subscribeMounted, () => true, () => false);
   const [selectionType, setSelectionType] = useState("queues"); // "queues", "agents", "contacts", "assistants", or "manual"
 
   // Call control hooks
@@ -304,11 +303,9 @@ export function TransferModal({
   // Replacing the original WebRTC leg briefly clears the parent softphone's
   // interaction lookup. Retain the authoritative Core object for the lifetime
   // of the open modal so completion/cancellation still address the same work.
-  const retainedInteractionRef = useRef(null);
-  if (currentInteraction?.id) retainedInteractionRef.current = currentInteraction;
-  const interaction = currentInteraction?.id
-    ? currentInteraction
-    : retainedInteractionRef.current;
+  const [retainedInteraction, retainInteraction] = useState(null);
+  if (currentInteraction?.id && currentInteraction !== retainedInteraction) retainInteraction(currentInteraction);
+  const interaction = currentInteraction?.id ? currentInteraction : retainedInteraction;
   // Every supported voice call is represented by an ACD Core work item.
   const hasCoreInteraction = Boolean(interaction?.id);
 
@@ -529,127 +526,23 @@ export function TransferModal({
   const queueStatsInFlightRef = useRef(null);
   const agentStatsIntervalRef = useRef(null);
 
-  useEffect(() => {
-    setMounted(true);
-  }, []);
+
 
   // Load data when modal opens
-  useEffect(() => {
-    if (open) {
-      loadData();
-      // Reset selections when modal opens
-      setSelectedQueueId("");
-      setSelectedAgentId("");
-      setSelectedAgentNumber("");
-      setSelectedRecordId("");
-      setSelectedUserId("");
-      setSelectedAssistantId("");
-      setSelectedNumber("");
-      setManualNumber("");
-      setSelectionType("queues");
-      setQueueStats(null);
-      setAgentStats(null);
-      setPreserveRoutingOptions(true);
-      setCoreIntent(null);
-      setCompleteRequested(false);
-      coreIntentFailureNotifiedRef.current = null;
-      consultStartPendingRef.current = false;
-      currentConsultSagaIdRef.current = null;
-      setCloseRequested(false);
-      closeCancelInFlightRef.current = false;
-      // Reset consult state when modal opens (fresh start)
-      setConsultState({
-        isActive: false,
-        activeLeg: "consultant",
-        initiating: false,
-        activatedAt: null,
-        parkedCall: null,
-        consultantCall: null,
-        agentCallControlId: null,
-      });
-
-      // Load source queue info if interaction exists
-      if (interaction?.queue_id) {
-        loadSourceQueue(interaction.queue_id);
-      } else if (interaction?.queueName) {
-        // Try to find queue by name if queue_id is not available
-        const queueByName = queues.find(
-          (q) => q.name === interaction.queueName
-        );
-        if (queueByName) {
-          setSourceQueue(queueByName);
-        } else {
-          setSourceQueue(null);
-        }
-      } else {
-        setSourceQueue(null);
+  const loadSourceQueue = async (queueId) => {
+    try {
+      // Wait for queues to be loaded first
+      if (queues.length === 0) {
+        // Queues not loaded yet, will be set when queues load
+        return;
       }
-    } else {
-      // Clear intervals when modal closes
-      if (queueStatsIntervalRef.current) {
-        clearInterval(queueStatsIntervalRef.current);
-        queueStatsIntervalRef.current = null;
-      }
-      if (agentStatsIntervalRef.current) {
-        clearInterval(agentStatsIntervalRef.current);
-        agentStatsIntervalRef.current = null;
-      }
+      const queue = queues.find((q) => q.id === queueId);
+      setSourceQueue(queue || null);
+    } catch (err) {
+      console.error("[TransferModal] Failed to load source queue:", err);
+      setSourceQueue(null);
     }
-  }, [open]);
-
-  // Load queue stats when queue is selected
-  useEffect(() => {
-    const requests = queueStatsRequestsRef.current;
-    setQueueStats(null);
-    setQueueStatsUnavailable(false);
-    if (open && selectedQueueId) {
-      loadQueueStats(selectedQueueId);
-      // Set up polling for queue stats
-      if (queueStatsIntervalRef.current) {
-        clearInterval(queueStatsIntervalRef.current);
-      }
-      queueStatsIntervalRef.current = setInterval(() => {
-        loadQueueStats(selectedQueueId);
-      }, 2000); // Update every 2 seconds
-    } else {
-      if (queueStatsIntervalRef.current) {
-        clearInterval(queueStatsIntervalRef.current);
-        queueStatsIntervalRef.current = null;
-      }
-    }
-
-    return () => {
-      requests.cancel();
-      if (queueStatsIntervalRef.current) {
-        clearInterval(queueStatsIntervalRef.current);
-      }
-    };
-  }, [open, selectedQueueId]);
-
-  // Load agent stats when agent is selected
-  useEffect(() => {
-    if (open && selectedAgentId && (canReadAgents || selectedAgentId === user?.id)) {
-      loadAgentStats(selectedAgentId);
-      // Set up polling for agent stats
-      if (agentStatsIntervalRef.current) {
-        clearInterval(agentStatsIntervalRef.current);
-      }
-      agentStatsIntervalRef.current = setInterval(() => {
-        loadAgentStats(selectedAgentId);
-      }, 2000); // Update every 2 seconds
-    } else {
-      if (agentStatsIntervalRef.current) {
-        clearInterval(agentStatsIntervalRef.current);
-        agentStatsIntervalRef.current = null;
-      }
-    }
-
-    return () => {
-      if (agentStatsIntervalRef.current) {
-        clearInterval(agentStatsIntervalRef.current);
-      }
-    };
-  }, [open, selectedAgentId, user]);
+  };
 
   const loadData = async () => {
     setLoadingData(true);
@@ -705,6 +598,55 @@ export function TransferModal({
     }
   };
 
+  const onLoadSourceQueueRequest = useEffectEvent(loadSourceQueue);
+  useEffect(() => scheduleLoad(() => {
+    if (open) {
+      loadData();
+      // Reset selections when modal opens
+      setSelectedQueueId("");
+      setSelectedAgentId("");
+      setSelectedAgentNumber("");
+      setSelectedRecordId("");
+      setSelectedUserId("");
+      setSelectedAssistantId("");
+      setSelectedNumber("");
+      setManualNumber("");
+      setSelectionType("queues");
+      setQueueStats(null);
+      setAgentStats(null);
+      setPreserveRoutingOptions(true);
+      setCoreIntent(null);
+      setCompleteRequested(false);
+      coreIntentFailureNotifiedRef.current = null;
+      consultStartPendingRef.current = false;
+      currentConsultSagaIdRef.current = null;
+      setCloseRequested(false);
+      closeCancelInFlightRef.current = false;
+      // Reset consult state when modal opens (fresh start)
+      setConsultState({
+        isActive: false,
+        activeLeg: "consultant",
+        initiating: false,
+        activatedAt: null,
+        parkedCall: null,
+        consultantCall: null,
+        agentCallControlId: null,
+      });
+
+    } else {
+      // Clear intervals when modal closes
+      if (queueStatsIntervalRef.current) {
+        clearInterval(queueStatsIntervalRef.current);
+        queueStatsIntervalRef.current = null;
+      }
+      if (agentStatsIntervalRef.current) {
+        clearInterval(agentStatsIntervalRef.current);
+        agentStatsIntervalRef.current = null;
+      }
+    }
+  }), [open]);
+
+  // Load queue stats when queue is selected
   const loadQueueStats = async (queueId) => {
     // A slow current request must be allowed to finish before the next poll.
     // Selection changes cancel its scope, so the new queue starts immediately.
@@ -737,6 +679,35 @@ export function TransferModal({
     }
   };
 
+  useEffect(() => scheduleLoad(() => {
+    const requests = queueStatsRequestsRef.current;
+    setQueueStats(null);
+    setQueueStatsUnavailable(false);
+    if (open && selectedQueueId) {
+      loadQueueStats(selectedQueueId);
+      // Set up polling for queue stats
+      if (queueStatsIntervalRef.current) {
+        clearInterval(queueStatsIntervalRef.current);
+      }
+      queueStatsIntervalRef.current = setInterval(() => {
+        loadQueueStats(selectedQueueId);
+      }, 2000); // Update every 2 seconds
+    } else {
+      if (queueStatsIntervalRef.current) {
+        clearInterval(queueStatsIntervalRef.current);
+        queueStatsIntervalRef.current = null;
+      }
+    }
+
+    return () => {
+      requests.cancel();
+      if (queueStatsIntervalRef.current) {
+        clearInterval(queueStatsIntervalRef.current);
+      }
+    };
+  }), [open, selectedQueueId]);
+
+  // Load agent stats when agent is selected
   const loadAgentStats = async (agentId) => {
     try {
       const res = await voiceFetch(
@@ -754,30 +725,48 @@ export function TransferModal({
     }
   };
 
-  const loadSourceQueue = async (queueId) => {
-    try {
-      // Wait for queues to be loaded first
-      if (queues.length === 0) {
-        // Queues not loaded yet, will be set when queues load
-        return;
+  useEffect(() => scheduleLoad(() => {
+    if (open && selectedAgentId && (canReadAgents || selectedAgentId === user?.id)) {
+      loadAgentStats(selectedAgentId);
+      // Set up polling for agent stats
+      if (agentStatsIntervalRef.current) {
+        clearInterval(agentStatsIntervalRef.current);
       }
-      const queue = queues.find((q) => q.id === queueId);
-      setSourceQueue(queue || null);
-    } catch (err) {
-      console.error("[TransferModal] Failed to load source queue:", err);
-      setSourceQueue(null);
+      agentStatsIntervalRef.current = setInterval(() => {
+        loadAgentStats(selectedAgentId);
+      }, 2000); // Update every 2 seconds
+    } else {
+      if (agentStatsIntervalRef.current) {
+        clearInterval(agentStatsIntervalRef.current);
+        agentStatsIntervalRef.current = null;
+      }
     }
-  };
 
-  // Update source queue when queues are loaded
-  useEffect(() => {
-    if (queues.length > 0 && interaction?.queue_id && !sourceQueue) {
-      const queue = queues.find((q) => q.id === interaction.queue_id);
-      if (queue) {
-        setSourceQueue(queue);
+    return () => {
+      if (agentStatsIntervalRef.current) {
+        clearInterval(agentStatsIntervalRef.current);
       }
+    };
+  }), [canReadAgents, open, selectedAgentId, user]);
+
+
+
+
+
+  // The queue list can arrive after the modal opens. Refresh only the
+  // source queue here, keeping the operator's destination selection intact.
+  useEffect(() => scheduleLoad(() => {
+    if (!open) return;
+    if (interaction?.queue_id) {
+      const match = queues.find((queue) => queue.id === interaction.queue_id);
+      if (match) setSourceQueue(match);
+      else onLoadSourceQueueRequest(interaction.queue_id);
+    } else {
+      setSourceQueue(interaction?.queueName
+        ? queues.find((queue) => queue.name === interaction.queueName) || null
+        : null);
     }
-  }, [queues, interaction?.queue_id]);
+  }), [open, queues, interaction?.queue_id, interaction?.queueName]);
 
   // Helper functions for queue type badge (from EnqueueNodeEditor)
   const getQueueTypeBadgeColor = (routingStrategy) => {
@@ -1302,7 +1291,7 @@ export function TransferModal({
 
   // Keep the latest cancellation handler available to the close-request
   // effect without retriggering that effect on every render.
-  cancelConsultForCloseRef.current = handleDisconnectCall;
+  useLayoutEffect(() => { cancelConsultForCloseRef.current = handleDisconnectCall; });
 
   const handleCompleteConsult = async () => {
     if (!hasCoreInteraction) return;
@@ -1556,11 +1545,10 @@ export function TransferModal({
     : [];
 
   useEffect(() => {
-    if (!closeRequested) return;
+    if (!open || !closeRequested) return;
 
     const consultOpen = consultState.isActive || consultState.initiating;
     if (!consultOpen) {
-      setCloseRequested(false);
       onOpenChange(false);
       return;
     }
@@ -1587,6 +1575,7 @@ export function TransferModal({
         closeCancelInFlightRef.current = false;
       });
   }, [
+    open,
     closeRequested,
     consultState.isActive,
     consultState.initiating,

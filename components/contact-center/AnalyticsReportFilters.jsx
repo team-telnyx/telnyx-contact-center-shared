@@ -1,9 +1,6 @@
 "use client";
 import { useUiText } from "@/components/i18n/use-ui-text";
-
-
-import { RefreshCw } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { SupervisorActions, SupervisorRefresh } from "./SupervisorPageLayout";
 import { Input } from "@/components/ui/input";
 import { ChannelFilter } from "./InteractionChannel";
 
@@ -56,9 +53,8 @@ export default function AnalyticsReportFilters({
               </button>
             ))}
           </div>
-          {actions}
-          <Button variant="outline" size="sm" onClick={onRefresh} disabled={loading}>
-            <RefreshCw className={`size-3.5 ${loading ? "animate-spin" : ""}`} />{tUi("Refresh")}</Button>
+          <SupervisorRefresh onClick={onRefresh} loading={loading} />
+          <SupervisorActions>{actions}</SupervisorActions>
         </div>
       </div>
       {range === "custom" && (

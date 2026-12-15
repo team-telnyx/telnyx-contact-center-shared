@@ -1,10 +1,12 @@
 "use client";
+import { scheduleLoad } from "../../lib/schedule-load.mjs";
+import NextImage from "next/image";
 import { assertVisionCapability } from "@/lib/ai/vision-capabilities.mjs";
 import { isLibraryAssistantTool } from "@/lib/ai/tool-library.js";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
-import { useMemo, useState, useEffect } from "react";
+import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -138,9 +140,24 @@ export default function IntegrationsTab({ localTab = "tools", onLocalTabChange, 
   const [memoryLimit, setMemoryLimit] = useState(initialState.limit);
 
   // Auto-generate webhook URL if we have template data but no URL
+  const generateWebhookUrl = (preset, limit) => {
+    if (preset === "custom") {
+      return values.dynamic_variables_webhook_url || "";
+    }
+    // Use NEXT_PUBLIC_APP_BASE_URL if set, otherwise construct from window.location
+    const baseUrl =
+      process.env.NEXT_PUBLIC_APP_BASE_URL ||
+      (typeof window !== "undefined" ? window.location.origin : "");
+    if (preset === "contacts") {
+      return `${baseUrl}/api/contacts/dynamic-variables/${limit}`;
+    }
+    return "";
+  };
+
+  const getPresetUrl = useEffectEvent(generateWebhookUrl);
   useEffect(() => {
     if (!values?.dynamic_variables_webhook_url && webhookPreset !== "custom") {
-      const url = generateWebhookUrl(webhookPreset, memoryLimit);
+      const url = getPresetUrl(webhookPreset, memoryLimit);
       setValues((v) => ({
         ...v,
         dynamic_variables_webhook_url: url,
@@ -153,7 +170,7 @@ export default function IntegrationsTab({ localTab = "tools", onLocalTabChange, 
     setValues,
   ]);
 
-  const dynamicVariables = values?.dynamic_variables || {};
+  const dynamicVariables = values?.dynamic_variables || EMPTY_DYNAMIC_VARIABLES;
   const entries = useMemo(
     () => Object.entries(dynamicVariables || {}),
     [dynamicVariables]
@@ -167,7 +184,7 @@ export default function IntegrationsTab({ localTab = "tools", onLocalTabChange, 
       map.set(type, (map.get(type) || 0) + 1);
     }
     return map;
-  }, [values?.tools]);
+  }, [values]);
 
   const assistantVariableNames = useMemo(() => {
     const systemVariables = [
@@ -202,19 +219,6 @@ export default function IntegrationsTab({ localTab = "tools", onLocalTabChange, 
   const [pendingExternalProviderToolsProvider, setPendingExternalProviderToolsProvider] = useState(null);
 
   // Generate webhook URL based on preset and memory limit
-  const generateWebhookUrl = (preset, limit) => {
-    if (preset === "custom") {
-      return values.dynamic_variables_webhook_url || "";
-    }
-    // Use NEXT_PUBLIC_APP_BASE_URL if set, otherwise construct from window.location
-    const baseUrl =
-      process.env.NEXT_PUBLIC_APP_BASE_URL ||
-      (typeof window !== "undefined" ? window.location.origin : "");
-    if (preset === "contacts") {
-      return `${baseUrl}/api/contacts/dynamic-variables/${limit}`;
-    }
-    return "";
-  };
 
   // Generate dynamic variables based on entity schema
   const generateDynamicVariablesFromPreset = (preset) => {
@@ -526,9 +530,9 @@ export default function IntegrationsTab({ localTab = "tools", onLocalTabChange, 
     }
   }
 
-  useEffect(() => {
+  useEffect(() => scheduleLoad(() => {
     loadExternalProviders();
-  }, []);
+  }), []);
 
   async function loadMergeLinkSdk() {
     if (typeof window === "undefined") return null;
@@ -1192,6 +1196,7 @@ function ExternalProvidersSection({
     );
   }
 
+  const showProviderTools = useEffectEvent(openExternalProviderToolsDialog);
   useEffect(() => {
     if (!pendingExternalProviderToolsProvider) return;
     const nextProvider =
@@ -1206,7 +1211,7 @@ function ExternalProvidersSection({
       connections.find((item) => item?.integration_id === nextProvider?.id);
     const connected = nextProvider?.status === "connected" || Boolean(connection);
     if (!connected) return;
-    openExternalProviderToolsDialog(nextProvider);
+    showProviderTools(nextProvider);
     onPendingProviderToolsHandled?.();
   }, [
     pendingExternalProviderToolsProvider,
@@ -1388,7 +1393,7 @@ function ExternalProvidersSection({
                       <div className="flex min-w-0 items-center gap-3">
                         <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border bg-white p-1.5">
                           {integration.logo_url ? (
-                            <img src={integration.logo_url} alt="" className="h-full w-full object-contain" />
+                            <NextImage unoptimized width={40} height={40} src={integration.logo_url} alt="" className="h-full w-full object-contain" />
                           ) : (
                             <IconPlugConnected className="h-5 w-5 text-muted-foreground" />
                           )}
@@ -2621,3 +2626,5 @@ function DynamicVariablesEditor({ entries, onUpsert, onRemove }) {
     </div>
   );
 }
+
+const EMPTY_DYNAMIC_VARIABLES = {};

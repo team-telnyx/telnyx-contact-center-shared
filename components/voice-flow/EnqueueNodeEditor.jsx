@@ -1,4 +1,5 @@
 "use client";
+import { useInputsChanged } from "../../hooks/use-inputs-changed";
 import { availableDecisionPredecessors } from "@/lib/ai/decision-graph.mjs";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
@@ -192,18 +193,16 @@ export default function EnqueueNodeEditor({
 
   // Reset call priority to 3 when queue changes to FIFO
   // Clear skills when queue changes to non-Skill-based
-  useEffect(() => {
+  if (useInputsChanged([queueType])) {
     // Only update if queue type is FIFO and priority is not 3
     if (queueType === "FIFO" && callPriority !== 3) {
       setCallPriority(3);
-      return; // Exit early to avoid multiple updates
     }
     // Only clear skills if queue is not Skill-based and skills exist
     if (queueType !== "Skill-based" && skills.length > 0) {
       setSkills([]);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [queueType]); // Only depend on queueType to avoid loops
+  }
 
   // Load available skills
   useEffect(() => {
@@ -225,7 +224,7 @@ export default function EnqueueNodeEditor({
   }, []);
 
   // Sync skills from config when it changes (e.g., when node is selected)
-  useEffect(() => {
+  if (useInputsChanged([JSON.stringify(config.routing_skills), config.client_state])) {
     if (config.routing_skills && Array.isArray(config.routing_skills)) {
       setSkills(config.routing_skills);
     } else if (config.client_state) {
@@ -254,7 +253,7 @@ export default function EnqueueNodeEditor({
         // Ignore decode errors
       }
     }
-  }, [config.routing_skills, config.client_state]);
+  }
 
   // Track previous values to avoid unnecessary updates
   const prevValuesRef = useRef({

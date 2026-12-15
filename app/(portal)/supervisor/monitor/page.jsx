@@ -4,6 +4,7 @@ import { statusLabel, statusDescription } from "@/lib/i18n/status-labels.mjs";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 import {ProcessMonitor} from "@/components/processes/ProcessMonitor";
+import DashboardWorkspace from "@/components/contact-center/DashboardWorkspace";
 import MultichannelDashboard from "@/components/contact-center/MultichannelDashboard";
 import MonitoringFilters from "@/components/contact-center/MonitoringFilters";
 import LiveInteractionsView from "@/components/contact-center/LiveInteractionsView";
@@ -15,7 +16,7 @@ import { formatCapacityUtilization } from "@/lib/contact-center/capacity-display
 
 import { AcdOperationsPanel } from "@/components/contact-center/AcdOperationsPanel";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -69,9 +70,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { SectionRail, SECTION_RAIL_PAGE_GRID_CLASS, SECTION_RAIL_WIDTH } from "@/components/ui/section-rail";
-import {
-  SupervisorPageShell,
-} from "@/components/contact-center/SupervisorPageLayout";
+import { SupervisorSection, SupervisorRailContent, initialRailSection } from "@/components/contact-center/SupervisorPageLayout";
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import {
@@ -422,7 +421,7 @@ function GraphCard({ title, description, children }) {
 
 export default function MonitorPage() {
   const [channel,setChannel]=useState("all");
-  return <MonitorPageContent key={channel} channel={channel} onChannelChange={setChannel}/>;
+  return <SupervisorRailContent><MonitorPageContent key={channel} channel={channel} onChannelChange={setChannel}/></SupervisorRailContent>;
 }
 function MonitorPageContent({channel,onChannelChange}) {
   const tUi = useUiText();
@@ -471,7 +470,12 @@ function MonitorPageContent({channel,onChannelChange}) {
   const [statusDialogOpen, setStatusDialogOpen] = useState(false);
   const [availableStatuses, setAvailableStatuses] = useState([]);
   const [highlightedCells, setHighlightedCells] = useState(new Set());
-  const [activeTab, setActiveTab] = useState("overview");
+  const [activeTab, setActiveTab] = useState(() =>
+    initialRailSection(MONITOR_RAIL_ITEMS, MONITOR_UI_STATE_STORAGE_KEYS.activeSection, "overview"),
+  );
+  const [dashboardActions, setDashboardActions] = useState(null);
+  const [reportBadge, setReportBadge] = useState(null);
+  const dashboardView = activeTab === "dashboard";
   const { can, canScreen } = useAuth();
   const [selection, setSelection] = useState(null);
   const copilot = ["agents","queues","interactions"].includes(activeTab) && can("monitor:read") && can("copilot:use") &&
@@ -496,40 +500,20 @@ function MonitorPageContent({channel,onChannelChange}) {
     useState(null);
   const expandedQueueIdRef = useRef(null);
   const expandedAgentIdRef = useRef(null);
-  const monitorUiStateHydratedRef = useRef(false);
   const loadQueueCallsRef = useRef(null);
   const loadAgentCallsRef = useRef(null);
-  const isLoadingDashboardRef = useRef(false);
+  const dashboardRequest = useRef(null);
   const isPageVisibleRef = useRef(true);
   const pollIntervalRef = useRef(null);
 
   useEffect(() => {
-    try {
-      const requestedActiveTab = new URLSearchParams(window.location.search).get("section");
-      if (requestedActiveTab && MONITOR_RAIL_ITEMS.some((item) => item.id === requestedActiveTab)) {
-        setActiveTab(requestedActiveTab);
-        return;
-      }
-
-      const savedActiveTab = localStorage.getItem(MONITOR_UI_STATE_STORAGE_KEYS.activeSection);
-      if (savedActiveTab && MONITOR_RAIL_ITEMS.some((item) => item.id === savedActiveTab)) setActiveTab(savedActiveTab);
-    } catch {
-      // Ignore storage errors so supervisor monitoring still works without persisted UI state.
-    } finally {
-      window.setTimeout(() => { monitorUiStateHydratedRef.current = true; }, 0);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!monitorUiStateHydratedRef.current) return;
     try { localStorage.setItem(MONITOR_UI_STATE_STORAGE_KEYS.activeSection, activeTab); } catch {}
-    try {
-      const url = new URL(window.location.href);
-      if (url.searchParams.get("section") !== activeTab) {
-        url.searchParams.set("section", activeTab);
-        window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
-      }
-    } catch {}
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("section") !== activeTab || url.searchParams.has("edit")) {
+      url.searchParams.set("section", activeTab);
+      url.searchParams.delete("edit");
+      window.history.replaceState(window.history.state, "", url);
+    }
   }, [activeTab]);
 
   useEffect(() => {
@@ -569,17 +553,52 @@ function MonitorPageContent({channel,onChannelChange}) {
     }, 100);
   }
 
+  const loadDashboard = useCallback(({ silent = false } = {}) => {
+    if (dashboardRequest.current || !isPageVisibleRef.current) return;
+    const controller = new AbortController();
+    dashboardRequest.current = controller;
+    const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+    return fetch(
+      `/api/contact-center/monitor/dashboard?t=${Date.now()}&channel=${channel}&timezone=${encodeURIComponent(timezone)}`,
+      { cache: "no-store", signal: controller.signal },
+    ).then(async (res) => {
+      if (!res.ok) {
+        const errorData = await res.json().catch(() => ({}));
+        throw new Error(errorData.error || "Failed to load dashboard");
+      }
+      const dashboardData = await res.json();
+      if (controller.signal.aborted) return;
+      setData(dashboardData);
+      setDashboardError(null);
+    }).catch((error) => {
+      if (controller.signal.aborted) return;
+      console.error("[Monitor] Error loading dashboard:", error);
+      setDashboardError(error.message);
+      if (!silent) notify({
+        title: "Load failed",
+        description: error.message,
+        variant: "error",
+      });
+    }).finally(() => {
+      if (dashboardRequest.current !== controller) return;
+      dashboardRequest.current = null;
+      setLoading(false);
+    });
+  }, [channel]);
+
   // Handle page visibility to prevent excessive requests when page wakes up
   useEffect(() => {
+    let wakeTimer;
     const handleVisibilityChange = () => {
+      clearTimeout(wakeTimer);
       const isVisible = !document.hidden;
       isPageVisibleRef.current = isVisible;
 
       if (isVisible) {
         // Page became visible - reload dashboard once after a short delay
         // This prevents rapid-fire requests when waking up
-        setTimeout(() => {
-          if (isPageVisibleRef.current && !isLoadingDashboardRef.current) {
+        wakeTimer = setTimeout(() => {
+          if (isPageVisibleRef.current && !dashboardRequest.current) {
             loadDashboard({ silent: true });
           }
         }, 500);
@@ -588,9 +607,10 @@ function MonitorPageContent({channel,onChannelChange}) {
 
     document.addEventListener("visibilitychange", handleVisibilityChange);
     return () => {
+      clearTimeout(wakeTimer);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
-  }, []);
+  }, [loadDashboard]);
 
   // Update current time every second for real-time calculations
   // Pause when page is hidden to prevent unnecessary updates
@@ -793,7 +813,7 @@ function MonitorPageContent({channel,onChannelChange}) {
       if (!pollIntervalRef.current) {
         pollIntervalRef.current = setInterval(() => {
           // Only poll when page is visible
-          if (isPageVisibleRef.current && !isLoadingDashboardRef.current) {
+          if (isPageVisibleRef.current && !dashboardRequest.current) {
             loadDashboard({ silent: true });
           }
         }, 5000);
@@ -801,6 +821,8 @@ function MonitorPageContent({channel,onChannelChange}) {
     };
 
     return () => {
+      dashboardRequest.current?.abort();
+      dashboardRequest.current = null;
       eventSource.close();
       // Clean up polling interval if it exists
       if (pollIntervalRef.current) {
@@ -808,7 +830,7 @@ function MonitorPageContent({channel,onChannelChange}) {
         pollIntervalRef.current = null;
       }
     };
-  }, []);
+  }, [channel, loadDashboard]);
 
   async function loadStatuses() {
     try {
@@ -833,54 +855,6 @@ function MonitorPageContent({channel,onChannelChange}) {
       setAvailableStatuses(userSelectableStatuses);
     } catch (error) {
       console.error("[Monitor] Failed to load statuses:", error);
-    }
-  }
-
-  async function loadDashboard({ silent = false } = {}) {
-    // Prevent multiple simultaneous loads
-    if (isLoadingDashboardRef.current) {
-      return;
-    }
-
-    // Don't load if page is hidden
-    if (!isPageVisibleRef.current) {
-      return;
-    }
-
-    try {
-      isLoadingDashboardRef.current = true;
-      if (!silent) setLoading(true);
-      // Add timestamp to prevent caching
-      const timestamp = new Date().getTime();
-      const res = await fetch(
-        `/api/contact-center/monitor/dashboard?t=${timestamp}&channel=${channel}&timezone=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone||"UTC")}`,
-        {
-          cache: "no-store",
-          headers: {
-            "Cache-Control": "no-cache, no-store, must-revalidate",
-            Pragma: "no-cache",
-          },
-        },
-      );
-      if (!res.ok) {
-        const errorData = await res.json().catch(() => ({}));
-        throw new Error(errorData.error || "Failed to load dashboard");
-      }
-      const dashboardData = await res.json();
-      setData(dashboardData);
-      setDashboardError(null);
-      setLoading(false);
-    } catch (error) {
-      console.error("[Monitor] Error loading dashboard:", error);
-      setDashboardError(error.message);
-      setLoading(false);
-      if (!silent) notify({
-        title: "Load failed",
-        description: error.message,
-        variant: "error",
-      });
-    } finally {
-      isLoadingDashboardRef.current = false;
     }
   }
 
@@ -1103,7 +1077,6 @@ function MonitorPageContent({channel,onChannelChange}) {
   useEffect(() => {
     const userId = queueDialogOpen && selectedAgent?.userId != null ? String(selectedAgent.userId) : null;
     queueDialogAgentRef.current = userId;
-    setSavingQueues(new Set());
     if (userId) loadAgentQueues(userId);
     return () => {
       queueDialogAgentRef.current = null;
@@ -1116,8 +1089,7 @@ function MonitorPageContent({channel,onChannelChange}) {
     const requestId = ++queueRequestRef.current;
     const isCurrent = () => requestId === queueRequestRef.current && queueDialogAgentRef.current === String(userId);
     queueLoadUpdatesRef.current = [];
-    setAgentQueues([]);
-    setLoadingQueues(true);
+
     try {
       const res = await fetch(`/api/contact-center/agent/queues/list?userId=${encodeURIComponent(userId)}`, { cache: "no-store" });
       if (!res.ok) throw new Error("Failed to load queues");
@@ -1729,13 +1701,23 @@ function MonitorPageContent({channel,onChannelChange}) {
   };
 
   return (
-    <SupervisorPageShell>
+    <SupervisorSection
+      title={dashboardView ? tUi("Monitoring dashboard") : tUi("Monitoring")}
+      icon={IconActivity}
+      badges={dashboardView && <div className="contents" ref={setReportBadge} />}
+      actions={dashboardView && <div className="contents" ref={setDashboardActions} />}
+    >
         <main className={SECTION_RAIL_PAGE_GRID_CLASS} style={{ gridTemplateColumns: `${SECTION_RAIL_WIDTH} minmax(0,1fr)` }}>
           <SectionRail items={MONITOR_RAIL_ITEMS} activeId={activeTab} onSelect={selectMonitorSection} ariaLabel={tUi("Supervisor monitor sections")} screenGroup="supervisor.monitor" />
           <div className="flex min-h-0 min-w-0 flex-col gap-3 overflow-hidden lg:flex-row">
           <section className="min-h-0 min-w-0 flex-1 overflow-hidden" aria-label={tUi("Monitoring content")}>
-            {activeTab === "dashboard" ? (
-              <div className="h-full overflow-y-auto"><MultichannelDashboard /></div>
+            {dashboardView ? (
+              <DashboardWorkspace scope="supervisor" title={tUi("Monitoring dashboard")}
+                titleInHeader actions={dashboardActions}
+              >
+                {(cards) => <MultichannelDashboard cards={cards}
+                  updatedTarget={reportBadge} />}
+              </DashboardWorkspace>
             ) : activeTab === "interactions" ? (
               <LiveInteractionsView channel={channel} onChannelChange={onChannelChange} copilot={copilot} />
             ) : activeTab === "ai-assistants" ? (
@@ -2127,6 +2109,9 @@ function MonitorPageContent({channel,onChannelChange}) {
                                         onClick={(e) => {
                                           e.stopPropagation();
                                           setSelectedAgent(agent);
+                                          setSavingQueues(new Set());
+                                          setAgentQueues([]);
+                                          setLoadingQueues(true);
                                           setQueueDialogOpen(true);
                                         }}
                                         className="text-muted-foreground hover:text-foreground transition-colors"
@@ -2905,6 +2890,6 @@ function MonitorPageContent({channel,onChannelChange}) {
         </DialogContent>
       </Dialog>
 
-    </SupervisorPageShell>
+    </SupervisorSection>
   );
 }

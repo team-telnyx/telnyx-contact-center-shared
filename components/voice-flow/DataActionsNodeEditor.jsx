@@ -2,7 +2,7 @@
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
-import { useState, useMemo, useRef } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -56,7 +56,7 @@ export default function DataActionsNodeEditor({
   const [schemaSheetOpen, setSchemaSheetOpen] = useState(false);
   const [testSheetOpen, setTestSheetOpen] = useState(false);
   const latestConfigRef = useRef(config || {});
-  latestConfigRef.current = config || {};
+  useLayoutEffect(() => { latestConfigRef.current = config || {}; });
 
   const getConfigWithoutTestResponse = (nodeConfig = {}) => {
     const { testResponse: _testResponse, ...configWithoutTestResponse } = nodeConfig;
@@ -611,7 +611,7 @@ export default function DataActionsNodeEditor({
       <DataActionTestSheet
         open={testSheetOpen}
         onOpenChange={setTestSheetOpen}
-        config={latestConfigRef.current}
+        config={config}
         onTestSuccess={handleTestSuccess}
       />
     </div>

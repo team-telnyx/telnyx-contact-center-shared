@@ -109,7 +109,7 @@ function NotificationBadges({ item }) {
   );
 }
 
-function useInbox(badgeOnly = false) {
+export function useInbox(badgeOnly = false) {
   const [feed, set] = useState(null),
     [error, fail] = useState(false);
   useEffect(() => {

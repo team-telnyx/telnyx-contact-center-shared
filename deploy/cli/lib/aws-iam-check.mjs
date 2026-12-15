@@ -190,7 +190,6 @@ async function simulatePassRole({
   callerArn, execImpl, resourceArns,
 }) {
   for (const service of PASS_ROLE_SERVICES) {
-    // eslint-disable-next-line no-await-in-loop -- small fixed list (2 services), sequential for simplicity/debuggability.
     const { evaluated, deniedActions, error } = await simulateGroup({
       callerArn,
       actions: ['iam:PassRole'],
@@ -304,11 +303,9 @@ export async function checkAwsIamPermissions({
       // comment) — the rest of the IAM group's actions go through the
       // normal path against the same scoped role/instance-profile ARNs.
       const nonPassRoleActions = group.actions.filter((a) => a !== 'iam:PassRole');
-      // eslint-disable-next-line no-await-in-loop -- sequential to keep simulate-principal-policy calls easy to reason about/debug; each call is cheap and this only runs once per preflight pass.
       const rest = await simulateGroup({
         callerArn, actions: nonPassRoleActions, execImpl, resourceArns: ctx.resourceArns,
       });
-      // eslint-disable-next-line no-await-in-loop -- see above.
       const passRole = await simulatePassRole({ callerArn, execImpl, resourceArns: ctx.resourceArns });
       const evaluated = rest.evaluated && passRole.evaluated;
       const deniedActions = [...rest.deniedActions, ...passRole.deniedActions];
@@ -318,7 +315,6 @@ export async function checkAwsIamPermissions({
       });
       continue;
     }
-    // eslint-disable-next-line no-await-in-loop -- sequential to keep simulate-principal-policy calls easy to reason about/debug; each call is cheap and this only runs once per preflight pass.
     const { evaluated, deniedActions, error } = await simulateGroup({
       callerArn, actions: group.actions, execImpl,
       resourceArns: ctx?.resourceArns, contextEntries: ctx?.contextEntries,

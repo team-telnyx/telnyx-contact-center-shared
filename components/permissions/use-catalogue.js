@@ -1,5 +1,6 @@
 "use client";
 
+import { scheduleLoad } from "../../lib/schedule-load.mjs";
 import { useEffect, useMemo, useState } from "react";
 import { SCOPE_ANCHORS } from "@/lib/authz/permissions.mjs";
 
@@ -47,7 +48,7 @@ export function useScopeOptions(enabled = true) {
   const [options, setOptions] = useState({ queues: [], teams: [], campaigns: [], channels: SCOPE_ANCHORS.find((a) => a.id === "channels")?.options?.map((id) => ({ id, label: id })) || [] });
   const [loading, setLoading] = useState(false);
 
-  useEffect(() => {
+  useEffect(() => scheduleLoad(() => {
     if (!enabled) return undefined;
     let cancelled = false;
     setLoading(true);
@@ -83,7 +84,7 @@ export function useScopeOptions(enabled = true) {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled]);
+  }), [enabled]);
 
   return { options, loading };
 }

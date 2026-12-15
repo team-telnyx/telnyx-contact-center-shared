@@ -1,4 +1,6 @@
 "use client";
+import { scheduleLoad } from "../../../../lib/schedule-load.mjs";
+import { useInputsChanged } from "../../../../hooks/use-inputs-changed";
 import OutboundNumberSelect from "@/components/queues/OutboundNumberSelect";
 import { operationalStatusLabel } from "@/lib/i18n/interaction-labels.mjs";
 import { sourceText } from "@/lib/i18n/source-text.mjs";
@@ -302,16 +304,20 @@ export default function PhonesProvisioningPage() {
     }
   }, [experimentalFeaturesEnabled, experimentalFeaturesLoading, router]);
 
-  useEffect(() => {
+  const [sectionReady, setSectionReady] = useState(false);
+  useEffect(() => scheduleLoad(() => {
     try {
       const requested = new URLSearchParams(window.location.search).get("section");
       if (requested && NAV_ITEMS.some((i) => i.id === requested)) { setActive(requested); return; }
       const saved = localStorage.getItem(SECTION_STORAGE_KEY);
       if (saved && NAV_ITEMS.some((i) => i.id === saved)) setActive(saved);
-    } catch {}
-  }, []);
+    } catch {} finally {
+      setSectionReady(true);
+    }
+  }), []);
 
   useEffect(() => {
+    if (!sectionReady) return;
     try {
       localStorage.setItem(SECTION_STORAGE_KEY, active);
       const url = new URL(window.location.href);
@@ -320,7 +326,7 @@ export default function PhonesProvisioningPage() {
         window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
       }
     } catch {}
-  }, [active]);
+  }, [active, sectionReady]);
 
   const refresh = useCallback(async (toast = false, options = {}) => {
     if (!experimentalFeaturesEnabled) {
@@ -359,12 +365,11 @@ export default function PhonesProvisioningPage() {
     }
   }, [active, experimentalFeaturesEnabled]);
 
-  useEffect(() => { refresh(); }, [refresh]);
+  useEffect(() => scheduleLoad(() => { refresh(); }), [refresh]);
 
-  useEffect(() => {
-    if (!selectedPhoneId || loading || !phonesLoadSucceeded) return;
-    if (!phones.some((phone) => phone.id === selectedPhoneId)) setSelectedPhoneId(null);
-  }, [loading, phones, phonesLoadSucceeded, selectedPhoneId]);
+  if (selectedPhoneId && !loading && phonesLoadSucceeded && !phones.some((phone) => phone.id === selectedPhoneId)) {
+    setSelectedPhoneId(null);
+  }
 
   useEffect(() => {
     if (active !== "bridges" && active !== "phones") return undefined;
@@ -372,7 +377,7 @@ export default function PhonesProvisioningPage() {
     return () => clearInterval(timer);
   }, [active, refresh]);
 
-  useEffect(() => {
+  if (useInputsChanged([selectedPhoneId, hardphoneConfig.userTimezone])) {
     if (selectedPhone) {
       setPhoneDraft({
         mac: selectedPhone.mac || "",
@@ -392,7 +397,7 @@ export default function PhonesProvisioningPage() {
     // Deliberately key this to selection changes only. The 10s status refresh replaces
     // selectedPhone with a fresh object from the server; resetting the draft on every
     // refresh would wipe unsaved edits in Context Settings before the admin can save.
-  }, [selectedPhoneId, hardphoneConfig.userTimezone]);
+  }
 
   function selectPhone(id) {
     setSelectedPhoneId(id);
@@ -425,9 +430,9 @@ export default function PhonesProvisioningPage() {
     }
   }, [experimentalFeaturesEnabled, logDays, logPage, logPageSize]);
 
-  useEffect(() => {
+  useEffect(() => scheduleLoad(() => {
     if (active === "logs") loadLogs();
-  }, [active, loadLogs]);
+  }), [active, loadLogs]);
 
   async function savePhone() {
     if (!draftValid || saving || !extension.ready) return;
@@ -1257,11 +1262,12 @@ function PhoneCtiCard({ phone }) {
   const muteDisabledReason = telnyxFallbackControls ? "Mute is not available for Telnyx hardphone bridge calls" : callInfo.isHeld ? "Mute is not available while held" : "Mute";
   const canHangup = hasActiveCall || fireAndForgetControls;
 
+  const ctiPhoneId = phone?.id;
   const fetchCtiStatus = useCallback(async ({ silent = true } = {}) => {
-    if (!phone?.id) return null;
+    if (!ctiPhoneId) return null;
     if (!silent) setBusy("status");
     try {
-      const res = await fetch(`${API}/phones/${phone.id}/cti`, {
+      const res = await fetch(`${API}/phones/${ctiPhoneId}/cti`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "status", silent }),
@@ -1277,14 +1283,14 @@ function PhoneCtiCard({ phone }) {
     } finally {
       if (!silent) setBusy(null);
     }
-  }, [phone?.id]);
+  }, [ctiPhoneId]);
 
-  useEffect(() => {
+  useEffect(() => scheduleLoad(() => {
     setLastStatus(null);
     fetchCtiStatus({ silent: true });
     const timer = window.setInterval(() => fetchCtiStatus({ silent: true }), 3000);
     return () => window.clearInterval(timer);
-  }, [fetchCtiStatus]);
+  }), [fetchCtiStatus]);
 
   const stopIncomingRingtone = useCallback(() => {
     const audio = ringtoneRef.current;
@@ -1398,7 +1404,7 @@ function PhoneCtiCard({ phone }) {
 function SettingsSummaryView() {
   const tUi = useUiText();
   const [origin, setOrigin] = useState("");
-  useEffect(() => { try { setOrigin(window.location.origin); } catch {} }, []);
+  useEffect(() => scheduleLoad(() => { try { setOrigin(window.location.origin); } catch {} }), []);
   const provisioningUrl = `${origin || "https://<your-host>"}/api/provisioning/`;
 
   return (
@@ -1528,16 +1534,16 @@ function BridgeEditor({ bridges = [], bridge, phones = [], refresh, onSelect }) 
   const assignedPhones = bridge ? phones.filter((p) => (p.local_bridge_id || p.settings?.local_bridge_id) === bridge.bridge_id) : [];
   const hasSelectedBridge = Boolean(bridge?.bridge_id);
 
-  useEffect(() => {
+  if (useInputsChanged([hasSelectedBridge, bridge?.bridge_id])) {
     if (!hasSelectedBridge) {
       setLabel("Local office bridge");
       setSite("");
-      return;
+    } else {
+      setLabel(bridge.label || "");
+      setSite(bridge.site || bridge.location || "");
+      setEnrollment(null);
     }
-    setLabel(bridge.label || "");
-    setSite(bridge.site || bridge.location || "");
-    setEnrollment(null);
-  }, [hasSelectedBridge, bridge?.bridge_id]);
+  }
 
   async function createBridge() {
     setCreating(true);

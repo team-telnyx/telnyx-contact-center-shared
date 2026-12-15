@@ -1,8 +1,10 @@
 "use client";
+import { scheduleLoad } from "../../lib/schedule-load.mjs";
+import { useInputsChanged } from "../../hooks/use-inputs-changed";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
-import React, { useState, useEffect } from "react";
+import React, { useEffect, useEffectEvent, useState } from "react";
 import {
   Sheet,
   SheetContent,
@@ -55,39 +57,6 @@ export default function KbArticleEditSheet({
   const [language, setLanguage] = useState("en");
   const [customDataText, setCustomDataText] = useState("{}");
 
-  useEffect(() => {
-    if (open) {
-      if (articleId) {
-        loadArticle();
-      } else {
-        // Reset form for new article
-        setTitle("");
-        setSlug("");
-        setSummary("");
-        setContent("");
-        setCategory("");
-        setSubcategory("");
-        setTags("");
-        setKeywords("");
-        setAuthorName("");
-        setStatus("Draft");
-        setLanguage("en");
-        setCustomDataText("{}");
-      }
-    }
-  }, [open, articleId]);
-
-  // Auto-generate slug from title
-  useEffect(() => {
-    if (!articleId && title) {
-      const generatedSlug = title
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, "-")
-        .replace(/(^-|-$)/g, "");
-      setSlug(generatedSlug);
-    }
-  }, [title, articleId]);
-
   async function loadArticle() {
     setLoading(true);
     try {
@@ -129,6 +98,41 @@ export default function KbArticleEditSheet({
       setLoading(false);
     }
   }
+
+  const onLoadArticleRequest = useEffectEvent(loadArticle);
+  useEffect(() => scheduleLoad(() => {
+    if (open) {
+      if (articleId) {
+        onLoadArticleRequest();
+      } else {
+        // Reset form for new article
+        setTitle("");
+        setSlug("");
+        setSummary("");
+        setContent("");
+        setCategory("");
+        setSubcategory("");
+        setTags("");
+        setKeywords("");
+        setAuthorName("");
+        setStatus("Draft");
+        setLanguage("en");
+        setCustomDataText("{}");
+      }
+    }
+  }), [open, articleId]);
+
+  // Auto-generate slug from title
+  if (useInputsChanged([title, articleId])) {
+    if (!articleId && title) {
+      const generatedSlug = title
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/(^-|-$)/g, "");
+      setSlug(generatedSlug);
+    }
+  }
+
 
   async function handleSave() {
     if (!title.trim()) {
@@ -445,4 +449,3 @@ export default function KbArticleEditSheet({
     </Sheet>
   );
 }
-

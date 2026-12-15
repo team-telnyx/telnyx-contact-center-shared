@@ -1,4 +1,4 @@
-import React,{useState} from 'react';
+import React, { useLayoutEffect, useState } from "react";
 import WorkflowHistoryView from '../../components/contact-center/WorkflowHistoryView';
 import {createRoot} from 'react-dom/client';
 import {TranslationIndicator,TranscriptionBubble} from '../../components/contact-center/AgentAssistWorkflow';
@@ -12,7 +12,7 @@ function App(){
  const [mode,setMode]=useState('translation');const [auto,setAuto]=useState(false);
  const [config,setConfig]=useState({assist_type:'workflows',enable_translation:true,caller_language:'en'});
  const [stream,setStream]=useState({ai_streaming_provider:'telnyx-stt-deepgram-nova-3',telnyx_stt_model:'telnyx-stt-deepgram-nova-3',telnyx_stt_language:'pl',telnyx_stt_tracks:'both'});
- window.fixture={setMode,setAuto,setStream,setConfig,config};
+ useLayoutEffect(() => { window.fixture={setMode,setAuto,setStream,setConfig,config}; }, [config]);
  return <TooltipProvider><main className="max-w-3xl mx-auto p-8 space-y-4">
  {mode==='history'?<WorkflowHistoryView interactionId="fixture"/>:mode==='translation'?<><TranslationIndicator sourceLanguage="en" targetLanguage="pl"/><TranscriptionBubble transcription={caller} translationConfig={{auto_send_response:auto}} interactionId="controlled"/><TranscriptionBubble transcription={agent} translationConfig={{auto_send_response:auto}} interactionId="controlled"/></>:mode==='assist'?<AgentAssistNodeEditor config={config} onChange={setConfig} experimentalFeaturesEnabled inheritedLanguage="es"/>:mode==='answer'?<AnswerNodeEditor config={stream} onChange={setStream}/>:<StreamingStartNodeEditor config={stream} onChange={setStream}/>}
  </main></TooltipProvider>;

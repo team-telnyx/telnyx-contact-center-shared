@@ -2,7 +2,7 @@
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePhoneChoice } from "@/components/telephony/use-phone-choice";
 import StationPhoneMenu from "@/components/telephony/StationPhoneMenu";
 import { VoiceRecoveryBadge } from "@/components/voice-recovery-badge";
@@ -93,13 +93,8 @@ export default function FloatingSoftphone() {
   }, []);
 
   // Re-clamp position when viewport changes (e.g., orientation, resize)
-  useEffect(() => {
-    setPos((p) => clampPos(p.x, p.y));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [viewport.w, viewport.h]);
-
   // Clamp a position so the panel stays fully visible
-  const clampPos = (rawX, rawY) => {
+  const clampPos = useCallback((rawX, rawY) => {
     const w = viewport.w || window.innerWidth;
     const h = viewport.h || window.innerHeight;
     const rect = boxRef.current?.getBoundingClientRect();
@@ -113,7 +108,7 @@ export default function FloatingSoftphone() {
       x: Math.min(Math.max(rawX, minX), maxX),
       y: Math.min(Math.max(rawY, minY), maxY),
     };
-  };
+  }, [viewport.w, viewport.h]);
 
   // Keypad expansion changes the measured height after the panel is opened.
   useEffect(() => {
@@ -121,8 +116,7 @@ export default function FloatingSoftphone() {
     const observer = new ResizeObserver(() => setPos(p => clampPos(p.x,p.y)));
     observer.observe(boxRef.current);
     return () => observer.disconnect();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visible,viewport.w,viewport.h]);
+  }, [visible, clampPos]);
 
   // Initialize position from saved or default when becoming visible
   useEffect(() => {
@@ -139,8 +133,9 @@ export default function FloatingSoftphone() {
         start = clampPos(parsed.x, parsed.y);
       }
     } catch (_) {}
-    setPos(clampPos(start.x, start.y));
-  }, [visible, defaultPos]);
+    const frame = requestAnimationFrame(() => setPos(clampPos(start.x, start.y)));
+    return () => cancelAnimationFrame(frame);
+  }, [visible, defaultPos, clampPos]);
 
   // Drag handlers
   useEffect(() => {
@@ -182,7 +177,7 @@ export default function FloatingSoftphone() {
       window.removeEventListener("mousemove", onMouseMove);
       window.removeEventListener("mouseup", onMouseUp);
     };
-  }, [visible, pos.x, pos.y]);
+  }, [visible, pos.x, pos.y, clampPos]);
 
   // Keep position within bounds when content height changes (e.g., DTMF expand/collapse)
   useEffect(() => {
@@ -205,7 +200,7 @@ export default function FloatingSoftphone() {
       } catch (_) {}
       cancelAnimationFrame(raf);
     };
-  }, [visible]);
+  }, [clampPos, visible]);
 
   // Get current call state for transcription
 

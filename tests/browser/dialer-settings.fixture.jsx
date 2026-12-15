@@ -1,5 +1,7 @@
 import './process-shim.js';
 import React from 'react';
+import { SessionProvider } from 'next-auth/react';
+import { AuthProvider } from '../../components/auth-provider';
 import {createRoot} from 'react-dom/client';
 import OutboundDialerPage from '../../app/(portal)/supervisor/outbound-dialer/page';
 import {normalizeMessagingSettings} from '../../lib/outbound-dialer/messaging/settings.mjs';
@@ -20,10 +22,12 @@ const json=(body,ok=true)=>({ok,status:ok?200:400,json:async()=>body});
 window.EventSource=class{constructor(){this.readyState=0;}addEventListener(){}removeEventListener(){}close(){}};
 window.fetch=async(url,options={})=>{
   fixture.requests.push({url,method:options.method||'GET',body:options.body||null});
-  if(url.startsWith('/api/auth/me'))return json({isAuth:true,user:{id:'u1',username:'owner',roles:['owner']}});
+  if(url.startsWith('/api/auth/me'))return json({isAuth:true,user:{id:'u1',username:'owner',roles:['owner'],permissions:['*']}});
   if(url==='/api/contact-center/outbound-dialer')return json(overview);
   if(url==='/api/contact-center/outbound-dialer/disposition-codes')return json({ok:true,dispositionCodes:[],wrapupCodes:[]});
   if(url==='/api/contact-center/outbound-dialer/settings'&&options.method==='PUT'){fixture.saved=JSON.parse(options.body);return json({ok:true,settings:{...settings,...fixture.saved}});}
   return json({ok:true});
 };
-createRoot(document.getElementById('root')).render(<div className="flex h-screen min-h-0 flex-col bg-background text-foreground"><OutboundDialerPage/></div>);
+createRoot(document.getElementById('root')).render(<div className="flex h-screen min-h-0 flex-col bg-background text-foreground"><SessionProvider session={null} refetchOnWindowFocus={false}>
+  <AuthProvider><OutboundDialerPage/></AuthProvider>
+</SessionProvider></div>);

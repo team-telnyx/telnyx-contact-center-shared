@@ -1,4 +1,6 @@
 "use client";
+import { scheduleLoad } from "../../lib/schedule-load.mjs";
+import { useInputsChanged } from "../../hooks/use-inputs-changed";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 import { useCallback,useEffect,useMemo,useState } from 'react';
@@ -32,7 +34,7 @@ export default function WhatsAppTemplatesSection({account,accounts=[],busy,setBu
     try{setTemplates(rowsOf(await api({resource:'templates'})));}
     catch(e){setError(e.message);}finally{setLoading(false);}
   },[]);
-  useEffect(()=>{void load();},[load]);
+  useEffect(() => scheduleLoad(()=>{void load();}),[load]);
   const wabaOptions=useMemo(()=>{
     const counts=new Map();for(const t of templates){const id=templateWaba(t);counts.set(id,(counts.get(id)||0)+1);}
     const known=new Map(accounts.map(a=>[a.wabaId,a]));
@@ -42,7 +44,7 @@ export default function WhatsAppTemplatesSection({account,accounts=[],busy,setBu
   const wabaId=wabaChoice||(wabaOptions.find(o=>o.id===account?.wabaId&&o.count)||[...wabaOptions].sort((a,b)=>b.count-a.count||b.phoneNumbers-a.phoneNumbers)[0])?.id||account?.wabaId||'';
   const visible=useMemo(()=>templates.filter(t=>!wabaId||templateWaba(t)===wabaId),[templates,wabaId]);
   const selected=visible.find(t=>t.id===selectedId)||null;
-  useEffect(()=>{setForm(selected?templateFormFromDefinition(selected):{...EMPTY_TEMPLATE_FORM});},[selected]);
+  if (useInputsChanged([selected])) {setForm(selected?templateFormFromDefinition(selected):{...EMPTY_TEMPLATE_FORM});}
   const components=useMemo(()=>{try{return buildTemplateDefinitionComponents(form);}catch{return [];}},[form]);
   const validation=useMemo(()=>validateTemplateDefinitionComponents(components,form.category),[components,form.category]);
   const variables=useMemo(()=>[...templateVariableIndexes(form.headerFormat==='TEXT'?form.headerText:'').map(i=>`header:${i}`),...templateVariableIndexes(form.bodyText).map(i=>`body:${i}`),

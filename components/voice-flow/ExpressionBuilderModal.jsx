@@ -1,8 +1,9 @@
 "use client";
+import { useInputsChanged } from "../../hooks/use-inputs-changed";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import {
   Select,
   SelectContent,
@@ -78,12 +79,12 @@ export function ExpressionBuilderModal({
   const [accordionValue, setAccordionValue] = useState("string");
 
   // Reset expression when modal opens with new initial value
-  useEffect(() => {
+  if (useInputsChanged([open, initialExpression])) {
     if (open) {
       setExpression(initialExpression);
       setTestResult(null);
     }
-  }, [open, initialExpression]);
+  }
 
   // Get all available functions
   const allFunctions = getAvailableFunctions();

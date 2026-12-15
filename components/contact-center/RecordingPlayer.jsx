@@ -2,7 +2,7 @@
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
+import { forwardRef, useEffect, useEffectEvent, useImperativeHandle, useRef, useState } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -81,6 +81,9 @@ const AudioRecordingPlayer = forwardRef(function AudioRecordingPlayer({
   onReady,
 }, ref) {
   const tUi = useUiText();
+  const reportRecordingError = useEffectEvent((errorMessage) => {
+    notify({ title: tUi("Failed to load recording: {value0}", {value0: errorMessage || "Unknown error"}), variant: "error" });
+  });
   const waveformRef = useRef(null);
   const wavesurferRef = useRef(null);
   const [duration, setDuration] = useState(0);
@@ -198,7 +201,7 @@ const AudioRecordingPlayer = forwardRef(function AudioRecordingPlayer({
         if (errorString.includes("failed to fetch") || errorString.includes("cors") || errorString.includes("networkerror")) {
           notify({ title: "Failed to load recording. The recording may be unavailable, expired, or there was a network error.", variant: "error" });
         } else {
-          notify({ title: tUi("Failed to load recording: {value0}", {value0: errorMessage || "Unknown error"}), variant: "error" });
+          reportRecordingError(errorMessage);
         }
       });
 

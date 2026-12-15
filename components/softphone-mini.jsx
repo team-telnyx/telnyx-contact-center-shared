@@ -1,4 +1,6 @@
 "use client";
+import { scheduleLoad } from "../lib/schedule-load.mjs";
+import { useInputsChanged } from "../hooks/use-inputs-changed";
 import { preparedWebRtcCalls } from "@/lib/telephony/webrtc-takeover-client";
 import NativeSoftphone from "@/components/telephony/NativeSoftphone";
 import { usePhoneChoice } from "@/components/telephony/use-phone-choice";
@@ -8,7 +10,7 @@ import { useUiText } from "@/components/i18n/use-ui-text";
 
 import { prepareWebrtcAudio } from "@/lib/headsets/client-headset-service";
 import { voiceFetch } from "@/lib/telephony/endpoint-client";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { useTelnyx } from "@/components/telephony-provider";
 import { usePhoneUi } from "@/components/phone-ui-provider";
 import useActiveCallStore, {
@@ -113,6 +115,7 @@ function WebrtcSoftphoneMini() {
   const { toNumber, setToNumber: setDialToNumber } = useDialStore();
 
   // Active call store actions
+  const callState = useActiveCallStore();
   const {
     setActiveCall,
     updateStatus,
@@ -123,7 +126,7 @@ function WebrtcSoftphoneMini() {
     clearActiveCall,
     isContactCenterCall,
     getCallDuration,
-  } = useActiveCallStore();
+  } = callState;
 
   // Check if call is connected/answered (CTI buttons should only show when connected)
   // Check both store status and call object state to handle all cases (inbound/outbound, direct/contact center)
@@ -192,12 +195,11 @@ function WebrtcSoftphoneMini() {
     getHandlers:()=>headsetCommandHandlersRef.current,
   }),[]);
 
-  useEffect(()=>{
-    const state=useActiveCallStore.getState();
-    if(cardTransferInteraction&&!state.consultInProgress&&(!matchesInteractionCall(cardTransferInteraction,state)||voiceInteractionPhase(cardTransferInteraction,state)==="ended")){
-      setShowTransfer(false);setCardTransferInteraction(null);
-    }
-  },[activeCall,callStatus,testInteractionId,cardTransferInteraction]);
+  if (cardTransferInteraction && !callState.consultInProgress &&
+      (!matchesInteractionCall(cardTransferInteraction, callState) || voiceInteractionPhase(cardTransferInteraction, callState) === "ended")) {
+    setShowTransfer(false);
+    setCardTransferInteraction(null);
+  }
 
   useEffect(() => {
     const retry = () => setHeadsetRetry(value => value + 1);
@@ -263,7 +265,7 @@ function WebrtcSoftphoneMini() {
     });
   };
 
-  useEffect(() => {
+  useEffect(() => scheduleLoad(() => {
     // Fetch full interaction data for any call that might have an interaction
     if (activeCall) {
       const storeState = useActiveCallStore.getState();
@@ -412,16 +414,16 @@ function WebrtcSoftphoneMini() {
       lastFetchedInteractionIdRef.current = null;
       setInteraction(null);
     }
-  }, [activeCall, callStatus, testInteractionId]);
+  }), [activeCall, callStatus, testInteractionId]);
 
   // Sync toInput with store toNumber
-  useEffect(() => {
-    if (toNumber !== toInput) {
-      setToInput(toNumber || "");
-    }
-  }, [toNumber]);
+  if (useInputsChanged([toNumber])) {
+    setToInput(toNumber || "");
+  }
 
   // Listen for incoming calls
+  const onCallEnded = useEffectEvent((...args) => handleCallEnd(...args));
+  const onCallReceived = useEffectEvent((...args) => wireCall(...args));
   useEffect(() => {
     if (!client) return;
 
@@ -431,7 +433,7 @@ function WebrtcSoftphoneMini() {
           const call = notification?.call || null;
           const callState = call?.state || notification?.call?.state || "";
           if (useActiveCallStore.getState().adoptRecoveredCall(call)) {
-            wireCall(call);
+            onCallReceived(call);
             lastWiredCallRef.current = call;
           }
 
@@ -456,7 +458,7 @@ function WebrtcSoftphoneMini() {
           ) {
             // If we have an active call and it just ended
             if (activeCall && useActiveCallStore.getState().call === call) {
-              handleCallEnd();
+              onCallEnded();
             }
             return;
           }
@@ -643,7 +645,7 @@ function WebrtcSoftphoneMini() {
                   });
 
                   // Wire up call events
-                  wireCall(call);
+                  onCallReceived(call);
 
                   // If no name yet, lookup customer name asynchronously
                   if (!metadata.fromName && fromNumber) {
@@ -728,7 +730,7 @@ function WebrtcSoftphoneMini() {
         client.off?.("telnyx.notification", onNotification);
       } catch (_) {}
     };
-  }, [client, activeCall, setActiveCall, setCallerInfo, setCallerName]);
+  }, [client, activeCall, setActiveCall, setCallerInfo, setCallerName, storeSetHeld, storeSetMuted, updateStatus]);
 
   useEffect(() => {
     // Ensure audio element is configured and unlock audio context
@@ -745,7 +747,6 @@ function WebrtcSoftphoneMini() {
         const unlockAudio = async () => {
           try {
             // Create a silent audio buffer and play it to unlock the audio context
-            // eslint-disable-next-line
             const AudioContextClass =
               window.AudioContext || window.webkitAudioContext;
             if (!AudioContextClass) return;
@@ -779,9 +780,7 @@ function WebrtcSoftphoneMini() {
     }
   }, []);
 
-  useEffect(() => {
-    // Initialize To/From from user profile
-    (async () => {
+  const loadDialDefaults = useEffectEvent(async () => {
       try {
         const res = await voiceFetch("/api/auth/me", { cache: "no-store" });
         const data = await res.json();
@@ -809,8 +808,8 @@ function WebrtcSoftphoneMini() {
           fromRef.current = "";
         }
       } catch (_) {}
-    })();
-  }, []);
+    });
+  useEffect(() => scheduleLoad(() => { void loadDialDefaults(); }), []);
 
   const canCall = useMemo(() => {
     return !activeCall && isValidDialTo(toNumber);
@@ -883,7 +882,7 @@ function WebrtcSoftphoneMini() {
             callControlId: activeCall.callControlId,
           }
         );
-        wireCall(activeCall);
+        onCallReceived(activeCall);
         lastWiredCallRef.current = activeCall;
       }
     } else if (!activeCall) {
@@ -1350,18 +1349,19 @@ function WebrtcSoftphoneMini() {
     }
   }
 
+  const onStartCallRequest = useEffectEvent(startCall);
   useEffect(() => {
     const handleSoftphoneStartCall = (event) => {
       const detail = event.detail || {};
       if (!detail.toNumber) return;
-      startCall(detail);
+      onStartCallRequest(detail);
       try {
         toggle?.();
       } catch (_) {}
     };
     window.addEventListener("softphone:start-call", handleSoftphoneStartCall);
     return () => window.removeEventListener("softphone:start-call", handleSoftphoneStartCall);
-  }, [client, activeCall, toNumber, outboundCallerName]);
+  }, [toggle]);
 
   async function toggleMute() {
     try { await callStateActions.setMuted(!useActiveCallStore.getState().ui.isMuted); }

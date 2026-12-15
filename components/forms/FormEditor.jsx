@@ -1,4 +1,5 @@
 "use client";
+import { useInputsChanged } from "../../hooks/use-inputs-changed";
 import { sourceText } from "@/lib/i18n/source-text.mjs";
 
 import { useUiText, UiText } from "@/components/i18n/use-ui-text";
@@ -154,8 +155,8 @@ function badgeStyle(field) { return field.props?.color ? { color: field.props.co
 function badgeSizeClass(value) { return ({ sm: "px-1.5 py-0 text-[10px]", md: "", lg: "px-3 py-1 text-sm" }[value || "md"] || ""); }
 function avatarSizeClass(value) { return ({ sm: "size-8 text-xs", md: "size-12 text-sm", lg: "size-16 text-base", xl: "size-24 text-xl" }[value || "md"] || "size-12 text-sm"); }
 function avatarShapeClass(value) { return ({ circle: "rounded-full", rounded: "rounded-lg", square: "rounded-none" }[value || "circle"] || "rounded-full"); }
-function accordionItemId(fieldId = "accordion", index = 0) { return `${String(fieldId || "accordion").replace(/[^A-Za-z0-9_:-]/g, "_")}_item_${Date.now().toString(36)}_${index + 1}_${Math.random().toString(36).slice(2, 6)}`; }
-function normalizeAccordionItem(item = {}, index = 0, fieldId = "accordion") { const source = item && typeof item === "object" ? item : {}; return { ...source, _id: source._id || source.id || accordionItemId(fieldId, index), title: source.title ?? `Item ${index + 1}`, content: source.content ?? source.body ?? "Content for item.", defaultOpen: Boolean(source.defaultOpen || source.default_open) }; }
+function accordionItemId(fieldId = "accordion", index = 0) { return `${String(fieldId || "accordion").replace(/[^A-Za-z0-9_:-]/g, "_")}_item_${Date.now().toString(36)}_${index + 1}_${crypto.randomUUID()}`; }
+function normalizeAccordionItem(item = {}, index = 0, fieldId = "accordion") { const source = item && typeof item === "object" ? item : {}; return { ...source, _id: source._id || source.id || `${fieldId}_item_${index + 1}`, title: source.title ?? `Item ${index + 1}`, content: source.content ?? source.body ?? "Content for item.", defaultOpen: Boolean(source.defaultOpen || source.default_open) }; }
 function normalizeAccordionItems(items = [], fieldId = "accordion") { return Array.isArray(items) ? items.map((item, index) => normalizeAccordionItem(item, index, fieldId)) : []; }
 function switchColorProps(field = {}) { const props = field.props || {}; return { checkedTrackColor: props.switchActiveTrackColor || undefined, thumbColor: props.switchThumbColor || undefined }; }
 function sliderColorProps(field = {}) { const props = field.props || {}; return { rangeColor: props.sliderRangeColor || undefined, thumbColor: props.sliderThumbColor || undefined, trackColor: props.sliderTrackColor || undefined }; }
@@ -240,8 +241,8 @@ function heroContent(field, props = {}) {
 }
 function heroShell(field, props = {}, toolbar = null) {
   const mode = props.imageMode === "background" ? "background" : "inline";
-  if (mode === "background" && props.imageUrl) return <div className={`relative overflow-hidden rounded-xl border bg-card text-card-foreground ${verticalPaddingClass(props.padding)} px-6 ${alignClass(props.align)} min-h-[220px]`} style={verticalPaddingStyle(props.padding, fieldStyle(field) || {})}>{toolbar}<img src={props.imageUrl} alt={props.imageTitle || props.title || field.label} className="absolute inset-0 h-full w-full object-cover" style={imageScaleStyle(props)} /><div className="absolute inset-0 bg-gradient-to-r from-background via-background/90 via-[42%] to-background/15" /><div className="absolute inset-y-0 left-0 w-2/3 bg-gradient-to-r from-background via-background/80 to-transparent" /><div className="relative z-10 max-w-2xl py-4">{heroContent(field, props)}</div></div>;
-  return <div className={`grid gap-5 rounded-xl border bg-card text-card-foreground ${verticalPaddingClass(props.padding)} px-6 ${alignClass(props.align)} md:grid-cols-[minmax(0,1fr)_220px]`} style={verticalPaddingStyle(props.padding, fieldStyle(field) || {})}>{toolbar}{heroContent(field, props)}{props.imageUrl ? <div className="max-h-44 w-full overflow-hidden rounded-lg border bg-muted"><img src={props.imageUrl} alt={props.imageTitle || props.title || field.label} className="block max-h-44 w-full object-cover" style={imageScaleStyle(props)} /></div> : null}</div>;
+  if (mode === "background" && props.imageUrl) return <div className={`relative overflow-hidden rounded-xl border bg-card text-card-foreground ${verticalPaddingClass(props.padding)} px-6 ${alignClass(props.align)} min-h-[220px]`} style={verticalPaddingStyle(props.padding, fieldStyle(field) || {})}>{toolbar}<picture style={{ display: "contents" }}><img decoding="async" loading="lazy" src={props.imageUrl} alt={props.imageTitle || props.title || field.label} className="absolute inset-0 h-full w-full object-cover" style={imageScaleStyle(props)} /></picture><div className="absolute inset-0 bg-gradient-to-r from-background via-background/90 via-[42%] to-background/15" /><div className="absolute inset-y-0 left-0 w-2/3 bg-gradient-to-r from-background via-background/80 to-transparent" /><div className="relative z-10 max-w-2xl py-4">{heroContent(field, props)}</div></div>;
+  return <div className={`grid gap-5 rounded-xl border bg-card text-card-foreground ${verticalPaddingClass(props.padding)} px-6 ${alignClass(props.align)} md:grid-cols-[minmax(0,1fr)_220px]`} style={verticalPaddingStyle(props.padding, fieldStyle(field) || {})}>{toolbar}{heroContent(field, props)}{props.imageUrl ? <div className="max-h-44 w-full overflow-hidden rounded-lg border bg-muted"><picture style={{ display: "contents" }}><img decoding="async" loading="lazy" src={props.imageUrl} alt={props.imageTitle || props.title || field.label} className="block max-h-44 w-full object-cover" style={imageScaleStyle(props)} /></picture></div> : null}</div>;
 }
 function rebuildLayoutFromPages(form) { return { ...form, layout: { ...form.layout, order: flattenPageOrder(form.schema?.pages || [], form.schema?.fields || []) } }; }
 
@@ -953,7 +954,7 @@ function RevertibleTextInput({ value = "", onCommit, restoreOnEmpty = false, fal
   const [draft, setDraft] = useState(externalValue);
   const [focused, setFocused] = useState(false);
   const valueAtFocusRef = useRef(externalValue || fallbackValue);
-  useEffect(() => { if (!focused) setDraft(externalValue); }, [externalValue, focused]);
+  if (useInputsChanged([externalValue, focused])) { if (!focused) setDraft(externalValue); }
   function commit(next) {
     if (restoreOnEmpty && !String(next || "").trim()) return;
     onCommit?.(next);
@@ -983,7 +984,7 @@ function colorPickerValue(value) { return isHexColor(value) ? value : "#000000";
 function ColorInput({ label, value = "", onChange, placeholder = "#ccbbaa" }) {
   const tUi = useUiText();
   const [draft, setDraft] = useState(value || "");
-  useEffect(() => { setDraft(value || ""); }, [value]);
+  if (useInputsChanged([value])) { setDraft(value || ""); }
   function commit(nextValue) {
     setDraft(nextValue);
     if (nextValue === "" || isHexColor(nextValue)) onChange?.(nextValue);
@@ -1185,7 +1186,7 @@ function LeftPanel(props) {
           {pexelsError ? <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">{pexelsError}</div> : null}
           <div className="grid min-h-0 flex-1 auto-rows-max gap-5 overflow-y-auto overflow-x-hidden pr-2 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
             {pexelsResults.map((photo) => <div key={photo.id} className="relative overflow-hidden rounded-xl border bg-background">
-              <div className="aspect-video bg-muted"><img src={photo.src?.large || photo.src?.medium || photo.src?.small || photo.src?.tiny} alt={photo.alt || photo.title} className="h-full w-full object-cover" /></div>
+              <div className="aspect-video bg-muted"><picture style={{ display: "contents" }}><img decoding="async" loading="lazy" src={photo.src?.large || photo.src?.medium || photo.src?.small || photo.src?.tiny} alt={photo.alt || photo.title} className="h-full w-full object-cover" /></picture></div>
               <Button type="button" size="icon" className="absolute right-2 top-2 h-8 w-8 rounded-full bg-background/90 text-foreground shadow backdrop-blur hover:bg-background" disabled={pexelsDownloadingId === photo.id} onClick={() => downloadPexelsPhoto(photo)} title={pexelsDownloadingId === photo.id ? tUi("Downloading...") : tUi("Download to media")} aria-label={pexelsDownloadingId === photo.id ? tUi("Downloading Pexels photo") : tUi("Download Pexels photo to media")}>{pexelsDownloadingId === photo.id ? <IconLoader2 className="h-4 w-4 animate-spin" /> : <IconDownload className="h-4 w-4" />}</Button>
               <div className="space-y-1 p-3">
                 <div className="line-clamp-1 text-sm font-medium">{photo.title}</div>
@@ -1297,6 +1298,18 @@ function StatIcon({ item = {}, className = "", style = {} }) {
 
 
 
+function RichTextButton({ title, onCommand, className = "", children }) {
+  return <button
+    type="button"
+    title={title}
+    className={`h-8 rounded px-2 text-sm font-medium hover:bg-muted ${className}`}
+    onMouseDown={(event) => {
+      event.preventDefault();
+      onCommand();
+    }}
+  >{children}</button>;
+}
+
 function RichTextHtmlEditor({ value = "", onChange }) {
   const tUi = useUiText();
   const editorRef = useRef(null);
@@ -1316,10 +1329,6 @@ function RichTextHtmlEditor({ value = "", onChange }) {
     sync();
   }
 
-  function toolbarButton(label, title, onClick, className = "") {
-    return <button type="button" title={title} className={`h-8 rounded px-2 text-sm font-medium hover:bg-muted ${className}`} onMouseDown={(event) => { event.preventDefault(); onClick(); }}>{label}</button>;
-  }
-
   return <div className="overflow-hidden rounded-md border bg-background focus-within:ring-2 focus-within:ring-ring">
     <div className="flex flex-wrap items-center gap-1 border-b bg-muted/30 p-1">
       <select className="h-8 rounded border bg-background px-2 text-sm" defaultValue="P" onMouseDown={(event) => event.stopPropagation()} onChange={(event) => command("formatBlock", event.target.value)}>
@@ -1329,16 +1338,16 @@ function RichTextHtmlEditor({ value = "", onChange }) {
         <option value="H3">{tUi("H3")}</option>
         <option value="BLOCKQUOTE">{tUi("Quote")}</option>
       </select>
-      {toolbarButton("• List", "Bullet list", () => command("insertUnorderedList"))}
-      {toolbarButton("1. List", "Numbered list", () => command("insertOrderedList"))}
+      <RichTextButton title="Bullet list" onCommand={() => command("insertUnorderedList")}>{"• List"}</RichTextButton>
+      <RichTextButton title="Numbered list" onCommand={() => command("insertOrderedList")}>{"1. List"}</RichTextButton>
       <span className="mx-1 h-6 w-px bg-border" />
-      {toolbarButton("B", "Bold", () => command("bold"), "text-base font-bold")}
-      {toolbarButton("I", "Italic", () => command("italic"), "text-base italic")}
-      {toolbarButton("U", "Underline", () => command("underline"), "text-base underline")}
+      <RichTextButton title="Bold" className="text-base font-bold" onCommand={() => command("bold")}>{"B"}</RichTextButton>
+      <RichTextButton title="Italic" className="text-base italic" onCommand={() => command("italic")}>{"I"}</RichTextButton>
+      <RichTextButton title="Underline" className="text-base underline" onCommand={() => command("underline")}>{"U"}</RichTextButton>
       <span className="mx-1 h-6 w-px bg-border" />
-      {toolbarButton("Left", "Align left", () => command("justifyLeft"))}
-      {toolbarButton("Center", "Align center", () => command("justifyCenter"))}
-      {toolbarButton("Right", "Align right", () => command("justifyRight"))}
+      <RichTextButton title="Align left" onCommand={() => command("justifyLeft")}>{"Left"}</RichTextButton>
+      <RichTextButton title="Align center" onCommand={() => command("justifyCenter")}>{"Center"}</RichTextButton>
+      <RichTextButton title="Align right" onCommand={() => command("justifyRight")}>{"Right"}</RichTextButton>
     </div>
     <div
       ref={editorRef}
@@ -1361,7 +1370,7 @@ function RichTextHtmlEditor({ value = "", onChange }) {
 
 function BlockCardContent({ type, iconClass = "text-primary" }) {
   const tUi = useUiText();
-  const Icon = blockIcon(type);
+  const Icon = BLOCK_ICONS[type] || IconBlocks;
   return <div className="flex items-start gap-3">
     <IconGripVertical className="mt-1 h-4 w-4 shrink-0 text-muted-foreground" />
     <Icon className={`mt-0.5 h-5 w-5 shrink-0 ${iconClass}`} />
@@ -1401,7 +1410,7 @@ function DraggableMediaCard({ item, onTitleCommit, onDelete }) {
   const [draftTitle, setDraftTitle] = useState(title);
   const [editingOpen, setEditingOpen] = useState(false);
   const [loadedDimensions, setLoadedDimensions] = useState(null);
-  useEffect(() => { setDraftTitle(title); }, [title, item.url]);
+  if (useInputsChanged([title, item.url])) { setDraftTitle(title); }
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: `media-${item.url}`, data: { dragKind: "media", media: { ...item, title, display_name: title } } });
   function confirmTitle(e) {
     e?.stopPropagation?.();
@@ -1419,7 +1428,7 @@ function DraggableMediaCard({ item, onTitleCommit, onDelete }) {
     <div className="flex w-full min-w-0 items-center gap-3">
       <button type="button" className="shrink-0 cursor-grab text-muted-foreground" {...listeners} aria-label={tUi("Drag media")}><IconGripVertical className="h-4 w-4" /></button>
       <div className="h-16 w-20 shrink-0 overflow-hidden rounded-lg border bg-muted" title={tUi("Drag image to canvas")}>
-        <img src={item.url} alt={title} className="h-full w-full object-cover" onLoad={(e) => setLoadedDimensions({ width: e.currentTarget.naturalWidth, height: e.currentTarget.naturalHeight })} />
+        <picture style={{ display: "contents" }}><img decoding="async" loading="lazy" src={item.url} alt={title} className="h-full w-full object-cover" onLoad={(e) => setLoadedDimensions({ width: e.currentTarget.naturalWidth, height: e.currentTarget.naturalHeight })} /></picture>
       </div>
       <div className="min-w-0 flex-1 overflow-hidden">
         <Popover open={editingOpen} onOpenChange={(open) => { setEditingOpen(open); if (open) setDraftTitle(title); }}>
@@ -1535,7 +1544,7 @@ function CanvasField({ field, copilotOpen, fieldsById, selectedId, selected, onS
   if (field.type === "divider") return <div {...baseProps}>{toolbar}{dragHandle}<div className="py-2"><hr className="w-full rounded-full" style={{ borderWidth: `${Math.max(0, Number(props.borderWidth ?? 1))}px 0 0 0`, borderColor: props.borderColor || "var(--border)", borderStyle: "solid" }} /></div></div>;
   if (field.type === "hero") return <div {...baseProps} className={`${shell} ${alignClass(props.align)}`} style={fieldStyle(field)}>{dragHandle}{heroShell(field, props, toolbar)}</div>;
   if (field.type === "stats") return <div {...baseProps}>{toolbar}{dragHandle}<div className="grid gap-3 md:grid-cols-3">{normalizeStatItems(props.items || []).map((item, index) => <div key={index} className="relative overflow-hidden rounded-xl border bg-card p-4 pr-12 text-card-foreground"><StatIcon item={item} className="absolute right-4 top-4 opacity-80" /><div className="text-2xl font-bold" style={{ ...fieldStyle(field), color: item.titleColor || fieldStyle(field)?.color }}>{item.title}</div><div className="text-xs text-muted-foreground" style={item.descriptionColor ? { color: item.descriptionColor } : undefined}>{item.description}</div></div>)}</div></div>;
-  if (field.type === "card") return <div {...baseProps}>{toolbar}{dragHandle}<div className={`overflow-hidden rounded-xl ${props.mode === "flat" ? "bg-muted/40" : "border bg-card shadow-sm"} text-card-foreground`} style={fieldStyle(field)}>{props.imageUrl ? <div className="h-36 w-full overflow-hidden bg-muted"><img src={props.imageUrl} alt={props.imageTitle || props.title || field.label} className="h-full w-full object-cover" style={imageScaleStyle(props)} /></div> : null}<div className="p-4"><div className="text-sm font-semibold">{props.title || field.label}</div>{props.description ? <p className="mt-2 text-xs text-muted-foreground">{props.description}</p> : null}<div className="mt-4"><ContainerDropZone id={`container:${field.id}:children`} label={tUi("card")} empty={!props.children?.length}>{renderChildren(props.children || [], field)}</ContainerDropZone></div></div></div></div>;
+  if (field.type === "card") return <div {...baseProps}>{toolbar}{dragHandle}<div className={`overflow-hidden rounded-xl ${props.mode === "flat" ? "bg-muted/40" : "border bg-card shadow-sm"} text-card-foreground`} style={fieldStyle(field)}>{props.imageUrl ? <div className="h-36 w-full overflow-hidden bg-muted"><picture style={{ display: "contents" }}><img decoding="async" loading="lazy" src={props.imageUrl} alt={props.imageTitle || props.title || field.label} className="h-full w-full object-cover" style={imageScaleStyle(props)} /></picture></div> : null}<div className="p-4"><div className="text-sm font-semibold">{props.title || field.label}</div>{props.description ? <p className="mt-2 text-xs text-muted-foreground">{props.description}</p> : null}<div className="mt-4"><ContainerDropZone id={`container:${field.id}:children`} label={tUi("card")} empty={!props.children?.length}>{renderChildren(props.children || [], field)}</ContainerDropZone></div></div></div></div>;
   if (field.type === "richtext") return <div {...baseProps}>{toolbar}{dragHandle}<div className={`prose prose-sm max-w-none dark:prose-invert ${props.bold ? "font-semibold" : ""} ${alignClass(props.align)}`} style={fieldStyle(field)} dangerouslySetInnerHTML={{ __html: sanitizeRichTextHtml(props.richtext || field.label) }} /></div>;
   if (field.type === "accordion") { const items = normalizeAccordionItems(props.items || [], field.id); const defaultOpen = items.filter((item) => item.defaultOpen).map((item) => item._id); const valueProps = props.type === "multiple" ? { defaultValue: defaultOpen } : { defaultValue: defaultOpen[0] }; return <div {...baseProps}>{toolbar}{dragHandle}<Accordion type={props.type === "multiple" ? "multiple" : "single"} collapsible={props.type === "multiple" ? undefined : props.collapsible !== false} className={`rounded-lg ${props.variant === "card" ? "space-y-2" : "border"}`} {...valueProps}>{items.map((item, index) => <AccordionItem key={item._id} value={item._id} className={props.variant === "card" ? "rounded-lg border bg-background px-3 last:border-b" : "px-3"}><AccordionTrigger className="py-3 hover:no-underline"><span className="text-left">{item.title || tUi("Item {value0}", { value0: index + 1 })}</span></AccordionTrigger><AccordionContent className="whitespace-pre-wrap text-muted-foreground">{item.content || tUi("Item content")}</AccordionContent></AccordionItem>)}</Accordion>{!items.length ? <div className="rounded-md border border-dashed p-4 text-center text-sm text-muted-foreground">{tUi("No accordion items")}</div> : null}</div>; }
   if (field.type === "avatar") { const shape = avatarShapeClass(props.shape); return <div {...baseProps}>{toolbar}{dragHandle}<Avatar className={`${avatarSizeClass(props.size)} ${shape}`} style={props.borderColor ? { borderColor: props.borderColor, borderWidth: 1, borderStyle: "solid" } : undefined}>{props.src ? <AvatarImage src={props.src} alt={props.alt || field.label || tUi("Avatar")} className={`${shape} object-cover`} style={imageScaleStyle(props)} /> : null}<AvatarFallback className={`${shape} font-semibold`} style={props.fallbackColor ? { color: props.fallbackColor } : undefined}>{props.fallback || field.label?.slice(0, 2)?.toUpperCase() || tUi("AV")}</AvatarFallback></Avatar></div>; }
@@ -1544,7 +1553,7 @@ function CanvasField({ field, copilotOpen, fieldsById, selectedId, selected, onS
   if (field.type === "label") return <div {...baseProps} className={`${shell} ${textSizeClass(props.size)} ${alignClass(props.align)}`} style={paddingStyle(props.padding, fieldStyle(field) || {})}>{toolbar}{dragHandle}<div className={`font-semibold ${props.bold ? "font-bold" : ""}`}>{field.label}</div>{field.helpText ? <p className="text-xs text-muted-foreground">{field.helpText}</p> : null}</div>;
   if (field.type === "badge") return <div {...baseProps}>{toolbar}{dragHandle}<Badge variant={props.variant || "secondary"} className={badgeSizeClass(props.size)} style={badgeStyle(field)}>{props.text || field.label || tUi("Badge")}</Badge>{field.helpText ? <p className="mt-2 text-xs text-muted-foreground">{field.helpText}</p> : null}</div>;
   if (field.type === "context_value") return <div {...baseProps}>{toolbar}{dragHandle}<Label style={fieldStyle(field)}>{field.label}</Label><div className="mt-2 rounded-md bg-muted p-3 font-mono text-xs">{field.contextPath || tUi("caller.from_number")}</div></div>;
-  if (field.type === "image") return <div {...baseProps}>{toolbar}{dragHandle}{field.props?.src ? <div className="inline-block max-w-full overflow-hidden rounded-md border bg-muted"><img src={field.props.src} alt={field.label || tUi("Form image")} className="block max-h-48 max-w-full object-contain" style={imageScaleStyle(props)} /></div> : <div className="rounded-md border border-dashed p-8 text-center text-sm text-muted-foreground">{tUi("Image block")}</div>}</div>;
+  if (field.type === "image") return <div {...baseProps}>{toolbar}{dragHandle}{field.props?.src ? <div className="inline-block max-w-full overflow-hidden rounded-md border bg-muted"><picture style={{ display: "contents" }}><img decoding="async" loading="lazy" src={field.props.src} alt={field.label || tUi("Form image")} className="block max-h-48 max-w-full object-contain" style={imageScaleStyle(props)} /></picture></div> : <div className="rounded-md border border-dashed p-8 text-center text-sm text-muted-foreground">{tUi("Image block")}</div>}</div>;
   if (field.type === "button") return <div {...baseProps}>{toolbar}{dragHandle}<Button disabled={readOnly} variant={props.variant === "secondary" ? "secondary" : "default"}>{field.label || tUi("Submit")}</Button></div>;
   return <div {...baseProps}>{toolbar}{dragHandle}<Label style={fieldStyle(field)} className={props.bold ? "font-bold" : ""}>{field.label}{field.required ? <span className="text-destructive"> *</span> : null}</Label>{field.type === "textarea" ? <Textarea className="mt-2" placeholder={field.placeholder} disabled={readOnly} /> : field.type === "select" ? <Select disabled={readOnly}><SelectTrigger className="mt-2"><SelectValue placeholder={field.placeholder || tUi("Select...")} /></SelectTrigger><SelectContent>{normalizeOptions(field.options || [], field.id).map((o, index) => <SelectItem key={optionKey(o, field.id, index)} value={String(o.value)}>{o.label || o.value}</SelectItem>)}</SelectContent></Select> : field.type === "radio" ? <div className={`mt-2 ${optionDirection(props) === "horizontal" ? "flex flex-wrap gap-4" : "space-y-2"}`}>{normalizeOptions(field.options || [], field.id).map((o, index) => <label key={optionKey(o, field.id, index)} className="flex items-center gap-2 text-sm"><input type="radio" name={field.id} value={o.value} disabled={readOnly} />{o.label || o.value}</label>)}</div> : field.type === "checkbox" && normalizeOptions(field.options || [], field.id).length ? <div className={`mt-2 ${optionDirection(props) === "horizontal" ? "flex flex-wrap gap-4" : "space-y-2"}`}>{normalizeOptions(field.options || [], field.id).map((o, index) => <label key={optionKey(o, field.id, index)} className="flex items-center gap-2 text-sm"><Checkbox disabled={readOnly} />{o.label || o.value}</label>)}</div> : field.type === "checkbox" ? <div className="mt-2 flex items-center gap-2"><Checkbox disabled={readOnly} /><span className="text-sm text-muted-foreground">{field.placeholder || tUi("Yes")}</span></div> : field.type === "switch" ? <div className="mt-2 flex items-center gap-2" {...interactiveControlProps}><Switch checked={Boolean(field.defaultValue)} disabled={readOnly} {...switchColorProps(field)} onCheckedChange={(checked) => updateField(field.id, { defaultValue: Boolean(checked) })} /><span className="text-sm text-muted-foreground">{Boolean(field.defaultValue) ? (props.onText || tUi("On")) : (props.offText || tUi("Off"))}</span></div> : field.type === "slider" ? <div className="mt-3 space-y-2" {...interactiveControlProps}><Slider value={sliderValue} min={sliderMin} max={sliderMax} step={sliderStep} disabled={readOnly} {...sliderColorProps(field)} onValueChange={(next) => updateField(field.id, { defaultValue: Math.min(Math.max(sliderNumber(next?.[0], sliderMin), sliderMin), sliderMax) })} /><div className="flex justify-between text-xs text-muted-foreground"><span>{sliderMin}</span><span className="font-medium text-foreground">{sliderCurrent}</span><span>{sliderMax}</span></div></div> : field.type === "datetime" ? <Input className="mt-2" type={dateInputType(props.mode)} value={field.defaultValue || ""} placeholder={field.placeholder} disabled={readOnly} onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()} onChange={(e) => updateField(field.id, { defaultValue: e.target.value })} /> : <Input className="mt-2" placeholder={field.placeholder} disabled={readOnly} />}{field.helpText ? <p className="mt-2 text-xs text-muted-foreground">{field.helpText}</p> : null}</div>;
 }
@@ -1628,7 +1637,7 @@ function PropertiesPanel({ form, patchForm, selectedField, updateField, media = 
     const fields = form.schema.fields.map((item) => ({ ...(item.id === field.id ? { ...item, id: clean } : item), props: replaceIdInProps(item.props || {}, field.id, clean) }));
     patchForm({ schema: { ...form.schema, fields, pages }, layout: { ...form.layout, order: (form.layout.order || []).map((id) => id === field.id ? clean : id) }, bindings: nextBindings });
   }
-  const SelectedIcon = selectedField ? blockIcon(selectedField.type) : null;
+  const SelectedIcon = selectedField ? BLOCK_ICONS[selectedField.type] || IconBlocks : null;
   return <div className="h-full min-h-0 flex flex-col">
     <div className="h-14 shrink-0 border-b px-4 flex items-center gap-3">
       <IconSettings className="h-5 w-5 shrink-0" />
@@ -1702,7 +1711,7 @@ function ImageSelector({ label = "Image", value = "", media = [], onChange }) {
   return <div className="w-full max-w-full min-w-0 space-y-2 overflow-hidden">
     <Label>{label}</Label>
     {media.length ? <div className="max-h-56 w-full max-w-full space-y-2 overflow-y-auto overflow-x-hidden rounded-md border bg-background p-2">
-      {normalizeMediaList(media).map((item) => <button key={item.url} type="button" onClick={() => onChange?.(item.url, item)} className={`flex w-full min-w-0 max-w-full items-center gap-2 overflow-hidden rounded-md border p-1.5 text-left transition ${value === item.url ? "border-primary bg-primary/5 ring-2 ring-primary/20" : "hover:border-primary"}`} title={mediaTitle(item)}><img src={item.url} alt={mediaTitle(item)} className="h-10 w-14 shrink-0 rounded border object-cover" /><span className="min-w-0 flex-1 overflow-hidden"><span className="block truncate text-xs font-medium">{mediaTitle(item)}</span><span className="block truncate text-[10px] text-muted-foreground">{mediaFilename(item)}</span></span></button>)}
+      {normalizeMediaList(media).map((item) => <button key={item.url} type="button" onClick={() => onChange?.(item.url, item)} className={`flex w-full min-w-0 max-w-full items-center gap-2 overflow-hidden rounded-md border p-1.5 text-left transition ${value === item.url ? "border-primary bg-primary/5 ring-2 ring-primary/20" : "hover:border-primary"}`} title={mediaTitle(item)}><picture style={{ display: "contents" }}><img decoding="async" loading="lazy" src={item.url} alt={mediaTitle(item)} className="h-10 w-14 shrink-0 rounded border object-cover" /></picture><span className="min-w-0 flex-1 overflow-hidden"><span className="block truncate text-xs font-medium">{mediaTitle(item)}</span><span className="block truncate text-[10px] text-muted-foreground">{mediaFilename(item)}</span></span></button>)}
     </div> : <p className="text-xs text-muted-foreground">{tUi("Open Media to upload library images, or paste any URL below.")}</p>}
     <Input className="w-full max-w-full min-w-0" value={value ?? ""} placeholder={tUi("https://example.com/image.png or /media/file.png")} onChange={(e) => onChange?.(e.target.value, null)} />
   </div>;
@@ -1733,7 +1742,7 @@ function ChoiceOptionsControl({ field, updateField, props, setProps, kind = "rad
   const tUi = useUiText();
   const options = normalizeOptions(field.options || [], field.id);
   function updateOption(index, patch) { updateField(field.id, { options: options.map((option, i) => i === index ? normalizeOption({ ...option, ...patch }, i, field.id) : option) }); }
-  function addOption() { const index = options.length; updateField(field.id, { options: [...options, { _id: `${makeOptionId(field.id, index)}_${Math.random().toString(36).slice(2, 6)}`, label: `Option ${index + 1}`, value: `option_${index + 1}` }] }); }
+  function addOption() { const index = options.length; updateField(field.id, { options: [...options, { _id: `${makeOptionId(field.id, index)}_${crypto.randomUUID()}`, label: `Option ${index + 1}`, value: `option_${index + 1}` }] }); }
   function removeOption(index) { updateField(field.id, { options: options.filter((_, i) => i !== index) }); }
   return <div className="space-y-4">{kind !== "select" ? <TabsSelector label={tUi("Layout")} value={optionDirection(props)} options={DIRECTION_OPTIONS} onChange={(direction) => setProps({ direction })} /> : null}<div className="space-y-2"><div className="flex items-center justify-between gap-2"><Label>{kind === "checkbox" ? tUi("Checkbox items") : kind === "select" ? tUi("Select options") : tUi("Radio options")}</Label><Button type="button" size="sm" variant="outline" onClick={addOption}><IconPlus className="mr-1 h-3.5 w-3.5" />{tUi("Add")}</Button></div>{options.length ? <div className="space-y-2">{options.map((option, index) => <div key={optionKey(option, field.id, index)} className="grid grid-cols-[1fr_1fr_auto] gap-2 rounded-md border bg-background p-2"><Input value={option.label || ""} placeholder={tUi("Label")} onChange={(e) => updateOption(index, { label: e.target.value })} /><Input value={option.value || ""} placeholder={tUi("Value")} onChange={(e) => updateOption(index, { value: e.target.value })} /><Button type="button" size="icon" variant="ghost" className="text-destructive" onClick={() => removeOption(index)} aria-label={tUi("Remove option")}><IconTrash className="h-4 w-4" /></Button></div>)}</div> : <div className="rounded-md border border-dashed p-3 text-center text-sm text-muted-foreground">{tUi("No options yet. Add items to create structured choices.")}</div>}</div></div>;
 }
@@ -1817,16 +1826,12 @@ function AccordionItemsControl({ field, items = [], props = {}, setProps }) {
   const tUi = useUiText();
   const normalizedItems = normalizeAccordionItems(items, field.id);
   const [activeItem, setActiveItem] = useState(normalizedItems[0]?._id || "");
-  useEffect(() => {
-    if (!normalizedItems.length) {
-      if (activeItem) setActiveItem("");
-      return;
-    }
-    if (!normalizedItems.some((item) => item._id === activeItem)) setActiveItem(normalizedItems[0]._id);
-  }, [activeItem, normalizedItems.length]);
+  const selectedId = normalizedItems.some((item) => item._id === activeItem)
+    ? activeItem : normalizedItems[0]?._id || "";
+  if (activeItem !== selectedId) setActiveItem(selectedId);
   function commitItems(nextItems) { setProps({ items: nextItems.map((item, index) => normalizeAccordionItem(item, index, field.id)) }); }
   function addItem() {
-    const item = normalizeAccordionItem({ title: `Item ${normalizedItems.length + 1}`, content: "New accordion content.", defaultOpen: false }, normalizedItems.length, field.id);
+    const item = normalizeAccordionItem({ _id: accordionItemId(field.id, normalizedItems.length), title: `Item ${normalizedItems.length + 1}`, content: "New accordion content.", defaultOpen: false }, normalizedItems.length, field.id);
     commitItems([...normalizedItems, item]);
     setActiveItem(item._id);
   }
@@ -1877,14 +1882,10 @@ function StatsItemsControl({ items = [], setItems }) {
   const tUi = useUiText();
   const normalizedItems = normalizeStatItems(items);
   const [activeItem, setActiveItem] = useState(normalizedItems.length ? "item-0" : "");
-  useEffect(() => {
-    if (!normalizedItems.length) {
-      if (activeItem) setActiveItem("");
-      return;
-    }
-    const activeIndex = Number(String(activeItem).replace("item-", ""));
-    if (!activeItem || !Number.isInteger(activeIndex) || activeIndex < 0 || activeIndex >= normalizedItems.length) setActiveItem("item-0");
-  }, [activeItem, normalizedItems.length]);
+  const activeIndex = Number(String(activeItem).replace("item-", ""));
+  const selectedId = !normalizedItems.length ? "" :
+    activeItem && Number.isInteger(activeIndex) && activeIndex >= 0 && activeIndex < normalizedItems.length ? activeItem : "item-0";
+  if (activeItem !== selectedId) setActiveItem(selectedId);
   function updateCount(nextCount) {
     setItems(resizeStatItems(normalizedItems, nextCount));
   }

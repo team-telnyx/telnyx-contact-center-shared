@@ -14,71 +14,40 @@ import { SecureIframe } from "./SecureIframe";
 export function AgentWebPagesView({ selectedInteraction, onBackToInteraction, webPageIds = [] }) {
   const tUi = useUiText();
   const [webPages, setWebPages] = useState([]);
-  const [selectedPageId, setSelectedPageId] = useState(null);
   const [selectedPage, setSelectedPage] = useState(null);
   const [loading, setLoading] = useState(false);
-  const [isHydrated, setIsHydrated] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
 
-  const selectedWebPageIds = Array.isArray(webPageIds) ? webPageIds.filter(Boolean) : [];
-
-  // Restore selected page ID from localStorage after hydration. Agent Assist configured pages override localStorage.
+  const pageIdsKey = JSON.stringify(Array.isArray(webPageIds) ? webPageIds.filter(Boolean) : []);
   useEffect(() => {
-    if (typeof window !== "undefined") {
-      try {
-        const saved = localStorage.getItem("agent-desktop.web-pages.selectedPageId");
-        if (saved && selectedWebPageIds.length === 0) {
-          setSelectedPageId(saved);
-        }
-      } catch (_) {}
-      setIsHydrated(true);
-    }
-  }, [selectedWebPageIds.length]);
+    if (!selectedPage?.id) return;
+    try { localStorage.setItem("agent-desktop.web-pages.selectedPageId", selectedPage.id); } catch {}
+  }, [selectedPage]);
 
-  // Save selected page ID to localStorage
   useEffect(() => {
-    if (typeof window !== "undefined" && selectedPage?.id) {
-      try {
-        localStorage.setItem("agent-desktop.web-pages.selectedPageId", selectedPage.id);
-        setSelectedPageId(selectedPage.id);
-      } catch (_) {}
-    } else if (!selectedPage && typeof window !== "undefined") {
-      try {
-        localStorage.removeItem("agent-desktop.web-pages.selectedPageId");
-        setSelectedPageId(null);
-      } catch (_) {}
-    }
-  }, [selectedPage?.id]);
-
-  // Load web pages
-  useEffect(() => {
+    const selectedWebPageIds = JSON.parse(pageIdsKey);
+    let selectedPageId;
+    try { selectedPageId = localStorage.getItem("agent-desktop.web-pages.selectedPageId"); } catch {}
+    const controller = new AbortController();
     async function load() {
       setLoading(true);
       try {
         const res = await fetch("/api/admin/web-pages?activeOnly=true", {
           cache: "no-store",
+          signal: controller.signal,
         });
         const data = await res.json();
+        if (controller.signal.aborted) return;
         if (res.ok) {
           const pages = data.pages || [];
           const visiblePages = selectedWebPageIds.length > 0
             ? pages.filter((page) => selectedWebPageIds.includes(page.id))
             : pages;
           setWebPages(visiblePages);
-          // Agent Assist selected pages take precedence; otherwise restore local tab selection.
-          if (visiblePages.length > 0) {
-            if (selectedWebPageIds.length > 0) {
-              const currentVisiblePage = visiblePages.find((p) => p.id === selectedPage?.id);
-              setSelectedPage(currentVisiblePage || visiblePages[0]);
-            } else if (isHydrated && selectedPageId) {
-              const savedPage = visiblePages.find((p) => p.id === selectedPageId);
-              setSelectedPage(savedPage || visiblePages[0]);
-            } else if (!selectedPage) {
-              setSelectedPage(visiblePages[0]);
-            }
-          } else {
-            setSelectedPage(null);
-          }
+          setSelectedPage(current => {
+            const id = selectedWebPageIds.length ? current?.id : selectedPageId;
+            return visiblePages.find(page => page.id === id) || visiblePages[0] || null;
+          });
         } else {
           notify({
             title: "Load failed",
@@ -87,18 +56,20 @@ export function AgentWebPagesView({ selectedInteraction, onBackToInteraction, we
           });
         }
       } catch (err) {
+        if (controller.signal.aborted) return;
         notify({
           title: "Load failed",
           description: String(err.message || err),
           variant: "error",
         });
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       }
     }
 
     load();
-  }, [isHydrated, selectedPageId, selectedWebPageIds.join(",")]);
+    return () => controller.abort();
+  }, [pageIdsKey]);
 
   return (
     <div className="flex flex-col h-full min-h-0 overflow-hidden">

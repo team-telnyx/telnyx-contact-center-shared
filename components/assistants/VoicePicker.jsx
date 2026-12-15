@@ -1,4 +1,5 @@
 "use client";
+import { useInputsChanged } from "../../hooks/use-inputs-changed";
 import { TtsCatalogFields, useTtsCatalog } from "@/components/speech/TtsCatalogFields";
 
 import { SpeechLanguageSelect } from "@/components/speech/SpeechLanguageSelect";
@@ -154,9 +155,9 @@ export default function TtsVoicePicker({ assistantModel, value, onChange, sectio
   // Microphone overlay is provided inline via <MicOverlay/>
   const audioRef = useRef(null);
   // Sync voiceApiKeyRef from props
-  useEffect(() => {
+  if (useInputsChanged([voice_api_key_ref])) {
     setVoiceApiKeyRef(voice_api_key_ref);
-  }, [voice_api_key_ref]);
+  }
 
   function emitChange(next, ref = voiceApiKeyRef) {
     if (next !== voice) {
@@ -2008,7 +2009,7 @@ function CustomMediaUrlSelector({ value, onChange }) {
   const isFromMediaLibrary = audioFiles.some((file) => file.url === value);
 
   // If not from media library, show as custom URL
-  useEffect(() => {
+  if (useInputsChanged([value, isFromMediaLibrary, audioFiles])) {
     if (!isFromMediaLibrary && value) {
       setCustomUrl(value);
       setSelectedFile(null);
@@ -2017,7 +2018,7 @@ function CustomMediaUrlSelector({ value, onChange }) {
       setSelectedFile(file);
       setCustomUrl(value); // Show the full URL in the input field
     }
-  }, [value, isFromMediaLibrary, audioFiles]);
+  }
 
   const handleFileSelect = (fileUrl) => {
     const file = audioFiles.find((f) => f.url === fileUrl);

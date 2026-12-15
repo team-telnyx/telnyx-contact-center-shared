@@ -1,4 +1,5 @@
 "use client";
+import { scheduleLoad } from "../../../../lib/schedule-load.mjs";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
@@ -59,9 +60,9 @@ export default function AdminTeamsPage() {
     }
   }, [query]);
 
-  useEffect(() => {
+  useEffect(() => scheduleLoad(() => {
     load();
-  }, [load]);
+  }), [load]);
 
   async function onDelete(id) {
     if (!id) return;

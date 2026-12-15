@@ -1,11 +1,12 @@
 "use client";
+import { scheduleLoad } from "../../lib/schedule-load.mjs";
 import { useEffect, useState } from 'react';
 
 // Queue inventory is independent of report dates, channel and selection. Skills
 // supply and active AI handoffs must remain filterable without terminal history.
 export function useAnalyticsQueueOptions(refreshNonce, enabled = true) {
   const [snapshot, setSnapshot] = useState(null);
-  useEffect(() => {
+  useEffect(() => scheduleLoad(() => {
     if (!enabled) return;
     const controller = new AbortController();
     setSnapshot(null);
@@ -21,7 +22,7 @@ export function useAnalyticsQueueOptions(refreshNonce, enabled = true) {
     }
     load();
     return () => controller.abort();
-  }, [refreshNonce, enabled]);
+  }), [refreshNonce, enabled]);
   const current = snapshot?.refreshNonce === refreshNonce ? snapshot : null;
   return { queues: current?.queues || [], loading: !current, error: current?.error || null };
 }

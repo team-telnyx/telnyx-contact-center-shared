@@ -1,8 +1,9 @@
 "use client";
+import { useInputsChanged } from "../../hooks/use-inputs-changed";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
-import { useState, useEffect, useCallback } from "react";
+import { useCallback, useState } from "react";
 import {
   Sheet,
   SheetContent,
@@ -414,12 +415,12 @@ export default function ToolEditSheet({ open, onOpenChange, tool, onSaved }) {
   const [editorValidationError, setEditorValidationError] = useState("");
 
   // Initialize form when sheet opens
-  useEffect(() => {
+  if (useInputsChanged([open, tool])) {
     if (open) {
       setFormData(apiToFormState(tool));
       setEditorValidationError("");
     }
-  }, [open, tool]);
+  }
 
   const handleTypeChange = useCallback((newType) => {
     setFormData((prev) => ({

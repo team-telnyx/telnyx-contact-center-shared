@@ -1,4 +1,5 @@
 "use client";
+import { scheduleLoad } from "../../lib/schedule-load.mjs";
 import AssistantCallingSettings from "./AssistantCallingSettings";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
@@ -188,12 +189,12 @@ export default function CallingTab({ values, setValues, connectionOnly = false }
     }
   }
 
-  useEffect(() => {
+  useEffect(() => scheduleLoad(() => {
     if (showNumbersList) {
       load();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [query, showNumbersList]);
+  }), [query, showNumbersList]);
 
   useEffect(() => {
     async function loadApps() {
@@ -249,12 +250,12 @@ export default function CallingTab({ values, setValues, connectionOnly = false }
   }
 
   // Load assigned numbers when TeXML app ID changes
-  useEffect(() => {
+  useEffect(() => scheduleLoad(() => {
     if (voiceEnabled) {
       loadAssignedNumbers();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [defaultTexmlAppId, voiceEnabled]);
+  }), [defaultTexmlAppId, voiceEnabled]);
 
   async function assignToAssistantApp(number) {
     const target = defaultTexmlAppId || null;

@@ -1,4 +1,5 @@
 'use client';
+import { SupervisorRefresh } from '@/components/contact-center/SupervisorPageLayout';
 import { useState } from 'react';
 import {
   BookOpen,
@@ -75,6 +76,7 @@ function RequestPreview({ text }) {
 export function PromptLibrary({ workspace }) {
   const tUi = useUiText();
   const { can } = useAuth();
+  const SectionTitle = workspace === 'supervisor' ? 'h2' : 'h1';
   const manager = workspace === 'admin' && can('administration_chat:prompts.manage');
   const [view, setView] = useState('shared');
   const [audience, setAudience] = useState(workspace);
@@ -211,11 +213,14 @@ export function PromptLibrary({ workspace }) {
               : tUi('Delete group');
   return (
     <section className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-2xl border bg-card">
+      {workspace === 'supervisor' && (
+        <SupervisorRefresh loading={!groups && !error} disabled={busy} onClick={reload} />
+      )}
       <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 px-4 pt-4 sm:px-6">
-        <h1 className="flex items-center gap-2 text-lg font-semibold">
+        <SectionTitle className="flex items-center gap-2 text-lg font-semibold">
           <BookOpen className="size-5 text-emerald-600 dark:text-telnyx-green" />
           {tUi('Prompt library')}
-        </h1>
+        </SectionTitle>
         <div className="flex flex-wrap gap-2">
           {manager && view === 'shared' && (
             <label className="flex items-center gap-2 text-xs text-muted-foreground">

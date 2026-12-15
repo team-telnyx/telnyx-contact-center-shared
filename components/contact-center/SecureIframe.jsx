@@ -1,4 +1,5 @@
 "use client";
+import { useInputsChanged } from "../../hooks/use-inputs-changed";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
@@ -15,16 +16,12 @@ export function SecureIframe({ url, title, refreshKey = 0 }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
+  if (useInputsChanged([url, refreshKey])) {
+    setError(url ? null : "No URL provided");
+    setLoading(Boolean(url));
+  }
   useEffect(() => {
-    if (!url) {
-      setError("No URL provided");
-      setLoading(false);
-      return;
-    }
-
-    setLoading(true);
-    setError(null);
-
+    if (!url) return;
     const iframe = iframeRef.current;
     if (!iframe) return;
 
