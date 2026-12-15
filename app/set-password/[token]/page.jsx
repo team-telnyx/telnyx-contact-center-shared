@@ -1,4 +1,5 @@
 "use client";
+import { MIN_PASSWORD_LENGTH } from "@/lib/accounts/password-limits.mjs";
 import { useMfa } from "@/components/auth/MfaChallenge";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
@@ -40,7 +41,8 @@ export default function SetPasswordPage() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState(false);
 
-  const allChecksPass=Array.from(password).length>=12;
+  const minimum = inviteUser?.minimum ?? MIN_PASSWORD_LENGTH;
+  const allChecksPass = Array.from(password).length >= minimum;
 
   // Verify token on mount
   useEffect(() => {
@@ -56,7 +58,7 @@ export default function SetPasswordPage() {
         const data = await res.json();
         if (data.valid) {
           setValid(true);
-          setInviteUser(data.user);
+          setInviteUser({ ...data.user, minimum: data.minimum });
         } else {
           setValid(false);
           setInvalidReason(data.reason || "not_found");
@@ -213,7 +215,7 @@ export default function SetPasswordPage() {
                   />
                   {/* Password requirements */}
                   <div className="space-y-1 mt-1">
-                    <PasswordRequirement met={allChecksPass} label={tUi("Use a long, unique passphrase that meets your organization’s policy.")} />
+                    <PasswordRequirement met={allChecksPass} label={tUi("Minimum length") + " " + minimum} />
                   </div>
                 </div>
 
