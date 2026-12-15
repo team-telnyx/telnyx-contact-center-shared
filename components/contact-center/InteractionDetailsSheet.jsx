@@ -1,4 +1,5 @@
 "use client";
+import { useAuth } from "@/components/auth-provider";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
@@ -127,6 +128,8 @@ export default function InteractionDetailsSheet({
   interaction,
 }) {
   const tUi = useUiText();
+  const { loaded, can } = useAuth();
+  const canReadHistory = loaded && can("interactions_history:read");
   const [events, setEvents] = useState([]);
   const [loading, setLoading] = useState(false);
   const [copiedField, setCopiedField] = useState(null);
@@ -152,7 +155,7 @@ export default function InteractionDetailsSheet({
   }, [interaction]);
 
   useEffect(() => {
-    if (!open || !session) return;
+    if (!open || !session || !canReadHistory) return;
 
     const fetchEvents = async () => {
       if (!interaction?.call_session_id) {
@@ -224,7 +227,7 @@ export default function InteractionDetailsSheet({
     };
 
     fetchEvents();
-  }, [interaction?.call_session_id, open, session]);
+  }, [canReadHistory, interaction?.call_session_id, open, session]);
 
   const handleCopy = async (text, label) => {
     try {
@@ -239,7 +242,7 @@ export default function InteractionDetailsSheet({
 
   if (!open || !session || typeof document === "undefined") return null;
 
-  const sessionData = sessionWithCallControlId || session;
+  const sessionData = (canReadHistory && sessionWithCallControlId) || session;
 
   return createPortal(
     <div className="fixed inset-y-0 right-0 w-2xl bg-background dark:bg-zinc-900 border-l shadow-2xl z-50 flex flex-col animate-in slide-in-from-right">
@@ -358,11 +361,11 @@ export default function InteractionDetailsSheet({
         </Card>
       </div>
 
-      <Tabs defaultValue="events" className="flex-1 min-h-0 flex flex-col">
+      <Tabs key={String(canReadHistory)} defaultValue={canReadHistory ? "events" : "costs"} className="flex-1 min-h-0 flex flex-col">
         <div className="px-4 pt-4 pb-2">
           <TabsList>
-            <TabsTrigger value="events">{tUi("Call Events")}<Badge variant="outline" className="text-xs ml-1">{events.length}</Badge>
-            </TabsTrigger>
+            {canReadHistory && <TabsTrigger value="events">{tUi("Call Events")}<Badge variant="outline" className="text-xs ml-1">{events.length}</Badge>
+            </TabsTrigger>}
             <TabsTrigger value="costs">{tUi("Costs")}</TabsTrigger>
           </TabsList>
         </div>
@@ -371,7 +374,7 @@ export default function InteractionDetailsSheet({
           <AiConversationCostsTab conversation={interaction} />
         </TabsContent>
 
-        <TabsContent value="events" className="flex-1 min-h-0 overflow-y-auto px-4 pb-4">
+        {canReadHistory && <TabsContent value="events" className="flex-1 min-h-0 overflow-y-auto px-4 pb-4">
         {loading ? (
           <div className="space-y-2">
             {Array.from({ length: 5 }).map((_, idx) => (
@@ -414,7 +417,7 @@ export default function InteractionDetailsSheet({
             ))}
           </div>
         )}
-        </TabsContent>
+        </TabsContent>}
       </Tabs>
     </div>,
     document.body
