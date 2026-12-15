@@ -1,10 +1,11 @@
 "use client";
+import { scheduleLoad } from "../../../../lib/schedule-load.mjs";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
 import { AdminPageHeader, AdminPageShell } from "@/components/contact-center/WorkspacePageLayout";
 import { ConfigurationSectionPage } from "@/components/admin/ConfigurationSectionNav";
-import { Fragment, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -63,9 +64,9 @@ export default function AdminSecretsPage() {
     }
   }
 
-  useEffect(() => {
+  useEffect(() => scheduleLoad(() => {
     load();
-  }, []);
+  }), []);
 
   function openCreateSheet() {
     setEditingSecretId(null);

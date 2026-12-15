@@ -1,4 +1,5 @@
 "use client";
+import { useInputsChanged } from "../../hooks/use-inputs-changed";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
@@ -53,11 +54,11 @@ const SetVariableNodeEditor = forwardRef(function SetVariableNodeEditor(
   );
 
   // Initialize pending values from config
-  useEffect(() => {
+  if (useInputsChanged([variableName, expression])) {
     setPendingVariableName(variableName);
     setPendingExpression(expression);
     setHasUnsavedChanges(false);
-  }, [variableName, expression]);
+  }
 
   // Validate variable name
   const variableNameValidation = useMemo(() => {
@@ -84,7 +85,7 @@ const SetVariableNodeEditor = forwardRef(function SetVariableNodeEditor(
   }, [pendingVariableName, nodes, edges, globalVariables, selectedNodeId, tUi]);
 
   // Validate expression
-  const expressionValidation = useMemo(() => {
+  const expressionValidation = (() => {
     if (!pendingExpression) {
       return { valid: false, errors: [tUi("Expression is required")] };
     }
@@ -121,7 +122,7 @@ const SetVariableNodeEditor = forwardRef(function SetVariableNodeEditor(
     // Use expression engine validation
     const result = validateExpression(pendingExpression, availableVariables);
     return result;
-  }, [pendingExpression, availableVariables, tUi]);
+  })();
 
   // Overall validation
   const isValid =

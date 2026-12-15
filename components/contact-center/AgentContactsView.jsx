@@ -1,4 +1,6 @@
 "use client";
+import { scheduleLoad } from "../../lib/schedule-load.mjs";
+import { useInputsChanged } from "../../hooks/use-inputs-changed";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
@@ -35,28 +37,11 @@ import { AgentDataSourcePagination } from "./AgentDataSourcePagination";
 
 export function AgentContactsView({ selectedInteraction, onOpenJourney }) {
   const tUi = useUiText();
-  const [searchQuery, setSearchQuery] = useState("");
-  const [expandedItem, setExpandedItem] = useState("");
+  const [searchQuery, setSearchQuery] = useState(() => { try { return localStorage.getItem("agent-desktop.contacts.searchQuery") || ""; } catch { return ""; } });
+  const [expandedItem, setExpandedItem] = useState(() => { try { return localStorage.getItem("agent-desktop.contacts.expandedItem") || ""; } catch { return ""; } });
   const searchEdits = useRef(0);
   const listRequest = useRef(null);
-  const [isHydrated, setIsHydrated] = useState(false);
 
-  // Restore state from localStorage after hydration
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      try {
-        const savedSearch = localStorage.getItem("agent-desktop.contacts.searchQuery");
-        if (savedSearch) {
-          setSearchQuery(savedSearch);
-        }
-        const savedExpanded = localStorage.getItem("agent-desktop.contacts.expandedItem");
-        if (savedExpanded) {
-          setExpandedItem(savedExpanded);
-        }
-      } catch (_) {}
-      setIsHydrated(true);
-    }
-  }, []);
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
@@ -68,7 +53,7 @@ export function AgentContactsView({ selectedInteraction, onOpenJourney }) {
 
   // Save search query to localStorage
   useEffect(() => {
-    if (isHydrated) {
+    {
       try {
         if (searchQuery) {
           localStorage.setItem("agent-desktop.contacts.searchQuery", searchQuery);
@@ -77,11 +62,11 @@ export function AgentContactsView({ selectedInteraction, onOpenJourney }) {
         }
       } catch (_) {}
     }
-  }, [searchQuery, isHydrated]);
+  }, [searchQuery]);
 
   // Save expanded item to localStorage
   useEffect(() => {
-    if (isHydrated) {
+    {
       try {
         if (expandedItem) {
           localStorage.setItem("agent-desktop.contacts.expandedItem", expandedItem);
@@ -90,7 +75,7 @@ export function AgentContactsView({ selectedInteraction, onOpenJourney }) {
         }
       } catch (_) {}
     }
-  }, [expandedItem, isHydrated]);
+  }, [expandedItem]);
 
   // Identify caller when interaction is selected
   useEffect(() => {
@@ -127,6 +112,7 @@ export function AgentContactsView({ selectedInteraction, onOpenJourney }) {
     return () => controller.abort();
   }, [selectedInteraction?.from_number]);
 
+  const callerNumber = selectedInteraction?.from_number;
   const loadContacts = useCallback(async () => {
     listRequest.current?.abort();
     const controller = new AbortController();
@@ -136,8 +122,8 @@ export function AgentContactsView({ selectedInteraction, onOpenJourney }) {
     try {
       const query = new URLSearchParams();
       // If there's a connected call, search by phone number specifically
-      if (selectedInteraction?.from_number && searchQuery === selectedInteraction.from_number) {
-        query.set("phone", selectedInteraction.from_number);
+      if (callerNumber && searchQuery === callerNumber) {
+        query.set("phone", callerNumber);
       } else if (searchQuery) {
         // Otherwise use general search
         query.set("q", searchQuery);
@@ -172,17 +158,17 @@ export function AgentContactsView({ selectedInteraction, onOpenJourney }) {
     } finally {
       if (!controller.signal.aborted) setLoading(false);
     }
-  }, [page, pageSize, searchQuery, selectedInteraction?.from_number]);
+  }, [page, pageSize, searchQuery, callerNumber]);
 
   // Load contacts
-  useEffect(() => {
-    if (isHydrated) loadContacts();
+  useEffect(() => scheduleLoad(() => {
+    loadContacts();
     return () => listRequest.current?.abort();
-  }, [isHydrated, loadContacts]);
+  }), [loadContacts]);
 
-  useEffect(() => {
+  if (useInputsChanged([searchQuery, selectedInteraction?.from_number])) {
     setPage(1);
-  }, [searchQuery, selectedInteraction?.from_number]);
+  }
 
   // Clear search query when call disconnects
   useEffect(() => {
@@ -214,14 +200,12 @@ export function AgentContactsView({ selectedInteraction, onOpenJourney }) {
   }, [items, identifiedContact]);
 
   // Clear expanded item if it no longer exists in the filtered list
-  useEffect(() => {
-    if (expandedItem && filteredItems.length > 0) {
-      const itemExists = filteredItems.some((item) => item.id === expandedItem);
-      if (!itemExists) {
-        setExpandedItem("");
-      }
+  if (expandedItem && filteredItems.length > 0) {
+    const itemExists = filteredItems.some((item) => item.id === expandedItem);
+    if (!itemExists) {
+      setExpandedItem("");
     }
-  }, [expandedItem, filteredItems]);
+  }
 
   function getDisplayName(contact) {
     if (contact.display_name) return contact.display_name;

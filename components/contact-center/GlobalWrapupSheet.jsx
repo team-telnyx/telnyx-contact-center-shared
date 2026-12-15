@@ -1,4 +1,5 @@
 "use client";
+import { scheduleLoad } from "../../lib/schedule-load.mjs";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 import { Button } from "@/components/ui/button";
@@ -73,7 +74,7 @@ export function GlobalWrapupSheet() {
     }
   }), [closeWrapup]);
 
-  useEffect(() => {
+  useEffect(() => scheduleLoad(() => {
     let cancelled = false;
     let retryTimer = null;
     setContextReady(false);
@@ -121,7 +122,7 @@ export function GlobalWrapupSheet() {
       cancelled = true;
       if (retryTimer) clearTimeout(retryTimer);
     };
-  }, [open, interactionId, segmentId, closeWrapup]);
+  }), [open, interactionId, segmentId, closeWrapup]);
 
   const handleSheetOpenChange = useCallback((nextOpen) => {
     // A save for the previous chat may finish after Core has already opened

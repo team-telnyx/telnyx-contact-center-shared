@@ -1,5 +1,7 @@
 "use client";
 
+import { useInputsChanged } from "../../hooks/use-inputs-changed";
+import { scheduleLoad } from "../../lib/schedule-load.mjs";
 import {useEffect, useRef, useState} from "react";
 import WaveSurfer from "wavesurfer.js";
 import {Play, Pause} from "lucide-react";
@@ -11,7 +13,7 @@ export function useConversationRecordings(open, conversationId, demo, supplied) 
   const url = open && conversationId ? `/api/ai/conversations/${encodeURIComponent(conversationId)}/recordings?useDemoApiKey=${!!demo}` : null;
   const [result, setResult] = useState(null);
   const [selected, setSelected] = useState(null);
-  useEffect(() => {
+  useEffect(() => scheduleLoad(() => {
     if (!url || supplied) { setResult(null); return; }
     const controller = new AbortController();
     fetch(url, {signal: controller.signal, cache: "no-store"}).then(async response => {
@@ -20,7 +22,7 @@ export function useConversationRecordings(open, conversationId, demo, supplied) 
       if (!controller.signal.aborted) setResult({url, records: recordings.map(r => ({...r, src: `${url}&recording=${encodeURIComponent(r.id)}`}))});
     }).catch(() => { if (!controller.signal.aborted) setResult({url, error:true}); });
     return () => controller.abort();
-  }, [url, supplied]);
+  }), [url, supplied]);
   const records = supplied ? [supplied] : result?.url === url ? result?.records || [] : [];
   return {recording: records.find(r => r.id === selected) || records[0], records, setSelected,
     loading: !!url && !supplied && result?.url !== url, error: !supplied && !!url && result?.url === url && result.error};
@@ -28,9 +30,8 @@ export function useConversationRecordings(open, conversationId, demo, supplied) 
 
 const clock = seconds => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2,"0")}`;
 const ignorePlaybackEvent = () => {};
-export function ConversationRecording({media, player: externalPlayer, onTime = ignorePlaybackEvent, onPlaying = ignorePlaybackEvent}) {
-  const localPlayer = useRef(null);
-  const player = externalPlayer || localPlayer;
+export function ConversationRecording({media, player: externalPlayerRef, onTime = ignorePlaybackEvent, onPlaying = ignorePlaybackEvent}) {
+  const player = useRef(null);
   const tUi = useUiText();
   const host = useRef(null);
   const [duration,setDuration] = useState(0);
@@ -40,18 +41,22 @@ export function ConversationRecording({media, player: externalPlayer, onTime = i
   const {recording} = media;
   const id = recording?.recording_id || recording?.id;
   const src = recording?.src || (id ? `/api/voice/recordings/${encodeURIComponent(id)}/stream` : recording?.recording_url ? `/api/voice/recordings/proxy?url=${encodeURIComponent(recording.recording_url)}` : null);
+  if (useInputsChanged([src])) {
+    setDuration(0); setTime(0); setPlaying(false); setFailed(false);
+  }
   useEffect(() => {
-    onTime(0); onPlaying(false); setDuration(0); setTime(0); setPlaying(false); setFailed(false);
+    onTime(0); onPlaying(false);
     if (!src || !host.current) return;
     const ws = WaveSurfer.create({container:host.current, height:48, barWidth:2, barRadius:3, normalize:true,
       waveColor:"#6b7280", progressColor:"#22c55e", cursorColor:"#16a34a"});
     player.current = ws;
+    if (externalPlayerRef) externalPlayerRef.current = ws;
     ws.on("ready", value => setDuration(value));
     ws.on("timeupdate", value => {setTime(value); onTime(value);});
     for (const event of ["play","pause","finish"]) ws.on(event, () => {setPlaying(event === "play"); onPlaying(event === "play");});
     ws.load(src).catch(() => {if (player.current === ws) setFailed(true);});
-    return () => {player.current = null; ws.destroy();};
-  }, [src, player, onTime, onPlaying]);
+    return () => {player.current = null; if (externalPlayerRef?.current === ws) externalPlayerRef.current = null; ws.destroy();};
+  }, [src, player, externalPlayerRef, onTime, onPlaying]);
   if (media.loading) return <Skeleton className="my-2 h-20 w-full shrink-0" />;
   if (media.error) return <p role="status" className="text-sm text-muted-foreground">{tUi("Failed to load recording")}</p>;
   if (!recording) return null;

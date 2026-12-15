@@ -50,11 +50,6 @@ export function NavUser({ user, hideExtras }) {
   const { theme, setTheme } = useTheme();
   const router = useRouter();
   const [aboutOpen, setAboutOpen] = useState(false);
-  const logoutInFlightRef =
-    typeof window !== "undefined"
-      ? (window.__logoutInFlightRef ||= { v: false })
-      : { v: false };
-
   const userInitials = getUserInitials(user);
 
   const profilePictureSrc = profileImage(user) || "/avatar.jpeg";
@@ -74,7 +69,7 @@ export function NavUser({ user, hideExtras }) {
   // Subscribe to real-time status updates via the shared SSE client.
   useEffect(() => {
     const unsubscribe = subscribeStatusStream("status_changed", (data) => {
-      if (data?.status && data.status !== status) {
+      if (data?.status) {
         setStatus(data.status);
       }
     });
@@ -82,6 +77,7 @@ export function NavUser({ user, hideExtras }) {
   }, []);
 
   async function handleLogout() {
+    const logoutInFlightRef = window.__logoutInFlightRef ||= { v: false };
     if (logoutInFlightRef.v) return;
     logoutInFlightRef.v = true;
 
@@ -97,7 +93,7 @@ export function NavUser({ user, hideExtras }) {
       useActiveCallStore.getState().clearActiveCall();
       for (const key of ["calls-store","active-call-store","webrtc.token.cache","nav-main.selected"]) localStorage.removeItem(key);
       await signOut({redirect:false});
-      window.location.href="/signin";
+      window.location.replace(new URL("/signin", window.location.origin));
     } catch(error) {
       notify({title:"Sign out failed",description:error.message,variant:"error"});
     } finally { logoutInFlightRef.v=false; }

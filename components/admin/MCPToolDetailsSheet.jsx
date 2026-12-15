@@ -69,7 +69,7 @@ function JsonViewerCard({ title, icon: Icon = IconCode, value, emptyLabel = "Not
 
 export default function MCPToolDetailsSheet({ open, onOpenChange, server, tool }) {
   const tUi = useUiText();
-  const inputSchema = tool?.input_schema || tool?.inputSchema || {};
+  const inputSchema = tool?.input_schema || tool?.inputSchema || EMPTY_INPUT_SCHEMA;
   const outputSchema = tool?.output_schema || tool?.outputSchema || null;
   const properties = schemaProperties(inputSchema);
   const rawTool = React.useMemo(() => {
@@ -196,3 +196,5 @@ export default function MCPToolDetailsSheet({ open, onOpenChange, server, tool }
     </Sheet>
   );
 }
+
+const EMPTY_INPUT_SCHEMA = {};

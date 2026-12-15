@@ -7,7 +7,7 @@ import { SpeechCatalogSelect, SpeechSelectContent } from "@/components/speech/Sp
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
-import { useState, useEffect, useMemo, useRef } from "react";
+import { useState } from "react";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -387,36 +387,32 @@ export default function TranscriptionNodeEditor({ config = {}, onChange }) {
   );
 
   // Ref to track the last config we processed to avoid unnecessary updates
-  const lastConfigRef = useRef(JSON.stringify(config));
+  const [lastConfig, setLastConfig] = useState(() => JSON.stringify(config));
 
   // Get available models for current provider
-  const availableModels = useMemo(() => {
+  const availableModels = (() => {
     return coerceCurrentModelIntoOptions(
       provider,
       model,
       getModelsForProvider(provider)
     );
-  }, [provider, model, liveModels]);
+  })();
 
   // Get available languages for current provider/model
-  const availableLanguages = useMemo(() => {
+  const availableLanguages = (() => {
     const langs = getLanguagesForProviderModel(provider, model);
     return langs.map((code) => ({
       value: code,
       label: getLanguageLabel(code),
     }));
-  }, [provider, model, liveModels]);
+  })();
 
   const interimResultsSupported = supportsInterimResults(provider, model);
 
   // Sync state from config on mount or when config changes externally
-  useEffect(() => {
-    // Only sync if config actually changed (not from our own updates)
-    const currentConfigStr = JSON.stringify(config);
-    if (currentConfigStr === lastConfigRef.current) {
-      return;
-    }
-    lastConfigRef.current = currentConfigStr;
+  const currentConfigStr = JSON.stringify(config);
+  if (currentConfigStr !== lastConfig) {
+    setLastConfig(currentConfigStr);
 
     // Check if config has transcription_engine_config (new structure) or flat structure (old)
     const engineConfig = config.transcription_engine_config || {};
@@ -489,8 +485,7 @@ export default function TranscriptionNodeEditor({ config = {}, onChange }) {
       }
     }
 
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [config]);
+  }
 
   // Build the final config structure for the API
   // Accepts optional overrides to use instead of current state
@@ -583,8 +578,8 @@ export default function TranscriptionNodeEditor({ config = {}, onChange }) {
       delete newConfig.language;
     }
 
-    // Update the ref to prevent useEffect from overriding our changes
-    lastConfigRef.current = JSON.stringify(newConfig);
+    // The parent echoes this configuration on save. Keep the local edits.
+    setLastConfig(JSON.stringify(newConfig));
 
     return newConfig;
   };

@@ -29,7 +29,7 @@ export function SidebarLogo({ className }) {
 
   if (sidebarLogoUri) {
     return (
-      <img
+      <Image unoptimized width={250} height={50}
         src={sidebarLogoUri}
         alt={tUi("Brand Logo")}
         className={logoClassName}

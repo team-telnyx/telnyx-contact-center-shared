@@ -1,4 +1,5 @@
 "use client";
+import { useInputsChanged } from "../../hooks/use-inputs-changed";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
@@ -113,7 +114,7 @@ export default function CreateSheet({
   }, [assistantId, channel, open, user?.voiceNumber]);
 
   // Reset form when opening
-  React.useEffect(() => {
+  if (useInputsChanged([open, preselectedAssistantId])) {
     if (open) {
       setAssistantId(preselectedAssistantId || "");
       setChannel("phone_call");
@@ -125,7 +126,7 @@ export default function CreateSheet({
       setText("");
       setPhoneNumbers([]);
     }
-  }, [open, preselectedAssistantId]);
+  }
 
   async function onSave() {
     if (!assistantId) {

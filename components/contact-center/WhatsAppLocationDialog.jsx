@@ -1,4 +1,6 @@
 "use client";
+import { scheduleLoad } from "../../lib/schedule-load.mjs";
+import { useInputsChanged } from "../../hooks/use-inputs-changed";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 import { useEffect,useRef,useState } from "react";
@@ -17,8 +19,8 @@ export default function WhatsAppLocationDialog({open,onOpenChange,onSend,busy,in
   const [query,setQuery]=useState(""),[results,setResults]=useState([]),[searching,setSearching]=useState(false),[error,setError]=useState("");
   const [location,setLocation]=useState(EMPTY),[zoom,setZoom]=useState(15);
   const timer=useRef(null),latest=useRef(0);
-  useEffect(()=>{if(open){setLocation(initial?{...EMPTY,...initial}:EMPTY);setQuery("");setResults([]);setError("");setZoom(15);}},[open,initial]);
-  useEffect(()=>{
+  if (useInputsChanged([open,initial])) {if(open){setLocation(initial?{...EMPTY,...initial}:EMPTY);setQuery("");setResults([]);setError("");setZoom(15);}}
+  useEffect(() => scheduleLoad(()=>{
     if(!open)return;
     const text=query.trim();
     if(text.length<3){setResults([]);setSearching(false);return;}
@@ -31,7 +33,7 @@ export default function WhatsAppLocationDialog({open,onOpenChange,onSend,busy,in
       finally{if(ticket===latest.current)setSearching(false);}
     },400);
     return()=>clearTimeout(timer.current);
-  },[query,open]);
+  }),[query,open]);
   let parsed=null;try{if(String(location.latitude).trim()&&String(location.longitude).trim())parsed={latitude:parseLatitude(location.latitude),longitude:parseLongitude(location.longitude)};}catch{parsed=null;}
   const coordinatesInvalid=Boolean(String(location.latitude).trim()||String(location.longitude).trim())&&!parsed;
   function choose(result){setLocation({latitude:String(result.latitude),longitude:String(result.longitude),name:result.name||"",address:result.address||result.label||""});setResults([]);setQuery(result.label||result.name||"");setError("");}

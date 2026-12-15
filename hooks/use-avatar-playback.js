@@ -1,5 +1,6 @@
 "use client";
 
+import { useInputsChanged } from "./use-inputs-changed";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 // How long WebRTC speech may run without a pre-playout chunk before the avatar
@@ -89,9 +90,15 @@ export function useAvatarPlayback({
     greetingFallbackRef.current = false;
     clearTimeout(streamFallbackTimerRef.current);
     streamFallbackTimerRef.current = null;
-    setAvatarPlaybackActive(false);
-    setPlaybackHeld(false);
-  }, [hasActiveConversation, setAvatarPlaybackActive, setPlaybackHeld]);
+    avatarPlaybackActiveRef.current = false;
+    playbackHeldRef.current = false;
+    syncConversationAudioMuted();
+  }, [hasActiveConversation, syncConversationAudioMuted]);
+
+  if (useInputsChanged([hasActiveConversation]) && !hasActiveConversation) {
+    setIsAvatarPlaybackActive(false);
+    setIsPlaybackHeld(false);
+  }
 
   const claimAvatarAudioResponse = useCallback(
     (responseId) => {

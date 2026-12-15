@@ -502,7 +502,6 @@ export async function waitForManagedCertificate({
   let lastStatus = null;
   while (now() - start < timeoutMs) {
     attempts += 1;
-    // eslint-disable-next-line no-await-in-loop -- intentional poll loop.
     const result = await describeManagedCertificate({ certName, project, execImpl });
     lastStatus = result.status;
     const elapsedMs = now() - start;
@@ -513,7 +512,6 @@ export async function waitForManagedCertificate({
         issued: false, attempts, elapsedMs, status: lastStatus, terminal: true,
       };
     }
-    // eslint-disable-next-line no-await-in-loop -- intentional poll loop.
     await sleep(intervalMs);
   }
   return {
@@ -710,7 +708,6 @@ export async function destroyGcpInfra({
       || a === 'module.network.google_service_networking_connection.private_services'
     ));
     for (const address of abandonPolicyAddresses) {
-      // eslint-disable-next-line no-await-in-loop -- at most 3 addresses, sequential is fine and keeps error handling per-address.
       await terraformStateRm({ cwd: root, address, execImpl });
     }
   } catch {

@@ -1,4 +1,5 @@
 "use client";
+import { scheduleLoad } from "../../../../lib/schedule-load.mjs";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
@@ -147,10 +148,10 @@ export default function AiInsightsManagerPage() {
     }
   }
 
-  useEffect(() => {
+  useEffect(() => scheduleLoad(() => {
     loadInsights();
     loadGroups();
-  }, []);
+  }), []);
 
   return (
     <AdminPageShell>

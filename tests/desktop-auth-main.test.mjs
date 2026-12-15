@@ -3,9 +3,9 @@ import {readFileSync} from 'node:fs';import vm from 'node:vm';import {EventEmitt
 function fixture(run=async()=>({ok:true})){
  const handlers={},events=[],wc=new EventEmitter();wc.mainFrame={url:'https://tenant.test/signin'};wc.session={};wc.send=(...args)=>events.push(args);
  const window={webContents:wc,isDestroyed:()=>false,isMinimized:()=>true,restore:()=>events.push('restore'),show:()=>events.push('show'),focus:()=>events.push('focus'),loadURL:async url=>events.push(url)};
- const module={exports:{}};
- vm.runInNewContext(readFileSync(new URL('../tools/contact-center-desktop/auth-main.cjs',import.meta.url),'utf8'),{module,URL,AbortController,AbortSignal,require:name=>name==='electron'?{shell:{openExternal:()=>{}},app:{focus:()=>events.push('app-focus')}}:{signInWithBrowser:run}});
- const auth=module.exports({ipcMain:{handle:(id,fn)=>handlers[id]=fn},getWindow:()=>window,getConfig:()=>({appUrl:'https://tenant.test'})});
+ const sandboxModule={exports:{}};
+ vm.runInNewContext(readFileSync(new URL('../tools/contact-center-desktop/auth-main.cjs',import.meta.url),'utf8'),{module:sandboxModule,URL,AbortController,AbortSignal,require:name=>name==='electron'?{shell:{openExternal:()=>{}},app:{focus:()=>events.push('app-focus')}}:{signInWithBrowser:run}});
+ const auth=sandboxModule.exports({ipcMain:{handle:(id,fn)=>handlers[id]=fn},getWindow:()=>window,getConfig:()=>({appUrl:'https://tenant.test'})});
  return {auth,window,wc,events,handlers,event:{sender:wc,senderFrame:wc.mainFrame}};
 }
 test('only the current trusted main frame can start or cancel authentication',async()=>{

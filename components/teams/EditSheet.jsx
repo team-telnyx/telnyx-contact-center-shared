@@ -1,4 +1,5 @@
 "use client";
+import { scheduleLoad } from "../../lib/schedule-load.mjs";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
@@ -58,7 +59,7 @@ export default function TeamEditSheet({ open, onOpenChange, teamId, onSave, read
     }
   }, [teamId]);
 
-  useEffect(() => {
+  useEffect(() => scheduleLoad(() => {
     if (!open) return;
     setSearch("");
     setCandidates([]);
@@ -69,7 +70,7 @@ export default function TeamEditSheet({ open, onOpenChange, teamId, onSave, read
       setIsActive(true);
       setMembers([]);
     }
-  }, [loadTeam, open, teamId]);
+  }), [loadTeam, open, teamId]);
 
   // Candidate users come from the users API; the search is debounced.
   useEffect(() => {

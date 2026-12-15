@@ -1,4 +1,5 @@
 "use client";
+import { scheduleLoad } from "../../lib/schedule-load.mjs";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
@@ -23,14 +24,14 @@ export default function TrafficDistributionDialog({ open, onOpenChange, assistan
   const main = (versions || []).find(isMain);
   const allocated = alternatives.reduce((sum, version) => sum + (Number(percentages[versionId(version)]) || 0), 0);
 
-  useEffect(() => {
+  useEffect(() => scheduleLoad(() => {
     if (!open || !assistantId) return;
     setLoading(true);
     fetch(`/api/ai/assistants/${encodeURIComponent(assistantId)}/canary-deploys`, { cache: "no-store" }).then((response) => response.json()).then((data) => {
       const next = data?.ok ? data.canary : null; setCanary(next);
       setPercentages(Object.fromEntries((next?.versions || []).map((version) => [version.version_id, version.percentage])));
     }).catch(() => { setCanary(null); setPercentages({}); }).finally(() => setLoading(false));
-  }, [assistantId, open]);
+  }), [assistantId, open]);
 
   async function clear() {
     setSaving(true);

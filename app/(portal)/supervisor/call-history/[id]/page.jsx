@@ -1,4 +1,5 @@
 "use client";
+import { useInputsChanged } from "../../../../../hooks/use-inputs-changed";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
@@ -193,11 +194,11 @@ export default function SupervisorCallHistoryDetailPage() {
     ];
   }, [interaction]);
 
-  useEffect(() => {
+  if (useInputsChanged([callSegments.length])) {
     setActiveSegmentIndex((current) =>
       Math.min(current, Math.max(0, callSegments.length - 1)),
     );
-  }, [callSegments.length]);
+  }
 
   const activeSegment = callSegments[activeSegmentIndex] || null;
   const activeSegmentStartedAt =

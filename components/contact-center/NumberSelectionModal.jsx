@@ -1,4 +1,5 @@
 "use client";
+import { scheduleLoad } from "../../lib/schedule-load.mjs";
 import useDialStore from "@/lib/stores/dial-store";
 import { voiceFetch, voiceEndpointRegistration } from "@/lib/telephony/endpoint-client";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -133,7 +134,7 @@ export function NumberSelectionModal({
   description,
 }) {
   const tUi = useUiText();
-  const [mounted, setMounted] = useState(false);
+  const mounted = useSyncExternalStore(subscribeMounted, () => true, () => false);
   const [selectionType, setSelectionType] = useState("users"); // "users", "contact", "assistants", or "manual"
   const [selectedRecordId, setSelectedRecordId] = useState("");
   const [selectedUserId, setSelectedUserId] = useState("");
@@ -144,7 +145,7 @@ export function NumberSelectionModal({
   const [identities,setIdentities] = useState(null), [identityError,setIdentityError] = useState("");
   const [extensionLookup,setExtensionLookup] = useState(null);
   const shortNumber = /^[1-9]\d{2,4}$/.test(manualNumber.trim());
-  useEffect(() => {
+  useEffect(() => scheduleLoad(() => {
     if (!open || mode !== "dial") return;
     const controller = new AbortController();
     setIdentities(null); setIdentityError("");
@@ -154,7 +155,7 @@ export function NumberSelectionModal({
       setOutboundIdentity(data.selectedIdentity || "personal");
     }).catch(e => {if(!controller.signal.aborted)setIdentityError(e.message);});
     return () => controller.abort();
-  },[open,mode,setOutboundIdentity]);
+  }),[open,mode,setOutboundIdentity]);
   useEffect(() => {
     if (!open || !shortNumber) return;
     const controller = new AbortController();
@@ -181,9 +182,7 @@ export function NumberSelectionModal({
   const agentStatsIntervalRef = useRef(null);
 
   // Ensure component is mounted before rendering to prevent hydration mismatch
-  useEffect(() => {
-    setMounted(true);
-  }, []);
+
 
   // Default title and description based on mode
   const defaultTitle =
@@ -197,52 +196,6 @@ export function NumberSelectionModal({
   const modalDescription = description || defaultDescription;
 
   // Load user info and records
-  useEffect(() => {
-    if (open) {
-      loadUserAndRecords();
-      // Reset selections when modal opens
-      setSelectedRecordId("");
-      setSelectedUserId("");
-      setSelectedAssistantId("");
-      setSelectedNumber("");
-      setSelectedAgentNumber("");
-      setManualNumber("");
-      setSelectionType("users");
-      setAgentStats(null);
-    } else {
-      // Clear intervals when modal closes
-      if (agentStatsIntervalRef.current) {
-        clearInterval(agentStatsIntervalRef.current);
-        agentStatsIntervalRef.current = null;
-      }
-    }
-  }, [open]);
-
-  // Load agent stats when agent is selected
-  useEffect(() => {
-    if (open && selectedUserId) {
-      loadAgentStats(selectedUserId);
-      // Set up polling for agent stats
-      if (agentStatsIntervalRef.current) {
-        clearInterval(agentStatsIntervalRef.current);
-      }
-      agentStatsIntervalRef.current = setInterval(() => {
-        loadAgentStats(selectedUserId);
-      }, 2000);
-    } else {
-      if (agentStatsIntervalRef.current) {
-        clearInterval(agentStatsIntervalRef.current);
-        agentStatsIntervalRef.current = null;
-      }
-    }
-
-    return () => {
-      if (agentStatsIntervalRef.current) {
-        clearInterval(agentStatsIntervalRef.current);
-      }
-    };
-  }, [open, selectedUserId]);
-
   const loadUserAndRecords = async () => {
     setLoading(true);
     try {
@@ -288,6 +241,28 @@ export function NumberSelectionModal({
     }
   };
 
+  useEffect(() => scheduleLoad(() => {
+    if (open) {
+      loadUserAndRecords();
+      // Reset selections when modal opens
+      setSelectedRecordId("");
+      setSelectedUserId("");
+      setSelectedAssistantId("");
+      setSelectedNumber("");
+      setSelectedAgentNumber("");
+      setManualNumber("");
+      setSelectionType("users");
+      setAgentStats(null);
+    } else {
+      // Clear intervals when modal closes
+      if (agentStatsIntervalRef.current) {
+        clearInterval(agentStatsIntervalRef.current);
+        agentStatsIntervalRef.current = null;
+      }
+    }
+  }), [open]);
+
+  // Load agent stats when agent is selected
   const loadAgentStats = async (agentId) => {
     try {
       const res = await fetch(
@@ -302,6 +277,32 @@ export function NumberSelectionModal({
       console.error("[NumberSelectionModal] Failed to load agent stats:", err);
     }
   };
+
+  useEffect(() => scheduleLoad(() => {
+    if (open && selectedUserId) {
+      loadAgentStats(selectedUserId);
+      // Set up polling for agent stats
+      if (agentStatsIntervalRef.current) {
+        clearInterval(agentStatsIntervalRef.current);
+      }
+      agentStatsIntervalRef.current = setInterval(() => {
+        loadAgentStats(selectedUserId);
+      }, 2000);
+    } else {
+      if (agentStatsIntervalRef.current) {
+        clearInterval(agentStatsIntervalRef.current);
+        agentStatsIntervalRef.current = null;
+      }
+    }
+
+    return () => {
+      if (agentStatsIntervalRef.current) {
+        clearInterval(agentStatsIntervalRef.current);
+      }
+    };
+  }), [open, selectedUserId]);
+
+
 
   // Get agent numbers (Softphone first, then mobile, then voice)
   const getAgentNumbers = (agentStats, fullUserProfile) => {

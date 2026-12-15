@@ -1,5 +1,6 @@
 "use client";
 
+import { useInputsChanged } from "../../hooks/use-inputs-changed";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import {
   Maximize2,
@@ -121,13 +122,13 @@ export function AvatarMediaPanel({
     expandButtonRef.current?.focus();
   }, []);
 
-  useEffect(() => {
+  if (useInputsChanged([hasActiveConversation])) {
     if (!hasActiveConversation) setAvatarFailure(null);
-  }, [hasActiveConversation]);
+  }
 
-  useEffect(() => {
+  if (useInputsChanged([provider, avatarId])) {
     setAvatarFailure(null);
-  }, [provider, avatarId]);
+  }
 
   useEffect(() => {
     if (avatarAvailable) return;

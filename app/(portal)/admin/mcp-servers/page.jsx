@@ -1,4 +1,5 @@
 "use client";
+import { scheduleLoad } from "../../../../lib/schedule-load.mjs";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
@@ -70,11 +71,11 @@ function AdminMCPServersPageContent() {
     }
   }
 
-  React.useEffect(() => {
+  React.useEffect(() => scheduleLoad(() => {
     load();
-  }, []);
+  }), []);
 
-  React.useEffect(() => {
+  React.useEffect(() => scheduleLoad(() => {
     const params = new URLSearchParams(window.location.search);
     const oauthResult = params.get("mcp_oauth");
     const serverId = params.get("server_id");
@@ -99,7 +100,7 @@ function AdminMCPServersPageContent() {
     params.delete("server_id");
     const nextUrl = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ""}`;
     window.history.replaceState({}, "", nextUrl);
-  }, []);
+  }), []);
 
   async function onDelete(id) {
     try {

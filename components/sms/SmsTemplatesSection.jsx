@@ -1,4 +1,6 @@
 "use client";
+import { scheduleLoad } from "../../lib/schedule-load.mjs";
+import { useInputsChanged } from "../../hooks/use-inputs-changed";
 import { operationalStatusLabel } from "@/lib/i18n/interaction-labels.mjs";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
@@ -50,9 +52,9 @@ export default function SmsTemplatesSection({busy,setBusy,footerPolicy}){
     try{setTemplates(rowsOf(await api({resource:'templates',status:'all'})));}
     catch(e){setError(e.message);}finally{setLoading(false);}
   },[]);
-  useEffect(()=>{void load();},[load]);
+  useEffect(() => scheduleLoad(()=>{void load();}),[load]);
   const selected=templates.find(t=>t.id===selectedId)||null;
-  useEffect(()=>{setForm(selected?formFromRow(selected):{...EMPTY_SMS_TEMPLATE});},[selected]);
+  if (useInputsChanged([selected])) {setForm(selected?formFromRow(selected):{...EMPTY_SMS_TEMPLATE});}
   const variables=useMemo(()=>extractSmsTemplateVariables(form.body),[form.body]);
   // The preview composes exactly what the runner will send: the workspace
   // policy decides whether a footer is required, the template may override its

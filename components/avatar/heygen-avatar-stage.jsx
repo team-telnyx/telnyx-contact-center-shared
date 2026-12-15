@@ -1,4 +1,5 @@
 "use client";
+import { scheduleLoad } from "../../lib/schedule-load.mjs";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
@@ -139,7 +140,7 @@ export function HeyGenAvatarStage({
     }
   }, [hasActiveConversation, stopAvatar]);
 
-  useEffect(() => {
+  useEffect(() => scheduleLoad(() => {
     if (!preparationRequest) {
       setPhase("idle");
       return undefined;
@@ -482,7 +483,7 @@ export function HeyGenAvatarStage({
       }
       if (sessionToStop) void sessionToStop.stop().catch(() => {});
     };
-  }, [
+  }), [
     assistantId,
     avatarId,
     client,

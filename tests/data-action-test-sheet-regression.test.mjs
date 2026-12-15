@@ -9,7 +9,11 @@ test("Data Action editor exposes Test Data Action sheet and persists live respon
   const editorSource = await read("components/voice-flow/DataActionsNodeEditor.jsx");
   const sheetSource = await read("components/voice-flow/DataActionTestSheet.jsx");
 
-  assert.match(editorSource, /import \{ useState, useMemo, useRef \} from "react"/);
+  const reactHooks = editorSource.match(/import \{([^}]+)\} from "react"/)?.[1].split(",").map(name => name.trim());
+  for (const hook of ["useState", "useMemo", "useRef", "useLayoutEffect"]) {
+    assert.ok(reactHooks?.includes(hook), `missing React hook ${hook}`);
+  }
+  assert.match(editorSource, /<DataActionTestSheet\s[^>]*config=\{config\}/);
   assert.match(editorSource, /import DataActionTestSheet from "\.\/DataActionTestSheet"/);
   assert.match(editorSource, /IconFlask/);
   assert.match(editorSource, /Test Data Action/);

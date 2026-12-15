@@ -1,4 +1,5 @@
 "use client";
+import { useInputsChanged } from "../../hooks/use-inputs-changed";
 import { TtsCatalogFields, useTtsCatalog } from "@/components/speech/TtsCatalogFields";
 
 import OutboundNumberSelect from "./OutboundNumberSelect";
@@ -483,8 +484,8 @@ export default function EditSheet({
       audioRef.current.pause();
       audioRef.current = null;
     }
-    setIsPlayingMedia(false);
   }, [queueAudioMediaName]);
+  if (useInputsChanged([queueAudioMediaName])) setIsPlayingMedia(false);
 
   function toggleWrapupCode(codeId) {
     setSelectedWrapupCodes((prev) => {

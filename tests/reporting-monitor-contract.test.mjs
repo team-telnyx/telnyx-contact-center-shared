@@ -107,9 +107,11 @@ test("analytics and history place shared channel/date filters before metric tile
   assert.match(toolbar, /\["custom", "Custom"\]/);
   assert.match(toolbar, /aria-pressed=\{range === value\}/);
   assert.doesNotMatch(toolbar, /<select/);
-  assert.doesNotMatch(analytics, /<SupervisorPageHeader|<CommandCard|REPORT_META/);
+  assert.match(analytics, /<SupervisorSection title=.*Analytics.*[\s\S]*<SectionRail/);
+  assert.match(callHistoryView, /if \(embedded\)[\s\S]*return <>{content}{details}<\/>;[\s\S]*<SupervisorSection/);
+  assert.doesNotMatch(analytics, /<CommandCard|REPORT_META/);
   assert.doesNotMatch(dashboard, /Interaction intelligence|One view of volume/);
-  assert.doesNotMatch(callHistoryView, /Interactions history command center|Interaction archive for the selected range|<SupervisorPageHeader/);
+  assert.doesNotMatch(callHistoryView, /Interactions history command center|Interaction archive for the selected range/);
   for (const label of ["Interactions", "Completed", "Unserved", "Evidence"]) assert.ok(callHistoryView.includes(`label="${label}"`));
 });
 

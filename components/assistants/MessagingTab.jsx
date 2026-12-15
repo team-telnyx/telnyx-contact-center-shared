@@ -1,4 +1,5 @@
 "use client";
+import { scheduleLoad } from "../../lib/schedule-load.mjs";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
@@ -189,12 +190,12 @@ export default function MessagingTab({ values, setValues }) {
     }
   }
 
-  useEffect(() => {
+  useEffect(() => scheduleLoad(() => {
     if (showNumbersList) {
       load();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [query, showNumbersList]);
+  }), [query, showNumbersList]);
 
   useEffect(() => {
     async function loadProfiles() {
@@ -249,12 +250,12 @@ export default function MessagingTab({ values, setValues }) {
   }
 
   // Load assigned numbers when messaging profile ID changes
-  useEffect(() => {
+  useEffect(() => scheduleLoad(() => {
     if (messagingEnabled) {
       loadAssignedNumbers();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [defaultProfileId, messagingEnabled]);
+  }), [defaultProfileId, messagingEnabled]);
 
   async function assignToAssistantProfile(number) {
     const target = defaultProfileId || null;

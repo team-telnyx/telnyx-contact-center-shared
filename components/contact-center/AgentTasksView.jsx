@@ -1,4 +1,6 @@
 "use client";
+import { scheduleLoad } from "../../lib/schedule-load.mjs";
+import { useInputsChanged } from "../../hooks/use-inputs-changed";
 import { operationalStatusLabel } from "@/lib/i18n/interaction-labels.mjs";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
@@ -45,26 +47,9 @@ import { AgentDataSourcePagination } from "./AgentDataSourcePagination";
 
 export function AgentTasksView({ selectedInteraction, onBackToInteraction }) {
   const tUi = useUiText();
-  const [searchQuery, setSearchQuery] = useState("");
-  const [expandedItem, setExpandedItem] = useState("");
-  const [isHydrated, setIsHydrated] = useState(false);
+  const [searchQuery, setSearchQuery] = useState(() => { try { return localStorage.getItem("agent-desktop.tasks.searchQuery") || ""; } catch { return ""; } });
+  const [expandedItem, setExpandedItem] = useState(() => { try { return localStorage.getItem("agent-desktop.tasks.expandedItem") || ""; } catch { return ""; } });
 
-  // Restore state from localStorage after hydration
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      try {
-        const savedSearch = localStorage.getItem("agent-desktop.tasks.searchQuery");
-        if (savedSearch) {
-          setSearchQuery(savedSearch);
-        }
-        const savedExpanded = localStorage.getItem("agent-desktop.tasks.expandedItem");
-        if (savedExpanded) {
-          setExpandedItem(savedExpanded);
-        }
-      } catch (_) {}
-      setIsHydrated(true);
-    }
-  }, []);
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(false);
   const [page, setPage] = useState(1);
@@ -226,13 +211,13 @@ export function AgentTasksView({ selectedInteraction, onBackToInteraction }) {
   }, [page, pageSize, prefillContactId, searchQuery]);
 
   // Load tasks
-  useEffect(() => {
+  useEffect(() => scheduleLoad(() => {
     loadTasks();
-  }, [loadTasks]);
+  }), [loadTasks]);
 
-  useEffect(() => {
+  if (useInputsChanged([searchQuery, prefillContactId])) {
     setPage(1);
-  }, [searchQuery, prefillContactId]);
+  }
 
   // Clear search query when call disconnects
   useEffect(() => {
@@ -339,14 +324,12 @@ export function AgentTasksView({ selectedInteraction, onBackToInteraction }) {
   }
 
   // Clear expanded item if it no longer exists in the list
-  useEffect(() => {
-    if (expandedItem && items.length > 0) {
-      const itemExists = items.some((item) => item.id === expandedItem);
-      if (!itemExists) {
-        setExpandedItem("");
-      }
+  if (expandedItem && items.length > 0) {
+    const itemExists = items.some((item) => item.id === expandedItem);
+    if (!itemExists) {
+      setExpandedItem("");
     }
-  }, [expandedItem, items]);
+  }
 
   async function handleCreateTask() {
     if (!identifiedContact) {

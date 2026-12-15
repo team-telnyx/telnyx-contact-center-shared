@@ -133,13 +133,13 @@ export function RichEmailEditor({
     const url = window.prompt(tUi("Link URL"), "https://");
     if (!url) return;
     if (/^https?:\/\//i.test(url)) command("createLink", url);
-  }, [command]);
+  }, [command, tUi]);
 
   const insertImage = useCallback(() => {
     const url = window.prompt(tUi("Image URL"), "https://");
     if (!url) return;
     if (/^https?:\/\//i.test(url)) command("insertImage", url);
-  }, [command]);
+  }, [command, tUi]);
 
   const toggleSource = useCallback(() => {
     if (sourceMode) {

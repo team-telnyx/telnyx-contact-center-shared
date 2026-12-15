@@ -15,17 +15,30 @@ const bundle=await build({entryPoints:['tests/voice-handoff-card-browser/entry.j
   let contents='';
   if(hidden.includes(a.path))contents=`export default function Hidden(){return null} export const ${a.path}=Hidden;`;
   if(a.path==='endpoint-client')contents='export const voiceFetch=(...args)=>fetch(...args);export const refreshVoiceEndpoints=async()=>{};export const subscribeVoiceEndpoints=listener=>{listener(null);return()=>{};};export const voiceEndpointRegistration=()=>null;';
-  if(a.path==='status-stream-client')contents='export const subscribeStatusStream=()=>()=>{};';
+  if(a.path==='status-stream-client')contents=`
+   export const subscribeStatusStream=(event,listener)=>{
+    if(event==='status_changed')window.sendStatus=status=>listener({status});
+    return ()=>{};
+   };
+  `;
   if(a.path==='auth-provider')contents='export const useAuth=()=>({loaded:true,canScreen:()=>true,can:()=>true});';
   if(a.path==='ToastNotify')contents='export const notify=()=>{};';
-  if(a.path==='useChatInteractions')contents='const feed={interactions:[],refresh:()=>{},setDesktopVisible:()=>{},clearRequestedInteraction:()=>{},requestedInteractionId:null};export const useChatInteractions=()=>feed;';
+  if(a.path==='useChatInteractions')contents=`
+   import {useState} from 'react';
+   const feed={interactions:[],refresh:()=>{},setDesktopVisible:()=>{},loading:false};
+   export function useChatInteractions(){
+    const [requestedInteractionId,request]=useState(null);
+    window.requestInteraction=request;
+    return {...feed,requestedInteractionId,clearRequestedInteraction:()=>request(null)};
+   }
+  `;
   return {contents,loader:'js'};
  });
  b.onResolve({filter:/^[^./]/},a=>{if(a.path.startsWith('@/'))return;try{return {path:require.resolve(a.path)};}catch{return;}});
 }}]});
 const assets = new Map(bundle.outputFiles.map(file => [basename(file.path), file.contents]));
 const work={id:'work',work_item_id:'work',interaction_type:'voice',state:'connected',from_name:'Test Customer',from_number:'+123456',call_control_id:'customer-leg',queue_name:'Support',agent_username:'tester',assigned_at:new Date().toISOString()};
-let interactions=[work],owner='web',version=1,progress=false;const commands=[];
+let assignment=null,interactions=[work],owner='web',version=1,progress=false;const commands=[];
 const server=createServer(async(req,res)=>{
  if(req.url==='/bundle.js' || req.url==='/bundle.css'){
   res.setHeader('Content-Type',req.url==='/bundle.css'?'text/css':'application/javascript');
@@ -37,6 +50,7 @@ const server=createServer(async(req,res)=>{
    if(req.method==='POST'){let raw='';for await(const chunk of req)raw+=chunk;commands.push(JSON.parse(raw));progress=true;}
    return res.end(JSON.stringify({active:true,ownerId:owner,currentEndpointId:'web',ownerVersion:String(version),ownerLabel:owner==='web'?'Computer':'iPhone',canTakeOver:owner!=='web'&&!progress,handoff:progress?{id:'move',state:'running',isTarget:true,channel:'voice',step:'await_answer'}:null}));
   }
+  if(req.url.includes('/agent/campaigns/next'))return res.end(JSON.stringify({ok:true,assignment}));
   if(req.url.includes('/agent/interactions'))return res.end(JSON.stringify({ok:true,interactions}));
   if(req.url==='/api/auth/me')return res.end(JSON.stringify({user:{id:'agent',username:'tester'}}));
   return res.end(JSON.stringify({ok:true,user:{username:'tester',status:'Busy'}}));
@@ -82,6 +96,44 @@ try {
  interactions=[];
  await page.evaluate(()=>window.dispatchEvent(new Event('contact-center:refresh-interactions')));
  await page.waitForFunction(()=>!document.querySelector('[data-work-item-id="work"]'));
+ // Reload with two connected calls. Keep the saved call and dashboard until a new offer arrives.
+ const second={...work,id:'second',work_item_id:'second',call_control_id:'leg-2'};
+ interactions=[work,second];
+ await page.evaluate(()=>{
+  localStorage.setItem('agent-desktop.activeView','dashboard');
+  localStorage.setItem('agent-desktop.selectedInteractionId','second');
+ });
+ await page.reload();
+ const expectSelection=async(view,id)=>page.waitForFunction((view,id)=>
+  document.querySelector('[data-view]')?.dataset.view===view &&
+  localStorage.getItem('agent-desktop.selectedInteractionId')===id,{},view,id);
+ const refresh=()=>page.evaluate(()=>window.dispatchEvent(new Event('contact-center:refresh-interactions')));
+ await page.waitForSelector('[data-work-item-id="second"]');
+ await expectSelection('dashboard','second');
+ await page.evaluate(()=>window.requestInteraction('work'));
+ await expectSelection('desktop','work');
+ await page.click('[data-section-id="dashboard"]');
+ await expectSelection('dashboard','work');
+ const offer={...work,id:'offer',work_item_id:'offer',state:'ringing',call_control_id:'leg-3'};
+ interactions=[...interactions,offer];
+ await refresh();
+ await expectSelection('desktop','offer');
+ await page.evaluate(()=>window.sendStatus('Agent Not Answering'));
+ await expectSelection('desktop','work');
+ interactions=[...interactions,{...work,id:'fresh',work_item_id:'fresh',call_control_id:'leg-4'}];
+ await refresh();
+ await page.waitForSelector('[data-work-item-id="fresh"]');
+ assert.equal(await page.$('[data-work-item-id="offer"]'),null,'Stale ringing data must stay suppressed');
+
+ // A progressive deadline is display-only, and must update even without another assignment fetch.
+ interactions=[];
+ assignment={id:'preview',campaign_mode:'progressive',auto_dial_at:new Date(Date.now()+30000).toISOString()};
+ await page.reload();
+ const countdown='[data-testid="campaign-record"] summary';
+ await page.waitForSelector(countdown);
+ const initial=await page.$eval(countdown,node=>Number(node.textContent.match(/Auto dial in (\d+)s/)[1]));
+ assert.ok(initial>0 && initial<=30);
+ await page.waitForFunction((selector,initial)=>Number(document.querySelector(selector).textContent.match(/Auto dial in (\d+)s/)[1])<initial,{},countdown,initial);
  assert.deepEqual(errors,[]);
- console.log('PASS: actual AgentDesktop preserves card during stale ownership/local disconnect; card takeover works three times; server completion removes card.');
+ console.log('PASS: actual AgentDesktop preserves card during stale ownership/local disconnect; card takeover, selection, status updates and progressive countdown verified.');
 } finally {await browser.close();await new Promise(r=>server.close(r));}

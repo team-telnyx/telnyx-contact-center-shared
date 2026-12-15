@@ -1,8 +1,9 @@
 "use client";
+import { scheduleLoad } from "../../lib/schedule-load.mjs";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
-import { useState, useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -80,7 +81,7 @@ export default function HttpRequestNodeEditor({
   const [bodyParamsExpanded, setBodyParamsExpanded] = useState(false);
   const [availableSecrets, setAvailableSecrets] = useState([]);
   const latestConfigRef = useRef(config);
-  latestConfigRef.current = config;
+  useLayoutEffect(() => { latestConfigRef.current = config; });
 
   // Load available secrets
   const loadSecrets = async () => {
@@ -96,9 +97,9 @@ export default function HttpRequestNodeEditor({
   };
 
   // Load secrets on component mount
-  useEffect(() => {
+  useEffect(() => scheduleLoad(() => {
     loadSecrets();
-  }, []);
+  }), []);
 
   const handleChange = (field, value) => {
     onChange({

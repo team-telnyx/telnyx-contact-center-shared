@@ -1,4 +1,5 @@
 "use client";
+import { useInputsChanged } from "../../hooks/use-inputs-changed";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
@@ -108,7 +109,7 @@ export default function BridgeNodeEditor({ config = {}, onChange }) {
   const [recordingExpanded, setRecordingExpanded] = useState(false);
 
   // Sync state from config changes
-  useEffect(() => {
+  if (useInputsChanged([JSON.stringify(config)])) {
     if (config.call_control_id !== undefined)
       setCallControlId(config.call_control_id);
     if (config.queue !== undefined) setQueue(config.queue);
@@ -131,7 +132,7 @@ export default function BridgeNodeEditor({ config = {}, onChange }) {
     if (config.record_trim !== undefined) setRecordTrim(config.record_trim);
     if (config.record_custom_file_name !== undefined)
       setRecordCustomFileName(config.record_custom_file_name);
-  }, [config]);
+  }
 
   const buildConfig = () => {
     return {
@@ -513,4 +514,3 @@ export default function BridgeNodeEditor({ config = {}, onChange }) {
     </div>
   );
 }
-

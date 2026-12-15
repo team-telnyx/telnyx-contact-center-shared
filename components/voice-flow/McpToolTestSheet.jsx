@@ -1,4 +1,5 @@
 "use client";
+import { useInputsChanged } from "../../hooks/use-inputs-changed";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
@@ -116,13 +117,14 @@ export default function McpToolTestSheet({
     () => enrichMcpInputSchemaWithDescription(rawInputSchema, selectedTool?.description || config.toolDescription || ""),
     [rawInputSchema, selectedTool?.description, config.toolDescription],
   );
-  const usedVariables = useMemo(() => extractUsedVariables(config), [config.input]);
+  const usedVariables = useMemo(() => extractUsedVariables({ input: config.input }), [config.input]);
   const usedVariablesKey = useMemo(() => usedVariables.join("\u0000"), [usedVariables]);
   const requestPreview = useMemo(() => buildRequestPreview(config, testVariables, selectedTool), [config, testVariables, selectedTool]);
 
   useEffect(() => {
     testSessionKeyRef.current = testSessionKey;
-    if (!open) return;
+  }, [testSessionKey]);
+  if (useInputsChanged([open, testSessionKey, usedVariablesKey]) && open) {
     setTestResult(null);
     setTestError(null);
     setIsTesting(false);
@@ -134,7 +136,7 @@ export default function McpToolTestSheet({
       });
       return next;
     });
-  }, [open, testSessionKey, usedVariablesKey]);
+  }
 
   const handleTest = async () => {
     setIsTesting(true);

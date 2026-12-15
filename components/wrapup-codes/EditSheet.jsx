@@ -1,8 +1,9 @@
 "use client";
+import { scheduleLoad } from "../../lib/schedule-load.mjs";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
-import React, { useState, useEffect } from "react";
+import React, { useEffect, useEffectEvent, useState } from "react";
 import {
   Sheet,
   SheetContent,
@@ -52,21 +53,6 @@ export default function WrapupCodeEditSheet({
   const [icon, setIcon] = useState(DEFAULT_STATUS_ICON);
   const [color, setColor] = useState(DEFAULT_STATUS_COLOR);
 
-  useEffect(() => {
-    if (!open) return;
-    if (wrapupCodeId) {
-      loadWrapupCode();
-    } else {
-      setName("");
-      setIsActive(true);
-      setIsDefault(false);
-      setDisplayOrder(0);
-      setDescription("");
-      setIcon(DEFAULT_STATUS_ICON);
-      setColor(DEFAULT_STATUS_COLOR);
-    }
-  }, [open, wrapupCodeId]);
-
   async function loadWrapupCode() {
     setLoading(true);
     try {
@@ -96,6 +82,23 @@ export default function WrapupCodeEditSheet({
       setLoading(false);
     }
   }
+
+  const onLoadWrapupCodeRequest = useEffectEvent(loadWrapupCode);
+  useEffect(() => scheduleLoad(() => {
+    if (!open) return;
+    if (wrapupCodeId) {
+      onLoadWrapupCodeRequest();
+    } else {
+      setName("");
+      setIsActive(true);
+      setIsDefault(false);
+      setDisplayOrder(0);
+      setDescription("");
+      setIcon(DEFAULT_STATUS_ICON);
+      setColor(DEFAULT_STATUS_COLOR);
+    }
+  }), [open, wrapupCodeId]);
+
 
   async function handleSave() {
     if (!name.trim()) {
@@ -318,4 +321,3 @@ export default function WrapupCodeEditSheet({
     </Sheet>
   );
 }
-

@@ -1,4 +1,6 @@
 "use client";
+import { scheduleLoad } from "../../lib/schedule-load.mjs";
+import { useInputsChanged } from "../../hooks/use-inputs-changed";
 import { useUiText } from "@/components/i18n/use-ui-text";
 import { tabsListClass, tabsTriggerClass } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
@@ -22,8 +24,8 @@ export default function CobrowseInteractionWorkspace({ interaction, autoOpen = f
     : interaction.channel === "sms" ? "SMS" : interaction.channel === "whatsapp" ? "WhatsApp" : "Interaction";
   const panelPrefix = `interaction-cobrowse-${workItemId}`;
 
-  useEffect(() => { setTab(autoOpen ? "cobrowse" : "interaction"); }, [workItemId, autoOpen]);
-  useEffect(() => {
+  if (useInputsChanged([workItemId, autoOpen])) { setTab(autoOpen ? "cobrowse" : "interaction"); }
+  useEffect(() => scheduleLoad(() => {
     if (interaction.state !== "active") { setSession(null); return undefined; }
     let cancelled = false;
     let timer;
@@ -47,7 +49,7 @@ export default function CobrowseInteractionWorkspace({ interaction, autoOpen = f
     void refresh();
     window.addEventListener("contact-center:cobrowse-changed", changed);
     return () => { cancelled = true; epoch += 1; clearTimeout(timer); window.removeEventListener("contact-center:cobrowse-changed", changed); };
-  }, [workItemId, interaction.state]);
+  }), [workItemId, interaction.state]);
 
   return <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="cobrowse-interaction-workspace">
     {live && <div role="tablist" aria-label={tUi("Interaction details view")} className={cn(tabsListClass, "bg-background px-3 pt-1")} onKeyDown={(event) => {

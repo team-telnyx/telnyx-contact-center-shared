@@ -224,7 +224,7 @@ export default function InteractionDetailsSheet({
     };
 
     fetchEvents();
-  }, [open, session]);
+  }, [interaction?.call_session_id, open, session]);
 
   const handleCopy = async (text, label) => {
     try {

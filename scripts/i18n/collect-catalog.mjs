@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { dashboardCatalogs } from '../../lib/contact-center/dashboard-layout.mjs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { messageId } from '../../lib/i18n/locales.mjs';
@@ -136,6 +137,8 @@ for (const kind of ['agent_time','queue_traffic','sla',...OPERATIONAL_DATASETS.m
 for (const topic of Object.values(HELP_TOPICS)) {
   for (const text of [topic.title, topic.summary, ...(topic.paragraphs || []), ...(topic.tips || [])]) add(text, 'lib/help/help-registry.js');
 }
+for (const {tabs: dashboardTabs, cards: dashboardCards} of Object.values(dashboardCatalogs))
+  for (const label of [...Object.values(dashboardTabs),...Object.values(dashboardCards).flat(),'Half','Full']) add(label,'lib/contact-center/dashboard-layout.mjs');
 fs.writeFileSync('messages/source.json', JSON.stringify(catalogue, null, 2) + '\n');
 fs.writeFileSync('messages/en-US.json', JSON.stringify({
   ui: Object.fromEntries(Object.entries(catalogue).map(([id, {

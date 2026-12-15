@@ -1,11 +1,12 @@
 "use client";
 
+import { scheduleLoad } from "../../lib/schedule-load.mjs";
 import { validateConversationFlow } from "@/lib/ai/assistant-conversation-workflow.mjs";
 import { assistantSaveErrorMessage, assistantVerificationMessage } from "@/lib/ai/assistant-save-feedback.mjs";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   IconActivity,
@@ -211,7 +212,7 @@ export default function AssistantEditor({ mode, assistantId: initialAssistantId 
   const localTabProps = (section, fallback) => ({ localTab: sectionTabs[section] || fallback, onLocalTabChange: tab => setSectionTabs(current => ({...current, [section]:tab})) });
   const dirty = snapshot(values) !== savedSnapshot;
 
-  useEffect(() => {
+  useEffect(() => scheduleLoad(() => {
     if (isCreate || !assistantId) return;
     let cancelled = false;
     setLoading(true);
@@ -226,7 +227,7 @@ export default function AssistantEditor({ mode, assistantId: initialAssistantId 
       .catch((error) => !cancelled && setLoadError(error.message))
       .finally(() => !cancelled && setLoading(false));
     return () => { cancelled = true; };
-  }, [assistantId, isCreate, loadAttempt]);
+  }), [assistantId, isCreate, loadAttempt]);
 
   useEffect(() => {
     function beforeUnload(event) {
@@ -302,11 +303,11 @@ export default function AssistantEditor({ mode, assistantId: initialAssistantId 
     return () => window.clearTimeout(timer);
   }, [searchTarget, activeSection, sectionTabs]);
 
-  useEffect(() => {
+  useEffect(() => scheduleLoad(() => {
     if (requestedSection || !assistantId) return;
     const stored = localStorage.getItem(`admin.ai-assistants.section.${assistantId}`);
     if (RAIL_ITEMS.some((item) => item.id === stored)) setActiveSection(stored);
-  }, [assistantId, requestedSection]);
+  }), [assistantId, requestedSection]);
 
   function leaveEditor() {
     if (dirty) {

@@ -2,7 +2,7 @@
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
-import { useState, useEffect, useRef } from "react";
+import { useState } from "react";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -32,26 +32,15 @@ export default function ReferNodeEditor({ config = {}, onChange }) {
   const [sipHeaders, setSipHeaders] = useState(
     Array.isArray(config.sip_headers) ? config.sip_headers : []
   );
-  const lastConfigRef = useRef(JSON.stringify(config));
-  const sipHeadersRef = useRef(sipHeaders);
-  const customHeadersRef = useRef(customHeaders);
-  
-  // Keep refs in sync with state
-  useEffect(() => {
-    sipHeadersRef.current = sipHeaders;
-  }, [sipHeaders]);
-  
-  useEffect(() => {
-    customHeadersRef.current = customHeaders;
-  }, [customHeaders]);
+  const [previousConfig, setPreviousConfig] = useState(() => JSON.stringify(config));
 
   const SIP_HEADER_NAMES = ["User-to-User", "Diversion"];
 
-  // Sync state from config changes (only on mount or when config changes externally)
-  useEffect(() => {
-    const currentConfigStr = JSON.stringify(config);
-    const lastConfig = JSON.parse(lastConfigRef.current || "{}");
-    
+  const currentConfigStr = JSON.stringify(config);
+  if (currentConfigStr !== previousConfig) {
+    const lastConfig = JSON.parse(previousConfig);
+    setPreviousConfig(currentConfigStr);
+
     if (config.sip_address !== undefined && config.sip_address !== sipAddress) {
       setSipAddress(config.sip_address);
     }
@@ -87,14 +76,13 @@ export default function ReferNodeEditor({ config = {}, onChange }) {
     // 2. The custom_headers in config are different from what we last processed
     // 3. We don't have local headers that would be lost
     if (
-      currentConfigStr !== lastConfigRef.current &&
       config.custom_headers !== undefined
     ) {
       const configCustomHeadersStr = JSON.stringify(configCustomHeaders);
       const lastCustomHeadersStr = JSON.stringify(lastConfigCustomHeaders);
       
       // Only sync if config headers changed AND we won't lose local state
-      const currentCustomHeaders = customHeadersRef.current;
+      const currentCustomHeaders = customHeaders;
       if (
         configCustomHeadersStr !== lastCustomHeadersStr &&
         (currentCustomHeaders.length === 0 || configCustomHeaders.length >= currentCustomHeaders.length)
@@ -116,14 +104,13 @@ export default function ReferNodeEditor({ config = {}, onChange }) {
     // 2. The sip_headers in config are different from what we last processed
     // 3. We don't have local headers that would be lost
     if (
-      currentConfigStr !== lastConfigRef.current &&
       config.sip_headers !== undefined
     ) {
       const configSipHeadersStr = JSON.stringify(configSipHeaders);
       const lastSipHeadersStr = JSON.stringify(lastConfigSipHeaders);
       
       // Only sync if config headers changed AND we won't lose local state
-      const currentSipHeaders = sipHeadersRef.current;
+      const currentSipHeaders = sipHeaders;
       if (
         configSipHeadersStr !== lastSipHeadersStr &&
         (currentSipHeaders.length === 0 || configSipHeaders.length >= currentSipHeaders.length)
@@ -131,12 +118,7 @@ export default function ReferNodeEditor({ config = {}, onChange }) {
         setSipHeaders(configSipHeaders);
       }
     }
-    
-    // Update the ref to track what we've processed (only once at the end)
-    if (currentConfigStr !== lastConfigRef.current) {
-      lastConfigRef.current = currentConfigStr;
-    }
-  }, [config]);
+  }
 
   const updateConfig = (updates) => {
     const newConfig = {
@@ -497,4 +479,3 @@ export default function ReferNodeEditor({ config = {}, onChange }) {
     </div>
   );
 }
-

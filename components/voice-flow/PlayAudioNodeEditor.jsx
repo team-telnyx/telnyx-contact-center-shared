@@ -1,8 +1,9 @@
 "use client";
+import { useInputsChanged } from "../../hooks/use-inputs-changed";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
-import { useState, useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -23,7 +24,7 @@ export default function PlayAudioNodeEditor({ config = {}, onChange }) {
   const [mediaFiles, setMediaFiles] = useState([]);
   const [loading, setLoading] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
-  const [audio, setAudio] = useState(null);
+  const audioRef = useRef(null);
   const [selectedMediaName, setSelectedMediaName] = useState(null);
 
   // Load media files from Media Library API
@@ -50,7 +51,7 @@ export default function PlayAudioNodeEditor({ config = {}, onChange }) {
   }, [audioSource]);
 
   // Determine initial audio source based on current audio_url
-  useEffect(() => {
+  if (useInputsChanged([config.audio_url])) {
     if (config.audio_url) {
       // Check if it's a media_name format (used by Telnyx Media API)
       // Media names are typically UUIDs or custom names without http:// or https://
@@ -65,7 +66,7 @@ export default function PlayAudioNodeEditor({ config = {}, onChange }) {
         setAudioSource("custom_url");
       }
     }
-  }, [config.audio_url]);
+  }
 
   const handleSourceTypeChange = (newSource) => {
     setAudioSource(newSource);
@@ -90,11 +91,12 @@ export default function PlayAudioNodeEditor({ config = {}, onChange }) {
   };
 
   const handleTestAudio = async () => {
-    if (isPlaying && audio) {
+    if (isPlaying && audioRef.current) {
+      const audio = audioRef.current;
       audio.pause();
       audio.currentTime = 0;
       setIsPlaying(false);
-      setAudio(null);
+      audioRef.current = null;
       return;
     }
 
@@ -122,12 +124,12 @@ export default function PlayAudioNodeEditor({ config = {}, onChange }) {
 
       audioElement.onended = () => {
         setIsPlaying(false);
-        setAudio(null);
+        audioRef.current = null;
       };
 
       audioElement.onerror = () => {
         setIsPlaying(false);
-        setAudio(null);
+        audioRef.current = null;
         notify({
           title: "Error",
           description: "Error loading audio file. Check the URL is accessible.",
@@ -135,7 +137,7 @@ export default function PlayAudioNodeEditor({ config = {}, onChange }) {
         });
       };
 
-      setAudio(audioElement);
+      audioRef.current = audioElement;
       await audioElement.play();
     } catch (error) {
       console.error("Error testing audio:", error);
@@ -145,17 +147,18 @@ export default function PlayAudioNodeEditor({ config = {}, onChange }) {
         variant: "error",
       });
       setIsPlaying(false);
-      setAudio(null);
+      audioRef.current = null;
     }
   };
 
   const handlePlayMediaFile = async (mediaName) => {
     // Stop current playback if playing
-    if (isPlaying && audio) {
+    if (isPlaying && audioRef.current) {
+      const audio = audioRef.current;
       audio.pause();
       audio.currentTime = 0;
       setIsPlaying(false);
-      setAudio(null);
+      audioRef.current = null;
     }
 
     // If clicking the same file that's already selected, toggle play/stop

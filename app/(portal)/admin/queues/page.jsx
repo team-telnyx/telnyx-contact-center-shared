@@ -1,11 +1,12 @@
 "use client";
+import { scheduleLoad } from "../../../../lib/schedule-load.mjs";
 import { operationalStatusLabel } from "@/lib/i18n/interaction-labels.mjs";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
 import { AdminPageHeader, AdminPageShell } from "@/components/contact-center/WorkspacePageLayout";
 import { ConfigurationSectionPage } from "@/components/admin/ConfigurationSectionNav";
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useEffectEvent, useMemo, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -100,9 +101,10 @@ export default function AdminQueuesPage() {
     }
   }
 
-  useEffect(() => {
-    load();
-  }, [query]);
+  const onLoadRequest = useEffectEvent(load);
+  useEffect(() => scheduleLoad(() => {
+    onLoadRequest();
+  }), [query]);
 
   async function onUpdatePriority(queueId, newPriority) {
     if (!queueId || newPriority < 1 || newPriority > 5) return;

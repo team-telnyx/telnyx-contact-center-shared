@@ -1,4 +1,5 @@
 "use client";
+import { scheduleLoad } from "../../lib/schedule-load.mjs";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
@@ -29,7 +30,7 @@ export default function CallingSettingsPanel({ values, setValues }) {
   function patch(patchValue) { setValues((current) => ({ ...current, telephony: { ...(current.telephony || {}), ...patchValue } })); }
   function toggleFeature(checked) { setValues((current) => ({ ...current, enabled_features: checked ? [...new Set([...(current.enabled_features || []), "telephony"])] : (current.enabled_features || []).filter((item) => item !== "telephony") })); }
   const loadNumbers = useCallback(async () => { setLoading(true); try { const response = await fetch(`/api/admin/numbers?page=1&pageSize=100${search ? `&phone_number=${encodeURIComponent(search)}` : ""}`, { cache: "no-store" }); const data = await response.json(); if (!response.ok) throw new Error(data.error || "Failed to load numbers"); setNumbers(Array.isArray(data.data) ? data.data : []); } catch (error) { notify({ title: "Could not load numbers", description: error.message, variant: "error" }); } finally { setLoading(false); } }, [search]);
-  useEffect(() => { if (enabled) loadNumbers(); }, [enabled, loadNumbers]);
+  useEffect(() => scheduleLoad(() => { if (enabled) loadNumbers(); }), [enabled, loadNumbers]);
   const assigned = useMemo(() => numbers.filter((number) => String(number.connection_id || number.voice?.connection_id || "") === String(appId)), [appId, numbers]);
   async function assign(number, connectionId) { try { const response = await fetch(`/api/admin/numbers/${encodeURIComponent(number.id)}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ connection_id: connectionId || null }) }); const data = await response.json().catch(() => ({})); if (!response.ok) throw new Error(data.error || "Assignment failed"); notify({ title: connectionId ? "Number assigned" : "Number unassigned", description: number.phone_number, variant: "success" }); await loadNumbers(); } catch (error) { notify({ title: "Number update failed", description: error.message, variant: "error" }); } }
 

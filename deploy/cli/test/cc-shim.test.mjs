@@ -28,7 +28,6 @@ test("the launcher's gate accepts exactly the advertised versions", () => {
 
   const accepts = (version) => {
     let code = 0;
-    // eslint-disable-next-line no-new-func -- the gate under test is source, not input
     new Function("process", gate[1])({ versions: { node: version }, exit: (value) => { code = value; } });
     return code === 0;
   };

@@ -12,6 +12,30 @@ lastReviewed: 2026-12-15
 Official versions follow [Semantic Versioning](https://semver.org/). These notes
 are also available inside the application through **About Contact Center → Release notes**.
 
+## [2.1.0] - 2026-12-15
+
+**Home and personal dashboards**
+
+### Added
+
+- **Home.** Click the Contact Center logo from any workspace to see channel status, including video and WebRTC voice and video in web widgets. Open an announcement or release note in the side panel.
+- **Announcements.** Administrators with system settings access can draft, publish, pin and unpublish messages on Home.
+- **Personal dashboards.** Customize My Performance in Agent Desktop, the Supervisor Monitoring dashboard and the Admin System dashboard independently. Each workspace offers cards for the data you can access.
+- **Dashboard settings.** Browse all cards in one scrollable gallery or filter by category. Selected cards have a check mark. Reorder cards, adjust their width and choose from the available chart types.
+- **Dashboard tabs.** Use Tab config to add, name, reorder or remove tabs. At least one tab must remain. Switch between Settings and Preview before saving your layout.
+
+### Changed
+
+- **Supervisor navigation.** Workspace titles and actions now share a consistent header. Open dashboard settings from the upper-right corner of each dashboard.
+- **Password policies.** The minimum allowed length and the default are now eight characters for accounts with or without MFA. Each policy can still require longer passwords. Invitation links use the applicable policy.
+- **MCP setup.** Updated client examples in Help and release notes.
+
+### Fixed
+
+- Aligned the Planning Unit selector and Refresh button in My Workforce.
+- Preserved unsaved edits when the same record refreshes and reset form drafts when switching records. Cancelled superseded loading tasks and corrected state updates in Agent Desktop.
+- Reused the signed-in user's session profile in the sidebar and resolved outstanding ESLint errors and warnings across the codebase.
+
 ## [2.0.1] - 2026-12-15
 
 **Account activation security**

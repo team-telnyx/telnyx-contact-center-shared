@@ -78,6 +78,7 @@ export default function AssistantList() {
   const [filters, setFilters] = useState({ name: "", id: "", model: "" });
   const [view, setView] = useState("list");
   const requestSequence = useRef(0);
+  const invalidateRequest = useCallback(() => { requestSequence.current++; }, []);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [deleteTarget, setDeleteTarget] = useState(null);
@@ -108,10 +109,9 @@ export default function AssistantList() {
   }, [query]);
 
   useEffect(() => {
-    setLoading(true);
     const timer = window.setTimeout(load, 250);
-    return () => { window.clearTimeout(timer); requestSequence.current++; };
-  }, [load]);
+    return () => { window.clearTimeout(timer); invalidateRequest(); };
+  }, [load, invalidateRequest]);
   useEffect(() => {
     fetch("/api/ai/models", { cache: "no-store" })
       .then((response) => response.json())
@@ -120,7 +120,7 @@ export default function AssistantList() {
   }, []);
 
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
-  useEffect(() => { if (page > pageCount) setPage(pageCount); }, [page, pageCount]);
+  if (page > pageCount) setPage(pageCount);
 
   function updateFilter(key, value) {
     setFilters((current) => ({ ...current, [key]: value }));

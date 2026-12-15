@@ -22,10 +22,10 @@ async function load(entry,userMocks={},globals={}) {
     builder.onResolve({filter:/.*/},args=>Object.hasOwn(mocks,args.path)?{path:args.path,namespace:'mock'}:undefined);
     builder.onLoad({filter:/.*/,namespace:'mock'},args=>({contents:mocks[args.path]}));
   }}]});
-  const module={exports:{}};
+  const sandboxModule={exports:{}};
   // `process` is needed since routes import the permission guard, whose loggers read process.env.
-  vm.runInNewContext(result.outputFiles[0].text,{module,exports:module.exports,require,console,URL,URLSearchParams,process,global:globalThis,Buffer,AbortController,Headers,setTimeout,clearTimeout,setInterval,clearInterval,TextEncoder,TextDecoder,...globals});
-  return module.exports;
+  vm.runInNewContext(result.outputFiles[0].text,{module:sandboxModule,exports:sandboxModule.exports,require,console,URL,URLSearchParams,process,global:globalThis,Buffer,AbortController,Headers,setTimeout,clearTimeout,setInterval,clearInterval,TextEncoder,TextDecoder,...globals});
+  return sandboxModule.exports;
 }
 
 test('actual timeline renders transfer wrap-up cards even without whole-second sequential phases',async()=>{

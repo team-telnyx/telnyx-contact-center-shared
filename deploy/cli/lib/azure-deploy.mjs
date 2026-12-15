@@ -183,7 +183,6 @@ export async function waitForCloudInitReady({
     const elapsedMs = now() - start;
     if (onAttempt) onAttempt({ attempt: attempts, ok, elapsedMs });
     if (ok) return { ready: true, attempts, elapsedMs };
-    // eslint-disable-next-line no-await-in-loop -- intentional poll loop.
     await sleep(intervalMs);
   }
   return { ready: false, attempts, elapsedMs: now() - start };

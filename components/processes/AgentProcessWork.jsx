@@ -1,5 +1,6 @@
 "use client";
-import { useState, useEffect, useCallback, useRef } from "react";
+import { scheduleLoad } from "../../lib/schedule-load.mjs";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
@@ -150,7 +151,8 @@ export function AgentProcessLauncher({
     }
   }
   const autoIntent = useRef(null);
-  useEffect(() => {
+  const onStartRequest = useEffectEvent(start);
+  useEffect(() => scheduleLoad(() => {
     if (
       !autoStart ||
       !preferredFlow ||
@@ -160,8 +162,8 @@ export function AgentProcessLauncher({
     )
       return;
     autoIntent.current = interaction.id;
-    if (catalog.definitions.some((f) => f.flow_id === preferredFlow)) start();
-  }, [autoStart, preferredFlow, interaction?.id, catalog]);
+    if (catalog.definitions.some((f) => f.flow_id === preferredFlow)) onStartRequest();
+  }), [autoStart, preferredFlow, interaction?.id, catalog]);
   const active =
     step ||
     work?.work?.find((w) => w.origin_id && w.origin_id === interaction?.id)?.id;

@@ -1,8 +1,9 @@
 "use client";
+import { useInputsChanged } from "../../hooks/use-inputs-changed";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { oklchToRgb, rgbToOklch, rgbToHex, hexToRgb } from "@/lib/color-utils";
@@ -55,57 +56,21 @@ export function ColorPicker({ value, onChange, label, className, initialHex }) {
   }, [oklchValue, hexValue, convertOklchToHex]);
 
   // Effect to sync hex value when value prop changes
+  if (useInputsChanged([value, initialHex])) {
+    setOklchValue(value?.trim() ? value : "");
+    if (!value?.trim() || (initialHex && initialHex !== "#000000")) setHexValue(initialHex || "#000000");
+  }
+
   useEffect(() => {
-    if (value && value.trim()) {
-      setOklchValue(value);
-
-      // If initialHex is provided, use it (from database)
-      if (initialHex && initialHex !== "#000000") {
-        setHexValue(initialHex);
-        return;
-      }
-
-      // Function to attempt conversion with retries
-      const attemptConversion = (retryCount = 0) => {
-        if (typeof window === "undefined" || !document.body) {
-          // DOM not ready, wait and retry
-          if (retryCount < 20) {
-            setTimeout(() => attemptConversion(retryCount + 1), 50);
-          }
-          return;
-        }
-
-        const hex = convertOklchToHex(value);
-        if (hex) {
-          setHexValue(hex);
-        } else if (retryCount < 5) {
-          // Retry a few times if conversion fails
-          setTimeout(
-            () => attemptConversion(retryCount + 1),
-            100 * (retryCount + 1)
-          );
-        }
-      };
-
-      // Try immediate conversion
-      if (typeof window !== "undefined" && document.body) {
-        const immediateHex = convertOklchToHex(value);
-        if (immediateHex) {
-          setHexValue(immediateHex);
-        } else {
-          // If immediate fails, try with requestAnimationFrame
-          requestAnimationFrame(() => {
-            attemptConversion(0);
-          });
-        }
-      } else {
-        // DOM not ready, start retry loop
-        attemptConversion(0);
-      }
-    } else {
-      setOklchValue("");
-      setHexValue(initialHex || "#000000");
+    if (!value?.trim() || (initialHex && initialHex !== "#000000")) return;
+    let timer;
+    function convert(attempt) {
+      const hex = convertOklchToHex(value);
+      if (hex) setHexValue(hex);
+      else if (attempt < 5) timer = setTimeout(() => convert(attempt + 1), 100 * (attempt + 1));
     }
+    const frame = requestAnimationFrame(() => convert(0));
+    return () => { cancelAnimationFrame(frame); clearTimeout(timer); };
   }, [value, initialHex, convertOklchToHex]);
 
   const handleHexChange = (e) => {

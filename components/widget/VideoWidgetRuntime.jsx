@@ -1,5 +1,6 @@
 "use client";
 
+import { useInputsChanged } from "../../hooks/use-inputs-changed";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Maximize2, Mic, MicOff, Minimize2, MonitorUp, MonitorX, PhoneOff, Video, VideoOff } from "lucide-react";
 import { widgetDirection, widgetTranslations } from "@/lib/widgets/locales";
@@ -269,12 +270,13 @@ export default function VideoWidgetRuntime({ widget, preview = false, previewSce
   }, [chromeHeight, edgeInsets.left, edgeInsets.right, expanded, modalAspect, modalWidthPercent, preview]);
   useEffect(() => {
     if (!expanded) return undefined;
-    if (phase === "ended" || phase === "error") { setExpanded(false); return undefined; }
+
     const onKey = (event) => { if (event.key === "Escape") setExpanded(false); };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [expanded, phase]);
 
+  if (expanded && (phase === "ended" || phase === "error")) setExpanded(false);
   const close = async () => { if (!preview) await leave().catch(() => undefined); onClose?.(); };
   const home = async () => { if (!preview) await leave().catch(() => undefined); onHome?.(); };
 
@@ -301,20 +303,13 @@ export default function VideoWidgetRuntime({ widget, preview = false, previewSce
   // A notice stays on the frame for the configured time (default 3 s): the
   // connected pill, and the queue card while waiting. Studio keeps it visible.
   const noticeMs = Math.max(1, Math.min(30, Number(video.notices?.seconds) || 3)) * 1000;
-  const [noticeShown, setNoticeShown] = useState("");
-  const [waitingCardShown, setWaitingCardShown] = useState(true);
+  const [expired, setExpired] = useState(false);
+  if (useInputsChanged([handoffNotice, noticeMs, phase, preview]) && expired) setExpired(false);
+  const noticeShown = !expired && phase === "connected" ? handoffNotice : "";
+  const waitingCardShown = phase === "waiting" && !expired;
   useEffect(() => {
-    if (!handoffNotice || phase !== "connected") { setNoticeShown(""); return undefined; }
-    setNoticeShown(handoffNotice);
-    if (preview) return undefined;
-    const timer = setTimeout(() => setNoticeShown(""), noticeMs);
-    return () => clearTimeout(timer);
-  }, [handoffNotice, noticeMs, phase, preview]);
-  useEffect(() => {
-    if (phase !== "waiting") return undefined;
-    setWaitingCardShown(true);
-    if (preview) return undefined;
-    const timer = setTimeout(() => setWaitingCardShown(false), noticeMs);
+    if (preview || (phase !== "waiting" && !(phase === "connected" && handoffNotice))) return;
+    const timer = setTimeout(() => setExpired(true), noticeMs);
     return () => clearTimeout(timer);
   }, [handoffNotice, noticeMs, phase, preview]);
   // Above the floating controls (their height plus the scene padding).

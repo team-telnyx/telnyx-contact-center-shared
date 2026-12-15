@@ -2,10 +2,11 @@
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
-import { useState, useEffect, useRef, useCallback, useMemo } from "react";
+import { useState, useReducer, useEffect, useRef, useCallback, useMemo, useSyncExternalStore } from "react";
 import dynamic from "next/dynamic";
 import { useAuth } from "@/components/auth-provider";
 import { Skeleton } from "@/components/ui/skeleton";
+import { interactionClock } from "@/lib/contact-center/interaction-clock.mjs";
 import { activeJourneyId } from "@/lib/contact-center/active-journey-id.mjs";
 import { InteractionsList } from "./InteractionsList";
 import { InteractionDetail } from "./InteractionDetail";
@@ -74,7 +75,17 @@ const DATA_SOURCE_VIEW_LABELS = {
 const END_STATUSES = new Set(["ended", "hangup", "completed", "terminated", "destroy", "failed", "idle"]);
 
 
-function OutboundCampaignRecord({ assignment, countdownSeconds, dialing, onDial }) {
+function CampaignCountdown({ assignment }) {
+  // Display only. The worker owns the progressive dial deadline.
+  const now = useSyncExternalStore(interactionClock.subscribe, interactionClock.getSnapshot, () => null);
+  const deadline = Date.parse(assignment.auto_dial_at);
+  const seconds = now && Number.isFinite(deadline)
+    ? Math.ceil((deadline - now) / 1000)
+    : assignment.auto_dial_seconds ?? 0;
+  return Math.max(0, seconds);
+}
+
+function OutboundCampaignRecord({ assignment, dialing, onDial }) {
   const tUi = useUiText();
   if (!assignment) return null;
   const record = assignment.contact_record || {};
@@ -89,7 +100,7 @@ function OutboundCampaignRecord({ assignment, countdownSeconds, dialing, onDial 
             <h3 className="truncate text-base font-semibold text-foreground dark:text-zinc-50">{assignment.campaign_name || tUi("Campaign")}</h3>
             <span className="font-mono text-sm text-muted-foreground dark:text-zinc-300">{assignment.to_number || tUi("No phone number")}</span>
             <span className="rounded-full border border-border px-2 py-0.5 text-[11px] font-semibold uppercase text-muted-foreground dark:border-zinc-700 dark:text-zinc-400">{assignment.campaign_mode}</span>
-            {isProgressive ? <span className="font-mono text-sm font-semibold text-foreground dark:text-zinc-200">{tUi("Auto dial in ")}{Math.max(0, countdownSeconds ?? 0)}{tUi("s")}</span> : null}
+            {isProgressive ? <span className="font-mono text-sm font-semibold text-foreground dark:text-zinc-200">{tUi("Auto dial in ")}<CampaignCountdown assignment={assignment} />{tUi("s")}</span> : null}
           </div>
         </div>
         <button
@@ -120,38 +131,263 @@ function OutboundCampaignRecord({ assignment, countdownSeconds, dialing, onDial 
   );
 }
 
-export function AgentDesktop() {
-  const { canScreen, can, loaded: accessLoaded } = useAuth();
+const subscribeToHydration = () => () => {};
+
+export function AgentDesktop(props) {
+  const ready = useSyncExternalStore(subscribeToHydration, () => true, () => false);
+  return ready ? <DesktopWorkspace {...props} /> : (
+    <div className="flex min-h-0 flex-1 gap-3" aria-busy="true">
+      <Skeleton className="w-24 rounded-2xl" />
+      <Skeleton className="w-1/4 rounded-2xl" />
+      <Skeleton className="flex-1 rounded-2xl" />
+    </div>
+  );
+}
+
+function storedPreference(key) {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function initialView() {
+  if (new URLSearchParams(window.location.search).get("section") === "dashboard") return "dashboard";
+  const saved = storedPreference("agent-desktop.activeView");
+  return AGENT_RAIL_ITEMS.some(item => item.id === saved) ? saved : "desktop";
+}
+
+function isActiveVoice(item, status) {
+  if (usesNativeLifecycle(item.channel) || usesNativeLifecycle(item.interaction_type)) return false;
+  if (status === "Agent Not Answering" && item.state === "ringing") return false;
+  if (item.metadata?.timeout_re_enqueued === true) return false;
+  return item.state !== "queued" || Boolean(item.agent_username || item.agentUsername);
+}
+
+function buildInteractionsWithStore(
+  dbInteractions = [],
+  currentAgentStatus = null,
+  isQueueTransferContinuation = () => false,
+  disconnectedKeys = new Map(),
+) {
+  const calls = useCallsStore.getState().calls;
+  const callInteractionId = useActiveCallStore.getState().contactCenter?.interactionId;
+  const allCalls = Object.values(calls);
+  const activeCalls = allCalls.filter(
+    (call) =>
+      call.status !== "completed" &&
+      call.status !== "abandoned" &&
+      call.status !== "ended" &&
+      call.status !== "hangup" &&
+      call.status !== "idle" &&
+      call.status !== "terminated" &&
+      !call.disconnectedTime &&
+      (call.interactionId || call.originalCallControlId || call.queueName),
+  );
+  const storeCallMap = new Map();
+  activeCalls.forEach((call) => {
+    if (call.interactionId) {
+      storeCallMap.set(call.interactionId, call);
+    }
+    if (call.callControlId) {
+      storeCallMap.set(call.callControlId, call);
+    }
+    if (call.originalCallControlId) {
+      storeCallMap.set(call.originalCallControlId, call);
+    }
+    if (call.callSessionId) {
+      storeCallMap.set(call.callSessionId, call);
+    }
+    if (call.originalCallSessionId) {
+      storeCallMap.set(call.originalCallSessionId, call);
+    }
+    (call.callControlIds || []).forEach((id) => {
+      if (id) storeCallMap.set(id, call);
+    });
+  });
+
+  const enhancedInteractions = dbInteractions.map((interaction) => {
+    const metadata = interaction.metadata || {};
+    const storeCall =
+      storeCallMap.get(interaction.id) ||
+      storeCallMap.get(interaction.call_control_id) ||
+      storeCallMap.get(interaction.call_session_id) ||
+      storeCallMap.get(metadata.original_call_control_id) ||
+      storeCallMap.get(metadata.agent_call_control_id);
+    if (storeCall) {
+      return {
+        ...interaction,
+        call_control_id:
+          interaction.call_control_id || storeCall.callControlId || null,
+        call_session_id:
+          interaction.call_session_id ||
+          storeCall.callSessionId ||
+          storeCall.originalCallSessionId ||
+          null,
+        metadata: {
+          ...(interaction.metadata || {}),
+          ...(storeCall.metadata || {}),
+          ...(storeCall.aiCallControlId
+            ? { ai_call_control_id: storeCall.aiCallControlId }
+            : {}),
+        },
+        ai_call_control_id:
+          interaction.ai_call_control_id ||
+          storeCall.aiCallControlId ||
+          null,
+        from_name:
+          interaction.from_name ||
+          storeCall.callerName ||
+          storeCall.fromName,
+        // Always prioritize database value for from_number - it's the source of truth
+        from_number:
+          interaction.from_number ||
+          interaction.from ||
+          (storeCall.callerNumber && storeCall.callerNumber.trim() !== ""
+            ? storeCall.callerNumber
+            : storeCall.fromNumber && storeCall.fromNumber.trim() !== ""
+              ? storeCall.fromNumber
+              : null),
+        queue_name: storeCall.queueName || interaction.queue_name,
+        state: interaction.state || storeCall.status,
+      };
+    }
+    return interaction;
+  });
+
+  const storeOnlyInteractions = activeCalls
+    .filter((call) => {
+      if (
+        !isQueueTransferContinuation(call) &&
+        isRecentlyDisconnectedInteraction(
+          disconnectedKeys,
+          call,
+        )
+      ) {
+        return false;
+      }
+      const matchKeys = new Set([
+        call.interactionId,
+        call.callControlId,
+        call.originalCallControlId,
+        call.callSessionId,
+        call.originalCallSessionId,
+        ...(call.callControlIds || []),
+      ]);
+      matchKeys.delete(undefined);
+      matchKeys.delete(null);
+      matchKeys.delete("");
+
+      const hasDbMatch = dbInteractions.some((interaction) => {
+        const metadata = interaction.metadata || {};
+        const interactionKeys = new Set([
+          interaction.id,
+          interaction.call_control_id,
+          interaction.call_session_id,
+          metadata.original_call_control_id,
+          metadata.agent_call_control_id,
+        ]);
+        for (const key of interactionKeys) {
+          if (key && matchKeys.has(key)) return true;
+        }
+        return false;
+      });
+
+      if (hasDbMatch) return false;
+
+      // Store-only calls are allowed only during the short SSE -> DB race or
+      // when they are the exact currently active WebRTC interaction. A Busy
+      // status belongs to one call and must never resurrect every orphan
+      // retained from earlier calls.
+      const startedAt = call.callStartTime || call.createdAt || call.startedAt;
+      const startedMs = startedAt ? new Date(startedAt).getTime() : 0;
+      const isRecentlyCreated = startedMs && Date.now() - startedMs < 5000;
+      const isCurrentWebRtcInteraction = Boolean(
+        callInteractionId &&
+          call.interactionId &&
+          String(callInteractionId) === String(call.interactionId),
+      );
+      if (!isRecentlyCreated && !isCurrentWebRtcInteraction) {
+        console.log(
+          `[AgentDesktop] Suppressing stale store-only call ${
+            call.callControlId || call.interactionId || call.callSessionId
+          } because it has no active DB or WebRTC interaction`,
+        );
+        return false;
+      }
+
+      return true;
+    })
+    .map((call) => ({
+      id: call.interactionId || `temp-${call.callControlId}`,
+      call_control_id: call.callControlId,
+      call_session_id: call.callSessionId,
+      direction: call.direction || "inbound",
+      state: call.status || "ringing",
+      original_call_control_id: call.originalCallControlId || null,
+      from_number: call.callerNumber || call.fromNumber || "",
+      to_number: call.toNumber || "",
+      from_name: call.callerName || call.fromName || null,
+      queue_name: call.queueName || "",
+      interaction_type: "voice",
+      is_contact_center: true,
+      created_at: new Date(call.callStartTime || Date.now()).toISOString(),
+      assigned_at: call.assignedAt || null,
+      queued_at: call.queuedAt || null,
+      // Use full metadata from call (includes agent_assist_config from SSE)
+      metadata: call.metadata || (call.aiCallControlId
+        ? { ai_call_control_id: call.aiCallControlId }
+        : {}),
+      ai_call_control_id: call.aiCallControlId || null,
+    }));
+
+  const merged = [...enhancedInteractions, ...storeOnlyInteractions];
+  const seen = new Set();
+  return merged.filter((interaction) => {
+    const key = interaction.call_control_id || interaction.id;
+    if (!key || seen.has(key)) return false;
+    if (!isActiveVoice(interaction, currentAgentStatus)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+const incomingStates = new Set(["ringing", "new", "alerting", "trying"]);
+
+function sameInteraction(item, selection) {
+  return selection && (item.id === selection.id ||
+    Boolean(item.call_control_id && item.call_control_id === selection.call_control_id));
+}
+
+function DesktopWorkspace({ dashboardActions }) {
+  const { user: dashboardUser, canScreen, can, loaded: accessLoaded } = useAuth();
   const journeyAllowed = canScreen("agent.desktop.customer-journey") && can("agent:self") && can("contacts:read") && can("interactions:read");
   const tUi = useUiText();
   const [chatComposerStore]=useState(createChatComposerStore);
-  const [selectedInteraction, setSelectedInteraction] = useState(null);
   const [cobrowseFocusId, setCobrowseFocusId] = useState(null);
-  const [voiceInteractions, setInteractions] = useState([]);
+  const [voiceInteractions, setVoiceInteractions] = useState(buildInteractionsWithStore);
+  const [voiceLoaded, setVoiceLoaded] = useState(false);
   const chat = useChatInteractions();
   useEffect(()=>{
     chatComposerStore.retain(chat.interactions.filter(item=>channelDefinition(item.channel).viewer==="messages").map(item=>item.id));
   },[chat.interactions,chatComposerStore]);
   const interactions = useMemo(() => [...voiceInteractions, ...chat.interactions], [voiceInteractions, chat.interactions]);
-  const [dbInteractions, setDbInteractions] = useState([]);
-  const [currentUsername, setCurrentUsername] = useState(null);
-  const [agentStatus, setAgentStatus] = useState(null); // Track agent's current status
+  const currentUsername = dashboardUser?.email ?? null;
   const [agentForms, setAgentForms] = useState([]);
   const [selectedAgentFormId, setSelectedAgentFormId] = useState("");
   const [campaignAssignment, setCampaignAssignment] = useState(null);
   const [campaignDispositionAssignment, setCampaignDispositionAssignment] = useState(null);
-  const [campaignCountdownSeconds, setCampaignCountdownSeconds] = useState(null);
   const [campaignDialing, setCampaignDialing] = useState(false);
   const campaignDialedAttemptRef = useRef(null);
   const pendingCampaignDispositionRef = useRef(null);
   const campaignCallStartedRef = useRef(false);
-  const lastRefreshAttemptRef = useRef(new Map()); // Track refresh attempts to avoid infinite loops
   const lastStatusRef = useRef(null);
   const lastDisconnectedTimeRef = useRef(null);
   const disconnectedInteractionKeysRef = useRef(new Map());
   const queueTransferContinuationsRef = useRef(new Map());
   const latestDbInteractionsRef = useRef([]);
-  useEffect(() => { latestDbInteractionsRef.current = dbInteractions; }, [dbInteractions]);
+  const agentStatusRef = useRef(null);
 
   const isQueueTransferContinuation = useCallback((interaction = {}) => {
     const interactionId =
@@ -171,342 +407,33 @@ export function AgentDesktop() {
   // Get WebRTC call state for real-time updates (hold, mute, status)
   // Use selectors to ensure re-renders when these specific values change
   const callStatus = useActiveCallStore((state) => state.status);
-  const callInteractionId = useActiveCallStore(
-    (state) => state?.contactCenter?.interactionId || null,
-  );
   const disconnectedTime = useActiveCallStore(
     (state) => state.disconnectedTime,
   );
 
-  // Get calls from calls store - subscribe to changes
-  // Subscribe to calls object to avoid infinite loop (getActiveCalls returns new array each time)
-  const calls = useCallsStore((state) => state.calls);
-  const callsStore = useCallsStore();
+  // Reconcile at the source of each change. Transfer and disconnect markers
+  // are mutable, so consume them in event handlers, never during rendering.
+  const refreshVoice = useCallback(() => {
+    setVoiceInteractions(buildInteractionsWithStore(
+      latestDbInteractionsRef.current,
+      agentStatusRef.current,
+      isQueueTransferContinuation,
+      disconnectedInteractionKeysRef.current,
+    ));
+  }, [isQueueTransferContinuation]);
 
-  // Compute active calls from calls object with memoization
-  const activeCalls = useMemo(() => {
-    const allCalls = Object.values(calls);
-    return allCalls.filter(
-      (call) =>
-        call.status !== "completed" &&
-        call.status !== "abandoned" &&
-        call.status !== "ended" &&
-        call.status !== "hangup" &&
-        call.status !== "idle" &&
-        call.status !== "terminated" &&
-        !call.disconnectedTime &&
-        (call.interactionId || call.originalCallControlId || call.queueName),
-    );
-  }, [calls]);
-
-  const buildInteractionsWithStore = useCallback(
-    (dbInteractions = [], currentAgentStatus = null) => {
-      const storeCallMap = new Map();
-      activeCalls.forEach((call) => {
-        if (call.interactionId) {
-          storeCallMap.set(call.interactionId, call);
-        }
-        if (call.callControlId) {
-          storeCallMap.set(call.callControlId, call);
-        }
-        if (call.originalCallControlId) {
-          storeCallMap.set(call.originalCallControlId, call);
-        }
-        if (call.callSessionId) {
-          storeCallMap.set(call.callSessionId, call);
-        }
-        if (call.originalCallSessionId) {
-          storeCallMap.set(call.originalCallSessionId, call);
-        }
-        (call.callControlIds || []).forEach((id) => {
-          if (id) storeCallMap.set(id, call);
-        });
-      });
-
-      // Filter out timeout re-enqueued interactions from database interactions
-      const filteredDbInteractions = dbInteractions.filter((interaction) => {
-        const metadata = interaction.metadata || {};
-        const wasTimeoutReEnqueued = metadata.timeout_re_enqueued === true;
-        const isReEnqueued =
-          interaction.state === "queued" &&
-          !interaction.agent_username &&
-          !interaction.agentUsername;
-
-        // CRITICAL: If agent status is "Agent Not Answering", filter out any ringing interactions
-        // This handles the case where the database hasn't updated yet but the agent status has changed
-        if (
-          currentAgentStatus === "Agent Not Answering" &&
-          interaction.state === "ringing"
-        ) {
-          console.log(
-            `[AgentDesktop] Filtering out ringing interaction ${interaction.id} in buildInteractionsWithStore - agent status is "Agent Not Answering"`,
-          );
-          return false;
-        }
-
-        return !wasTimeoutReEnqueued && !isReEnqueued;
-      });
-
-      const enhancedInteractions = filteredDbInteractions.map((interaction) => {
-        const metadata = interaction.metadata || {};
-        const storeCall =
-          storeCallMap.get(interaction.id) ||
-          storeCallMap.get(interaction.call_control_id) ||
-          storeCallMap.get(interaction.call_session_id) ||
-          storeCallMap.get(metadata.original_call_control_id) ||
-          storeCallMap.get(metadata.agent_call_control_id);
-        if (storeCall) {
-          return {
-            ...interaction,
-            call_control_id:
-              interaction.call_control_id || storeCall.callControlId || null,
-            call_session_id:
-              interaction.call_session_id ||
-              storeCall.callSessionId ||
-              storeCall.originalCallSessionId ||
-              null,
-            metadata: {
-              ...(interaction.metadata || {}),
-              ...(storeCall.metadata || {}),
-              ...(storeCall.aiCallControlId
-                ? { ai_call_control_id: storeCall.aiCallControlId }
-                : {}),
-            },
-            ai_call_control_id:
-              interaction.ai_call_control_id ||
-              storeCall.aiCallControlId ||
-              null,
-            from_name:
-              interaction.from_name ||
-              storeCall.callerName ||
-              storeCall.fromName,
-            // Always prioritize database value for from_number - it's the source of truth
-            from_number:
-              interaction.from_number ||
-              interaction.from ||
-              (storeCall.callerNumber && storeCall.callerNumber.trim() !== ""
-                ? storeCall.callerNumber
-                : storeCall.fromNumber && storeCall.fromNumber.trim() !== ""
-                  ? storeCall.fromNumber
-                  : null),
-            queue_name: storeCall.queueName || interaction.queue_name,
-            state: interaction.state || storeCall.status,
-          };
-        }
-        return interaction;
-      });
-
-      const storeOnlyInteractions = activeCalls
-        .filter((call) => {
-          if (
-            !isQueueTransferContinuation(call) &&
-            isRecentlyDisconnectedInteraction(
-              disconnectedInteractionKeysRef.current,
-              call,
-            )
-          ) {
-            return false;
-          }
-          const matchKeys = new Set([
-            call.interactionId,
-            call.callControlId,
-            call.originalCallControlId,
-            call.callSessionId,
-            call.originalCallSessionId,
-            ...(call.callControlIds || []),
-          ]);
-          matchKeys.delete(undefined);
-          matchKeys.delete(null);
-          matchKeys.delete("");
-
-          const hasDbMatch = filteredDbInteractions.some((interaction) => {
-            const metadata = interaction.metadata || {};
-            const interactionKeys = new Set([
-              interaction.id,
-              interaction.call_control_id,
-              interaction.call_session_id,
-              metadata.original_call_control_id,
-              metadata.agent_call_control_id,
-            ]);
-            for (const key of interactionKeys) {
-              if (key && matchKeys.has(key)) return true;
-            }
-            return false;
-          });
-
-          if (hasDbMatch) return false;
-
-          // Store-only calls are allowed only during the short SSE -> DB race or
-          // when they are the exact currently active WebRTC interaction. A Busy
-          // status belongs to one call and must never resurrect every orphan
-          // retained from earlier calls.
-          const startedAt = call.callStartTime || call.createdAt || call.startedAt;
-          const startedMs = startedAt ? new Date(startedAt).getTime() : 0;
-          const isRecentlyCreated = startedMs && Date.now() - startedMs < 5000;
-          const isCurrentWebRtcInteraction = Boolean(
-            callInteractionId &&
-              call.interactionId &&
-              String(callInteractionId) === String(call.interactionId),
-          );
-          if (!isRecentlyCreated && !isCurrentWebRtcInteraction) {
-            console.log(
-              `[AgentDesktop] Suppressing stale store-only call ${
-                call.callControlId || call.interactionId || call.callSessionId
-              } because it has no active DB or WebRTC interaction`,
-            );
-            return false;
-          }
-
-          return true;
-        })
-        .map((call) => ({
-          id: call.interactionId || `temp-${call.callControlId}`,
-          call_control_id: call.callControlId,
-          call_session_id: call.callSessionId,
-          direction: call.direction || "inbound",
-          state: call.status || "ringing",
-          original_call_control_id: call.originalCallControlId || null,
-          from_number: call.callerNumber || call.fromNumber || "",
-          to_number: call.toNumber || "",
-          from_name: call.callerName || call.fromName || null,
-          queue_name: call.queueName || "",
-          interaction_type: "voice",
-          is_contact_center: true,
-          created_at: new Date(call.callStartTime || Date.now()).toISOString(),
-          assigned_at: call.assignedAt || null,
-          queued_at: call.queuedAt || null,
-          // Use full metadata from call (includes agent_assist_config from SSE)
-          metadata: call.metadata || (call.aiCallControlId
-            ? { ai_call_control_id: call.aiCallControlId }
-            : {}),
-          ai_call_control_id: call.aiCallControlId || null,
-        }));
-
-      const merged = [...enhancedInteractions, ...storeOnlyInteractions];
-      const seen = new Set();
-      return merged.filter((interaction) => {
-        const key = interaction.call_control_id || interaction.id;
-        if (!key || seen.has(key)) return false;
-        seen.add(key);
-        return true;
-      });
-    },
-    [activeCalls, callInteractionId, isQueueTransferContinuation],
-  );
-
-  // Initialize calls store on mount (ensures it's visible in dev tools)
   useEffect(() => {
-    // Access the store to ensure it's initialized
-    callsStore.getAllCalls();
-  }, [callsStore]);
-
-  const applyInteractions = useCallback(
-    (mergedInteractions) => {
-      // Filter out timeout re-enqueued interactions - these should not be shown to the agent
-      const filteredInteractions = mergedInteractions.filter((interaction) => {
-        if (usesNativeLifecycle(interaction.channel) || usesNativeLifecycle(interaction.interaction_type)) return false;
-        const metadata = interaction.metadata || {};
-        const wasTimeoutReEnqueued = metadata.timeout_re_enqueued === true;
-
-        // Also filter out interactions that are in "queued" state and have no agent_username
-        // (they were re-enqueued after timeout)
-        const isReEnqueued =
-          interaction.state === "queued" &&
-          !interaction.agent_username &&
-          !interaction.agentUsername;
-
-        if (wasTimeoutReEnqueued || isReEnqueued) {
-          console.log(
-            `[AgentDesktop] Filtering out timeout re-enqueued interaction ${interaction.id}`,
-          );
-          return false;
-        }
-
-        return true;
-      });
-
-      setInteractions(filteredInteractions);
-
-      // Auto-select first active if none selected
-      setSelectedInteraction((current) => {
-        if (usesNativeLifecycle(current?.channel)) return current;
-        if (!current) {
-          return filteredInteractions.length > 0
-            ? filteredInteractions[0]
-            : null;
-        }
-        // Update selected interaction if it exists in the new list
-        // Also deselect if current interaction was timeout re-enqueued
-        if (current) {
-          const currentMetadata = current.metadata || {};
-          const wasCurrentTimeoutReEnqueued =
-            currentMetadata.timeout_re_enqueued === true;
-          const isCurrentReEnqueued =
-            current.state === "queued" &&
-            !current.agent_username &&
-            !current.agentUsername;
-
-          if (wasCurrentTimeoutReEnqueued || isCurrentReEnqueued) {
-            // Deselect if current interaction was timeout re-enqueued
-            return filteredInteractions.length > 0
-              ? filteredInteractions[0]
-              : null;
-          }
-
-          const updated = filteredInteractions.find(
-            (i) =>
-              i.id === current.id ||
-              Boolean(current.call_control_id && i.call_control_id === current.call_control_id),
-          );
-          if (updated) {
-            return updated;
-          }
-          if (mergedInteractions.length === 0) {
-            return null;
-          }
-          // If not found in active list (e.g., completed) OR if from_number is missing/empty, try to refresh it from DB
-          const needsRefresh =
-            !current.from_number || current.from_number.trim() === "";
-          const interactionId = current.id;
-          const callControlId = current.call_control_id;
-          const lastAttempt = lastRefreshAttemptRef.current.get(interactionId);
-          const now = Date.now();
-
-          // Only refresh if we haven't tried in the last 5 seconds (avoid infinite loops)
-          if (
-            needsRefresh &&
-            callControlId &&
-            (!lastAttempt || now - lastAttempt > 5000)
-          ) {
-            lastRefreshAttemptRef.current.set(interactionId, now);
-
-            fetch(
-              `/api/contact-center/interactions/by-call-control-id?callControlId=${encodeURIComponent(
-                callControlId,
-              )}`,
-            )
-              .then((res) => res.json())
-              .then((data) => {
-                if (data.ok && data.interaction) {
-                  // Only update if we got a better from_number or if it's the same interaction
-                  if (
-                    data.interaction.id === interactionId ||
-                    data.interaction.call_control_id === callControlId
-                  ) {
-                    setSelectedInteraction(selected => selected && (selected.id === interactionId || selected.call_control_id === callControlId) ? data.interaction : selected);
-                  }
-                }
-              })
-              .catch((err) => {
-                // Failed to refresh selected interaction
-              });
-          }
-        }
-        return null;
-      });
-    },
-    [setInteractions, setSelectedInteraction],
-  );
+    const unsubscribeCalls = useCallsStore.subscribe((next, prev) => {
+      if (next.calls !== prev.calls) refreshVoice();
+    });
+    const unsubscribeActive = useActiveCallStore.subscribe((next, prev) => {
+      if (next.contactCenter?.interactionId !== prev.contactCenter?.interactionId) refreshVoice();
+    });
+    return () => {
+      unsubscribeCalls();
+      unsubscribeActive();
+    };
+  }, [refreshVoice]);
 
   // Load interactions from database on mount and via SSE-triggered refreshes
   // No polling - SSE handles all real-time updates
@@ -523,35 +450,16 @@ export function AgentDesktop() {
         const data = await res.json();
         if (disposed || sequence !== readSequence) return;
         if (data.ok && Array.isArray(data.interactions)) {
-          // Filter out timeout re-enqueued interactions on the client side as well
-          const filtered = data.interactions.filter((interaction) => {
-            if (usesNativeLifecycle(interaction.channel) || usesNativeLifecycle(interaction.interaction_type)) return false;
-            const metadata = interaction.metadata || {};
-            const wasTimeoutReEnqueued = metadata.timeout_re_enqueued === true;
-            const isReEnqueued =
-              interaction.state === "queued" &&
-              !interaction.agent_username &&
-              !interaction.agentUsername;
-
-            // CRITICAL: If agent status is "Agent Not Answering", filter out any ringing interactions
-            // This handles the case where the database hasn't updated yet but the agent status has changed
-            if (
-              agentStatus === "Agent Not Answering" &&
-              interaction.state === "ringing"
-            ) {
-              console.log(
-                `[AgentDesktop] Filtering out ringing interaction ${interaction.id} - agent status is "Agent Not Answering"`,
-              );
-              return false;
-            }
-
-            return !wasTimeoutReEnqueued && !isReEnqueued;
-          });
-          setDbInteractions(filtered);
+          latestDbInteractionsRef.current = data.interactions.filter(item =>
+            isActiveVoice(item, agentStatusRef.current)
+          );
+          refreshVoice();
         }
       } catch (err) {
         // Failed to load interactions
         console.error("[AgentDesktop] Failed to load interactions:", err);
+      } finally {
+        if (!disposed && sequence === readSequence) setVoiceLoaded(true);
       }
     };
 
@@ -623,197 +531,127 @@ export function AgentDesktop() {
         handleQueueTransferAccepted,
       );
     };
-  }, [isQueueTransferContinuation]);
+  }, [refreshVoice]);
 
-  // Rebuild interactions from store updates without polling
   useEffect(() => {
-    const mergedInteractions = buildInteractionsWithStore(
-      dbInteractions,
-      agentStatus,
-    );
-    applyInteractions(mergedInteractions);
-  }, [
-    applyInteractions,
-    buildInteractionsWithStore,
-    dbInteractions,
-    agentStatus,
-  ]);
-
-  // Load current username and agent status
-  useEffect(() => {
-    const loadUserInfo = async () => {
-      try {
-        const res = await fetch("/api/auth/me");
-        const data = await res.json();
-        if (data.isAuth && data.user?.email) {
-          setCurrentUsername(data.user.email);
-        }
-        // Get agent status from user profile API
-        try {
-          const profileRes = await fetch("/api/user/profile");
-          const profileData = await profileRes.json();
-          if (profileData.ok && profileData.data?.status) {
-            setAgentStatus(profileData.data.status);
-          }
-        } catch (profileErr) {
-          // Failed to load status from profile
-        }
-      } catch (err) {
-        // Silently handle errors
+    const controller = new AbortController();
+    let refreshTimer;
+    const updateStatus = (status) => {
+      agentStatusRef.current = status;
+      if (status === "Agent Not Answering") {
+        latestDbInteractionsRef.current = latestDbInteractionsRef.current.filter(item => item.state !== "ringing");
       }
+      refreshVoice();
     };
-    loadUserInfo();
+    fetch("/api/user/profile", { signal: controller.signal })
+      .then(res => res.json())
+      .then(profile => {
+        if (!controller.signal.aborted && profile.ok && profile.data?.status) updateStatus(profile.data.status);
+      })
+      .catch(() => { /* Status updates can still arrive over SSE. */ });
 
     // Listen for status changes via the shared SSE client (one connection for
     // the whole app, see lib/status-stream-client).
     const unsubscribeStatus = subscribeStatusStream("status_changed", (data) => {
-      if (data?.status) {
-            console.log(
-              `[AgentDesktop] Updating agent status to "${data.status}"`,
-            );
-            setAgentStatus(data.status);
-
-            // Persist status to localStorage so softphone can check it
-
-            // CRITICAL: When status changes to "Agent Not Answering", clear active call stores immediately
-            // This ensures the UI is cleared even if WebRTC client hasn't received hangup event yet
-            if (data.status === "Agent Not Answering") {
-              console.log(
-                "[AgentDesktop] Agent Not Answering detected - clearing active call stores",
-              );
-
-              // Clear active call store
-              const activeCallStore = useActiveCallStore.getState();
-              if (activeCallStore.call || activeCallStore.status !== "idle") {
-                console.log(
-                  "[AgentDesktop] Clearing activeCallStore due to Agent Not Answering",
-                );
-                activeCallStore.clearActiveCall();
-              }
-
-              // Clear all calls from calls store that are in ringing state
-              const callsStore = useCallsStore.getState();
-              const allCalls = Object.values(callsStore.calls);
-              allCalls.forEach((call) => {
-                if (
-                  call.status === "ringing" ||
-                  call.status === "alerting" ||
-                  call.status === "trying"
-                ) {
-                  console.log(
-                    `[AgentDesktop] Removing ringing call ${
-                      call.callControlId || call.interactionId
-                    } from calls store`,
-                  );
-                  callsStore.removeCall(
-                    call.callControlId || call.interactionId,
-                  );
-                }
-              });
-
-              // Clear selected interaction if it's in ringing state
-              setSelectedInteraction((current) => {
-                if (current && current.state === "ringing") {
-                  console.log(
-                    `[AgentDesktop] Clearing selected ringing interaction ${current.id} due to Agent Not Answering`,
-                  );
-                  return null;
-                }
-                return current;
-              });
-
-              // Clear all ringing interactions from dbInteractions state
-              setDbInteractions((current) => {
-                const filtered = current.filter((interaction) => {
-                  if (interaction.state === "ringing") {
-                    console.log(
-                      `[AgentDesktop] Removing ringing interaction ${interaction.id} from dbInteractions due to Agent Not Answering`,
-                    );
-                    return false;
-                  }
-                  return true;
-                });
-                return filtered;
-              });
-
-              // Force immediate refresh of interactions
-              setTimeout(() => {
-                window.dispatchEvent(
-                  new CustomEvent("contact-center:refresh-interactions"),
-                );
-              }, 100);
-            }
+      if (!data?.status) return;
+      // A late profile response must not overwrite a newer stream event.
+      controller.abort();
+      updateStatus(data.status);
+      if (data.status !== "Agent Not Answering") return;
+      const active = useActiveCallStore.getState();
+      if (active.call || active.status !== "idle") active.clearActiveCall();
+      const store = useCallsStore.getState();
+      for (const call of Object.values(store.calls)) {
+        if (["ringing", "alerting", "trying"].includes(call.status)) {
+          store.removeCall(call.callControlId || call.interactionId);
+        }
       }
+      clearTimeout(refreshTimer);
+      refreshTimer = setTimeout(() => {
+        window.dispatchEvent(new CustomEvent("contact-center:refresh-interactions"));
+      }, 100);
     });
 
     return () => {
+      controller.abort();
+      clearTimeout(refreshTimer);
       unsubscribeStatus();
     };
-  }, []);
+  }, [refreshVoice]);
 
-  // Auto-refresh selected interaction if from_number is missing
-  useEffect(() => {
-    if (!selectedInteraction) return;
+  const { setDesktopVisible, requestedInteractionId, loading: interactionsLoading, clearRequestedInteraction } = chat;
+  const [activeView, setActiveView] = useState(initialView);
+  const [selection, setSelectedInteraction] = useState(() => {
+    const id = storedPreference("agent-desktop.selectedInteractionId");
+    return id ? { id, call_control_id: id } : null;
+  });
+  const feedsReady = voiceLoaded && !interactionsLoading;
+  const [previous, setPrevious] = useState({ interactions: [], request: null, feedsReady: false });
+  const requested = requestedInteractionId && interactions.find(item => String(item.id) === requestedInteractionId);
+  const current = interactions.find(item => sameInteraction(item, selection));
 
-    const needsRefresh =
-      !selectedInteraction.from_number ||
-      selectedInteraction.from_number.trim() === "";
-    if (!needsRefresh) return;
+  // Resolve the selection against the latest feed before rendering detail children.
+  // Never unmount an active chat just because the server returned a new object.
+  if (previous.interactions !== interactions || previous.request !== requestedInteractionId ||
+      previous.feedsReady !== feedsReady) {
+    setPrevious({ interactions, request: requestedInteractionId, feedsReady });
+    const incoming = interactions.find(item => incomingStates.has(item.state) &&
+      !previous.interactions.some(old => sameInteraction(old, item)));
+    const becameIncoming = current && incomingStates.has(current.state) &&
+      !previous.interactions.some(old => sameInteraction(old, current) && old.state === current.state);
+    if (requestedInteractionId || incoming || becameIncoming) setActiveView("desktop");
 
-    const interactionId = selectedInteraction.id;
-    const callControlId = selectedInteraction.call_control_id;
-    if (!callControlId) return;
-
-    const lastAttempt = lastRefreshAttemptRef.current.get(interactionId);
-    const now = Date.now();
-
-    // Only refresh if we haven't tried in the last 5 seconds (avoid infinite loops)
-    if (!lastAttempt || now - lastAttempt > 5000) {
-      lastRefreshAttemptRef.current.set(interactionId, now);
-
-      fetch(
-        `/api/contact-center/interactions/by-call-control-id?callControlId=${encodeURIComponent(
-          callControlId,
-        )}`,
-      )
-        .then((res) => res.json())
-        .then((data) => {
-          if (data.ok && data.interaction) {
-            if (
-              data.interaction.id === interactionId ||
-              data.interaction.call_control_id === callControlId
-            ) {
-              setSelectedInteraction(selected => selected && (selected.id === interactionId || selected.call_control_id === callControlId) ? data.interaction : selected);
-            }
-          }
-        })
-        .catch((err) => {
-          // Failed to auto-refresh interaction
-        });
+    if (requested) {
+      setSelectedInteraction(requested);
+    } else if (incoming && !usesNativeLifecycle(current?.channel) && !incomingStates.has(current?.state)) {
+      setSelectedInteraction(incoming);
+    } else if (current) {
+      setSelectedInteraction(current);
+    } else if (!selection || feedsReady || previous.interactions.some(item => sameInteraction(item, selection))) {
+      setSelectedInteraction(voiceInteractions[0] ?? null);
     }
-  }, [
-    selectedInteraction?.id,
-    selectedInteraction?.from_number,
-    selectedInteraction?.call_control_id,
-  ]);
+  }
 
-  // Sync selected interaction with latest data from interactions list
-  // This ensures metadata (like agent_assist_config) is updated after SSE refresh
   useEffect(() => {
-    if (!selectedInteraction) return;
-    const updatedInteraction = interactions.find(
-      (interaction) =>
-        interaction.id === selectedInteraction.id ||
-        Boolean(interaction.call_control_id && interaction.call_control_id === selectedInteraction.call_control_id),
-    );
-    if (!updatedInteraction) {
-      // Interaction no longer exists, clear selection
-      setSelectedInteraction(null);
-    } else if (updatedInteraction !== selectedInteraction) {
-      // Update with latest data (including metadata with agent_assist_config)
-      setSelectedInteraction(updatedInteraction);
-    }
-  }, [interactions, selectedInteraction]);
+    if (requestedInteractionId && (requested || feedsReady)) clearRequestedInteraction();
+  }, [requestedInteractionId, requested, feedsReady, clearRequestedInteraction]);
+
+  const selectedId = selection?.id;
+  useEffect(() => {
+    try {
+      if (selectedId) localStorage.setItem("agent-desktop.selectedInteractionId", selectedId);
+      else localStorage.removeItem("agent-desktop.selectedInteractionId");
+    } catch { /* Storage is optional. */ }
+  }, [selectedId]);
+
+  // A number lookup can enrich the selected call, but cannot overwrite fresh
+  // SSE metadata or bring back a call that has already left the active list.
+  const [caller, setCaller] = useState(null);
+  const interactionId = current?.id;
+  const callControlId = current?.call_control_id;
+  const fromNumber = current?.from_number;
+  useEffect(() => {
+    if (!callControlId || fromNumber?.trim()) return;
+    const controller = new AbortController();
+    fetch(`/api/contact-center/interactions/by-call-control-id?callControlId=${encodeURIComponent(callControlId)}`, {
+      signal: controller.signal,
+    })
+      .then(res => res.json())
+      .then(data => {
+        const item = data.interaction;
+        if (!controller.signal.aborted && data.ok && item?.from_number &&
+            (item.id === interactionId || item.call_control_id === callControlId)) {
+          setCaller({ interactionId, callControlId, number: item.from_number });
+        }
+      })
+      .catch(() => { /* The live feed may still supply the number. */ });
+    return () => controller.abort();
+  }, [interactionId, callControlId, fromNumber]);
+  const selectedInteraction = useMemo(() => {
+    if (current && !current.from_number?.trim() && caller?.interactionId === current.id &&
+        caller?.callControlId === current.call_control_id) return { ...current, from_number: caller.number };
+    return current ?? null;
+  }, [current, caller]);
 
   useEffect(() => {
     const isEnded = END_STATUSES.has(callStatus);
@@ -852,7 +690,8 @@ export function AgentDesktop() {
     // only reacts to the disconnect for campaign disposition and list refresh.
   }, [callStatus, disconnectedTime]);
 
-  const [activeView, setActiveView] = useState("desktop");
+  const dashboardView = activeView === "dashboard";
+  const dashboardDraft = useRef(null);
   const [directoryContactId, setDirectoryContactId] = useState(null);
   const directoryJourney = activeView === "customer-journey" && Boolean(directoryContactId);
   const selectRailView = useCallback(view => {
@@ -871,74 +710,22 @@ export function AgentDesktop() {
     window.addEventListener("contact-center:cobrowse-changed", openCobrowse);
     return () => window.removeEventListener("contact-center:cobrowse-changed", openCobrowse);
   }, [interactions]);
-  const [isHydrated, setIsHydrated] = useState(false);
-  const previousInteractionsRef = useRef([]);
-  const hasRestoredStateRef = useRef(false);
-  const savedSelectedInteractionIdRef = useRef(null);
-
-  // Restore activeView from localStorage after hydration
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      try {
-        const saved = localStorage.getItem("agent-desktop.activeView");
-        if (saved && AGENT_RAIL_ITEMS.some(item => item.id === saved)) {
-          setActiveView(saved);
-        }
-      } catch (_) {}
-      setIsHydrated(true);
-    }
-  }, []);
 
   // Save state to localStorage when activeView changes
   useEffect(() => {
     if (typeof window !== "undefined") {
       try {
+        const url = new URL(window.location.href);
+        if (url.searchParams.get("section") === "dashboard" || dashboardView) {
+          if (dashboardView) url.searchParams.set("section", "dashboard");
+          else url.searchParams.delete("section");
+          url.searchParams.delete("edit");
+          window.history.replaceState(window.history.state, "", url);
+        }
         localStorage.setItem("agent-desktop.activeView", directoryJourney ? "contacts" : activeView);
       } catch (_) {}
     }
-  }, [activeView, directoryJourney]);
-
-  // Save selected interaction ID to localStorage when it changes
-  useEffect(() => {
-    if (typeof window !== "undefined" && selectedInteraction?.id) {
-      try {
-        localStorage.setItem("agent-desktop.selectedInteractionId", selectedInteraction.id);
-        savedSelectedInteractionIdRef.current = selectedInteraction.id;
-      } catch (_) {}
-    } else if (!selectedInteraction && hasRestoredStateRef.current && typeof window !== "undefined") {
-      try {
-        localStorage.removeItem("agent-desktop.selectedInteractionId");
-        savedSelectedInteractionIdRef.current = null;
-      } catch (_) {}
-    }
-  }, [selectedInteraction?.id]);
-
-  // Restore selected interaction on mount if it still exists
-  useEffect(() => {
-    if (hasRestoredStateRef.current || interactions.length === 0) return;
-    
-    try {
-      const savedInteractionId = localStorage.getItem("agent-desktop.selectedInteractionId");
-      if (savedInteractionId) {
-        const savedInteraction = interactions.find(
-          (i) => i.id === savedInteractionId || i.call_control_id === savedInteractionId
-        );
-        if (savedInteraction) {
-          // Set the ref FIRST before setting state, so the effect knows it's a restore
-          savedSelectedInteractionIdRef.current = savedInteractionId;
-          setSelectedInteraction(savedInteraction);
-        } else {
-          // Interaction no longer exists, clear saved state
-          localStorage.removeItem("agent-desktop.selectedInteractionId");
-          savedSelectedInteractionIdRef.current = null;
-        }
-      }
-    } catch (_) {}
-    
-    hasRestoredStateRef.current = true;
-  }, [interactions]);
-
-  const {setDesktopVisible, requestedInteractionId, loading: interactionsLoading, clearRequestedInteraction} = chat;
+  }, [activeView, directoryJourney, dashboardView]);
 
   // The persistent portal provider owns notifications; report the actual rail view.
   useEffect(() => {
@@ -946,111 +733,36 @@ export function AgentDesktop() {
     return () => setDesktopVisible(false);
   }, [activeView, setDesktopVisible]);
 
-  // Header navigation opens a specific offer without accepting it automatically.
+  const [campaignRevision, refreshCampaignAssignment] = useReducer(value => value + 1, 0);
   useEffect(() => {
-    if (!isHydrated || !requestedInteractionId) return;
-    setActiveView("desktop");
-    const requested = interactions.find(item => String(item.id) === requestedInteractionId);
-    if (requested) setSelectedInteraction(requested);
-    if (requested || !interactionsLoading) clearRequestedInteraction();
-  }, [isHydrated, interactions, requestedInteractionId, interactionsLoading, clearRequestedInteraction]);
-
-  // Reset to interaction details when a call is selected, but only if it's a new incoming call
-  // Don't override restored state for existing calls
-  useEffect(() => {
-    if (!selectedInteraction) return;
-    
-    // Only reset to interaction details if:
-    // 1. This is a new incoming call (ringing, new, alerting, trying)
-    // 2. OR the user manually selected a different interaction (not restored)
-    const isNewIncomingCall =
-      selectedInteraction.state === "ringing" ||
-      selectedInteraction.state === "new" ||
-      selectedInteraction.state === "alerting" ||
-      selectedInteraction.state === "trying";
-    
-    const isRestoredSelection = 
-      savedSelectedInteractionIdRef.current === selectedInteraction.id ||
-      savedSelectedInteractionIdRef.current === selectedInteraction.call_control_id;
-    
-    // Only switch to interaction details if it's a new incoming call
-    // OR if the user manually selected a different interaction (not the restored one)
-    if (isNewIncomingCall || !isRestoredSelection) {
-      setActiveView(view => view === "customer-journey" && !isNewIncomingCall ? view : "desktop");
-    }
-  }, [selectedInteraction?.id, selectedInteraction?.state]);
-
-  // Detect new incoming calls and switch to interaction details view
-  useEffect(() => {
-    if (interactions.length === 0) {
-      previousInteractionsRef.current = [];
-      return;
-    }
-
-    // Find new incoming calls (ringing, new, alerting, trying states)
-    const newIncomingCalls = interactions.filter((interaction) => {
-      const isIncomingState =
-        interaction.state === "ringing" ||
-        interaction.state === "new" ||
-        interaction.state === "alerting" ||
-        interaction.state === "trying";
-      
-      // Check if this interaction is new (not in previous list)
-      const wasInPreviousList = previousInteractionsRef.current.some(
-        (prev) =>
-          prev.id === interaction.id ||
-          Boolean(prev.call_control_id && prev.call_control_id === interaction.call_control_id),
-      );
-
-      return isIncomingState && !wasInPreviousList;
-    });
-
-    // If there's a new incoming call, switch to interaction details view
-    if (newIncomingCalls.length > 0) {
-      // Find the most recent incoming call (first in list is usually most recent)
-      const newCall = newIncomingCalls[0];
-      
-      // Switch to interaction details view
-      setActiveView("desktop");
-      
-      // Also auto-select the new call if no call is currently selected
-      // or if the currently selected call is not an incoming call
-      setSelectedInteraction((current) => {
-        if (!current) {
-          return newCall;
+    const controller = new AbortController();
+    let pending = false;
+    async function refresh() {
+      if (pending) return;
+      pending = true;
+      try {
+        const res = await fetch("/api/contact-center/agent/campaigns/next", {
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        const data = await res.json();
+        if (!controller.signal.aborted && res.ok && data.ok) {
+          setCampaignAssignment(data.assignment || null);
+          if (data.assignment?.id) campaignDialedAttemptRef.current = null;
         }
-        if (usesNativeLifecycle(current.channel)) return current;
-        // If current selection is not an incoming call, switch to the new one
-        const currentIsIncoming =
-          current.state === "ringing" ||
-          current.state === "new" ||
-          current.state === "alerting" ||
-          current.state === "trying";
-        if (!currentIsIncoming) {
-          return newCall;
-        }
-        return current;
-      });
-    }
-
-    // Update previous interactions reference
-    previousInteractionsRef.current = interactions;
-  }, [interactions]);
-
-  const refreshCampaignAssignment = useCallback(async () => {
-    try {
-      const res = await fetch("/api/contact-center/agent/campaigns/next", { cache: "no-store" });
-      const data = await res.json().catch(() => ({}));
-      if (res.ok && data.ok) {
-        setCampaignAssignment(data.assignment || null);
-        if (data.assignment?.id) {
-          campaignDialedAttemptRef.current = null;
-        }
+      } catch {
+        // Retry on the next poll.
+      } finally {
+        pending = false;
       }
-    } catch (err) {
-      // Agent may simply have no active campaign assignment.
     }
-  }, []);
+    void refresh();
+    const interval = setInterval(refresh, 10000);
+    return () => {
+      controller.abort();
+      clearInterval(interval);
+    };
+  }, [campaignRevision]);
 
   const dialCampaignAssignment = useCallback(async (assignment = campaignAssignment) => {
     if (!assignment?.id || campaignDialing) return;
@@ -1070,7 +782,6 @@ export function AgentDesktop() {
       // the normal incoming-call UI. The browser never dials a second leg.
       notify({ title: "Outbound call scheduled", description: "The agent call will ring here when the contact answers." });
       setCampaignAssignment(null);
-      setCampaignCountdownSeconds(null);
       setActiveView("desktop");
     } catch (err) {
       pendingCampaignDispositionRef.current = null;
@@ -1080,28 +791,6 @@ export function AgentDesktop() {
       setCampaignDialing(false);
     }
   }, [campaignAssignment, campaignDialing]);
-
-  useEffect(() => {
-    refreshCampaignAssignment();
-    const interval = setInterval(refreshCampaignAssignment, 10000);
-    return () => clearInterval(interval);
-  }, [refreshCampaignAssignment]);
-
-  useEffect(() => {
-    if (!campaignAssignment?.auto_dial_at) {
-      setCampaignCountdownSeconds(null);
-      return;
-    }
-    const tick = () => {
-      const remaining = Math.max(0, Math.ceil((new Date(campaignAssignment.auto_dial_at).getTime() - Date.now()) / 1000));
-      setCampaignCountdownSeconds(remaining);
-      // Display only: the durable worker enforces the progressive deadline.
-
-    };
-    tick();
-    const interval = setInterval(tick, 1000);
-    return () => clearInterval(interval);
-  }, [campaignAssignment]);
 
   const campaignPreviewInteraction = campaignAssignment ? {
     id: `campaign-preview-${campaignAssignment.id}`,
@@ -1134,8 +823,6 @@ export function AgentDesktop() {
   const detailTitle =
     activeView === "desktop"
       ? videoSelected ? "Video call" : "Interaction Details"
-      : activeView === "dashboard"
-      ? "Dashboard"
       : DATA_SOURCE_VIEW_LABELS[activeView] || "Interaction Details";
   const DetailIcon =
     AGENT_RAIL_ITEMS.find((item) => item.id === activeView)?.icon || Info;
@@ -1175,14 +862,30 @@ export function AgentDesktop() {
             setSelectedInteraction(interaction);
             setCobrowseFocusId(null);
             setActiveView("desktop");
-            savedSelectedInteractionIdRef.current = null;
           }}
           webrtcCallState={useActiveCallStore()}
           currentUsername={currentUsername}
         />
       </Card>
 
-      <Card className={`flex h-full min-h-0 min-w-0 flex-col overflow-hidden ${activeView === "dashboard" ? "bg-background" : ""}`}>
+      {dashboardView ? (
+        accessLoaded && canScreen("agent.desktop.dashboard")
+          ? <AgentDashboard
+              key={dashboardUser?.id}
+              actions={dashboardActions}
+              draftRef={dashboardDraft}
+              refreshKey={interactions.map(item => `${item.id}:${item.state}:${item.version || 0}`).join("|")}
+              onOpenInteraction={item => {
+                const existing = interactions.find(row => String(row.id) === String(item.id));
+                if (existing) {
+                  setSelectedInteraction(existing);
+                  setActiveView("desktop");
+                }
+              }}
+            />
+          : <Skeleton className="h-full" />
+      ) : (
+      <Card className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden">
         <div className="px-4 py-3 bg-muted/50 border-b rounded-t-lg">
           <div className={`flex items-center justify-between gap-3 ${videoSelected ? "flex-wrap" : ""}`}>
             <div className="flex min-w-0 items-center gap-2">
@@ -1219,10 +922,6 @@ export function AgentDesktop() {
               onBack={directoryJourney ? () => selectRailView("contacts") : undefined}
               loading={!accessLoaded || (!directoryJourney && interactionsLoading && !journeyId)} />
           </div>
-        ) : activeView === "dashboard" ? (
-          <div className="flex-1 overflow-y-auto">
-            <AgentDashboard className="p-4 lg:p-5" refreshKey={interactions.map(item=>`${item.id}:${item.state}:${item.version||0}`).join("|")} onOpenInteraction={item=>{ const existing=interactions.find(row=>String(row.id)===String(item.id)); if(existing){setSelectedInteraction(existing);setActiveView("desktop");} }} />
-          </div>
         ) : activeView === "desktop" ? (
           selectedInteraction ? (selectedDefinition.capabilities?.cobrowse
             ? <CobrowseInteractionWorkspace key={selectedInteraction.id} interaction={selectedInteraction} autoOpen={cobrowseFocusId === selectedInteraction.id}>
@@ -1237,11 +936,15 @@ export function AgentDesktop() {
             : selectedDefinition.viewer === "task" ? <TaskDetail key={selectedInteraction.id} interaction={selectedInteraction} onChanged={chat.refresh}/> : selectedDefinition.viewer === "email"
               ? <EmailInteractionDetail key={selectedInteraction.id} interaction={selectedInteraction} onChanged={chat.refresh} />
               : <InteractionDetail interaction={selectedInteraction} />
+          ) : !feedsReady && !campaignAssignment ? (
+            <div className="space-y-3 p-4" aria-busy="true">
+              <Skeleton className="h-16 rounded-xl" />
+              <Skeleton className="h-48 rounded-xl" />
+            </div>
           ) : campaignAssignment ? (
             <div className="flex-1 overflow-y-auto p-4 space-y-4">
               <OutboundCampaignRecord
                 assignment={campaignAssignment}
-                countdownSeconds={campaignCountdownSeconds ?? campaignAssignment.auto_dial_seconds}
                 dialing={campaignDialing}
                 onDial={() => dialCampaignAssignment(campaignAssignment)}
               />
@@ -1269,12 +972,12 @@ export function AgentDesktop() {
               hideFormsHeader={activeView === "forms"}
               onBackToInteraction={() => {
                 setActiveView("desktop");
-                savedSelectedInteractionIdRef.current = null;
               }}
             />
           </div>
         )}
       </Card>
+      )}
     </div>
     <CampaignDispositionSheet
       assignment={campaignDispositionAssignment}

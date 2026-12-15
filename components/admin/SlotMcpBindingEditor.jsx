@@ -1,8 +1,10 @@
 "use client";
+import { scheduleLoad } from "../../lib/schedule-load.mjs";
+import { useInputsChanged } from "../../hooks/use-inputs-changed";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { IconPlus, IconTrash, IconLoader2 } from "@tabler/icons-react";
 
 import { Button } from "@/components/ui/button";
@@ -89,12 +91,12 @@ function KeyValueRows({ rows, onChange, keyPlaceholder, valuePlaceholder, addLab
   // Blank rows are intentionally not persisted by fromRows(). Keep them local
   // while the admin types so Add argument / Add output does not immediately
   // disappear on the next render.
-  useEffect(() => {
+  if (useInputsChanged([rows])) {
     setDraftRows((current) => {
       const committedDraft = current.filter((row) => String(row.key || "").trim());
       return JSON.stringify(committedDraft) === JSON.stringify(rows) ? current : rows;
     });
-  }, [rows]);
+  }
 
   const updateRows = (next) => {
     setDraftRows(next);
@@ -169,7 +171,7 @@ export default function SlotMcpBindingEditor({ value, onChange, slotName, itemId
 
   const serverId = binding?.server_id || "";
   const toolName = binding?.tool_name || "";
-  latestServerRef.current = serverId;
+  useLayoutEffect(() => { latestServerRef.current = serverId; });
 
   // Remount boundary for the row editors below (Codex review on #1375,
   // round 2). slotName alone is wrong on two counts: it's edited on every
@@ -207,7 +209,7 @@ export default function SlotMcpBindingEditor({ value, onChange, slotName, itemId
     return () => { cancelled = true; };
   }, [enabled]);
 
-  useEffect(() => {
+  useEffect(() => scheduleLoad(() => {
     if (!enabled || !serverId) {
       setTools([]);
       return;
@@ -227,7 +229,7 @@ export default function SlotMcpBindingEditor({ value, onChange, slotName, itemId
       }
     })();
     return () => { cancelled = true; };
-  }, [enabled, serverId]);
+  }), [enabled, serverId]);
 
   const selectedTool = useMemo(() => tools.find((tool) => tool.name === toolName) || null, [tools, toolName]);
   const schemaProperties = useMemo(() => {

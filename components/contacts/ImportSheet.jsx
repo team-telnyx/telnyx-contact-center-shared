@@ -1,4 +1,5 @@
 "use client";
+import { useInputsChanged } from "../../hooks/use-inputs-changed";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
@@ -41,17 +42,19 @@ export default function ContactImportSheet({
   const fileInputRef = React.useRef(null);
 
   // Reset state when sheet closes
+  if (useInputsChanged([open]) && !open) {
+    setFile(null);
+    setDragActive(false);
+    setValidating(false);
+    setImporting(false);
+    setImportProgress(0);
+    setImportComplete(false);
+    setImportResult(null);
+    setRecordCount(0);
+    setValidationErrors([]);
+  }
   React.useEffect(() => {
     if (!open) {
-      setFile(null);
-      setDragActive(false);
-      setValidating(false);
-      setImporting(false);
-      setImportProgress(0);
-      setImportComplete(false);
-      setImportResult(null);
-      setRecordCount(0);
-      setValidationErrors([]);
       if (fileInputRef.current) {
         fileInputRef.current.value = "";
       }

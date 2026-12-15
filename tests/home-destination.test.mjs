@@ -7,7 +7,7 @@ import {
   resolveHomeDestination,
 } from "../lib/home-destination.mjs";
 
-test("agent role always keeps My Performance as the home experience", () => {
+test("the agent role keeps the default workspace shortcut", () => {
   assert.equal(resolveHomeDestination(["agent"]), null);
   assert.equal(resolveHomeDestination(["agent", "supervisor"]), null);
   assert.equal(resolveHomeDestination(["owner", "admin", "supervisor", "agent"]), null);

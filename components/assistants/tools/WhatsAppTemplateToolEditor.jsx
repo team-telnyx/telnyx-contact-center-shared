@@ -1,4 +1,6 @@
 "use client";
+import { scheduleLoad } from "../../../lib/schedule-load.mjs";
+import { useInputsChanged } from "../../../hooks/use-inputs-changed";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
@@ -50,9 +52,9 @@ function VariableNamesInput({ value, onChange, expectedCount }) {
   const joined = Array.isArray(value) ? value.join(", ") : String(value || "");
   const [text, setText] = useState(joined);
 
-  useEffect(() => {
+  if (useInputsChanged([joined])) {
     setText(joined);
-  }, [joined]);
+  }
 
   return (
     <div className="space-y-2">
@@ -126,9 +128,9 @@ export default function WhatsAppTemplateToolEditor({
     }
   }, []);
 
-  useEffect(() => {
+  useEffect(() => scheduleLoad(() => {
     loadApprovedTemplates();
-  }, [loadApprovedTemplates]);
+  }), [loadApprovedTemplates]);
 
   const templatesById = useMemo(
     () =>

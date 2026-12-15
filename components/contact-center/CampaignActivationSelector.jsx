@@ -1,4 +1,5 @@
 "use client";
+import { useInputsChanged } from "../../hooks/use-inputs-changed";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
@@ -36,9 +37,9 @@ export function CampaignActivationSelector({ campaigns = [], onUpdate }) {
   const [saving, setSaving] = useState(false);
   const [localCampaigns, setLocalCampaigns] = useState(campaigns);
 
-  useEffect(() => {
+  if (useInputsChanged([JSON.stringify(campaigns)])) {
     setLocalCampaigns(campaigns);
-  }, [campaigns]);
+  }
 
   useEffect(() => {
     if (!onUpdate) return undefined;

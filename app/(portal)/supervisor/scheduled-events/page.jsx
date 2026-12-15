@@ -1,9 +1,10 @@
 "use client";
+import { scheduleLoad } from "../../../../lib/schedule-load.mjs";
 import { operationalStatusLabel } from "@/lib/i18n/interaction-labels.mjs";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
-import React, { Fragment, useEffect, useMemo, useState } from "react";
+import React, { Fragment, useEffect, useEffectEvent, useMemo, useState, useSyncExternalStore } from "react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -65,9 +66,11 @@ import { Can } from "@/components/auth-provider";
 const neutralActionClass =
   "bg-zinc-950 text-white shadow-sm hover:bg-zinc-800 dark:bg-zinc-50 dark:text-zinc-950 dark:hover:bg-zinc-200";
 
+const subscribeMounted = () => () => {};
+
 export default function SupervisorScheduledEventsPage() {
   const tUi = useUiText();
-  const [mounted, setMounted] = useState(false);
+  const mounted = useSyncExternalStore(subscribeMounted, () => true, () => false);
   const [items, setItems] = useState([]);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
@@ -94,9 +97,7 @@ export default function SupervisorScheduledEventsPage() {
   const [showConversationSheet, setShowConversationSheet] = useState(false);
   const [conversationInteraction, setConversationInteraction] = useState(null);
 
-  useEffect(() => {
-    setMounted(true);
-  }, []);
+
 
   const query = useMemo(() => {
     const sp = new URLSearchParams();
@@ -197,13 +198,14 @@ export default function SupervisorScheduledEventsPage() {
     }
   }
 
-  useEffect(() => {
-    load();
-  }, [query]);
+  const onLoadRequest = useEffectEvent(load);
+  useEffect(() => scheduleLoad(() => {
+    onLoadRequest();
+  }), [query]);
 
-  useEffect(() => {
+  useEffect(() => scheduleLoad(() => {
     loadAssistants();
-  }, []);
+  }), []);
 
   function clearFilters() {
     setFilters({

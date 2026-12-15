@@ -1,4 +1,6 @@
 "use client";
+import { scheduleLoad } from "../../lib/schedule-load.mjs";
+import { useInputsChanged } from "../../hooks/use-inputs-changed";
 import { operationalStatusLabel } from "@/lib/i18n/interaction-labels.mjs";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
@@ -52,7 +54,7 @@ function NumberEditor({mapping,setMapping,inventory,profiles,queues,busy,onSave}
 function AccountSettingsForm({account,settings,busy,onSave}){
   const tUi = useUiText();
   const [form,setForm]=useState(settings);
-  useEffect(()=>{setForm(settings);},[settings]);
+  if (useInputsChanged([settings])) {setForm(settings);}
   if(!form)return null;
   const patch=value=>setForm(current=>({...current,...value}));
   const toggleEvent=(event,checked)=>patch({webhookEvents:checked?[...new Set([...(form.webhookEvents||[]),event])]:(form.webhookEvents||[]).filter(e=>e!==event)});
@@ -90,7 +92,7 @@ export default function WhatsAppAdmin(){
       if(summary.status==='rejected')throw summary.reason;
     }finally{if(revision===refreshRevision.current){setOverviewLoading(false);setInventoryLoading(false);}}
   },[]);
-  useEffect(()=>{void refresh().catch(e=>setError(e.message));},[refresh]);
+  useEffect(() => scheduleLoad(()=>{void refresh().catch(e=>setError(e.message));}),[refresh]);
   const loadAccount=useCallback(async()=>{
     const revision=++accountRevision.current;
     if(!accountId){setAccountDetail(null);return;}
@@ -99,13 +101,13 @@ export default function WhatsAppAdmin(){
     catch(e){if(revision===accountRevision.current){setAccountDetail(null);setError(e.message);}}
     finally{if(revision===accountRevision.current)setAccountLoading(false);}
   },[accountId]);
-  useEffect(()=>{void loadAccount();},[loadAccount,resourceRevision]);
-  useEffect(()=>{
+  useEffect(() => scheduleLoad(()=>{void loadAccount();}),[loadAccount,resourceRevision]);
+  useEffect(() => scheduleLoad(()=>{
     if(tab!=='delivery')return;
     let cancelled=false;setResourceLoading(true);
     api({resource:'deliveries'}).then(result=>{if(!cancelled)setDeliveries(rowsOf(result));}).catch(e=>{if(!cancelled)setError(e.message);}).finally(()=>{if(!cancelled)setResourceLoading(false);});
     return()=>{cancelled=true;};
-  },[tab,resourceRevision]);
+  }),[tab,resourceRevision]);
   async function action(body,title='Changes saved'){
     setBusy(true);setError('');
     try{

@@ -1,4 +1,6 @@
 "use client";
+import { useInputsChanged } from "../../hooks/use-inputs-changed";
+import { scheduleLoad } from "../../lib/schedule-load.mjs";
 import { useAiChatImages, AiChatImageDrafts } from "./AiChatImages";
 
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
@@ -448,6 +450,12 @@ function previewCallbackSlots(date, callbackConfig) {
   });
 }
 
+const CallbackLabel = ({ legendStyle, children, required: isRequired = true }) => (
+    <span className="mb-1 block text-[11px] font-medium uppercase tracking-wide" style={legendStyle}>
+      {children}{isRequired && <span aria-hidden="true"> *</span>}
+    </span>
+  );
+
 function CallbackForm({ widget, config, preview, sessionToken }) {
   const callbackConfig = widget.callbacks;
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
@@ -462,7 +470,7 @@ function CallbackForm({ widget, config, preview, sessionToken }) {
   const [status, setStatus] = useState("idle");
   const [message, setMessage] = useState("");
   const update = (name, value) => setForm((current) => ({ ...current, [name]: value }));
-  useEffect(() => {
+  useEffect(() => scheduleLoad(() => {
     if (form.mode !== "scheduled" || !scheduledDate) return undefined;
     setSelectedSlot(null);
     if (preview) {
@@ -484,7 +492,7 @@ function CallbackForm({ widget, config, preview, sessionToken }) {
       if (error.name !== "AbortError") setAvailability({ status: "error", slots: [], message: error.message });
     });
     return () => controller.abort();
-  }, [callbackConfig, form.mode, preview, scheduledDate, sessionToken, timeZone, widget.bootstrapToken, widget.id]);
+  }), [callbackConfig, form.mode, preview, scheduledDate, sessionToken, timeZone, widget.bootstrapToken, widget.id]);
   const submit = async (event) => {
     event.preventDefault();
     setStatus("submitting");
@@ -543,12 +551,6 @@ function CallbackForm({ widget, config, preview, sessionToken }) {
       };
   const legendStyle = { color: config.theme.colors.mutedText };
   const inputClass = "w-full border px-3 py-2.5 text-sm outline-none transition-shadow focus:ring-2";
-  const Label = ({ children, required: isRequired = true }) => (
-    <span className="mb-1 block text-[11px] font-medium uppercase tracking-wide" style={legendStyle}>
-      {children}{isRequired && <span aria-hidden="true"> *</span>}
-    </span>
-  );
-
   if (status === "succeeded") {
     return (
       <div className="m-auto grid max-w-sm gap-4 text-center">
@@ -570,27 +572,27 @@ function CallbackForm({ widget, config, preview, sessionToken }) {
     <div className="grid gap-3">
       <div className="grid grid-cols-2 gap-3">
         <label className="block min-w-0">
-          <Label>{callbackConfig.copy.firstNameLabel}</Label>
+          <CallbackLabel legendStyle={legendStyle}>{callbackConfig.copy.firstNameLabel}</CallbackLabel>
           <input required className={inputClass} style={fieldStyle} autoComplete="given-name" value={form.firstName} onChange={(event) => update("firstName", event.target.value)} />
         </label>
         <label className="block min-w-0">
-          <Label>{callbackConfig.copy.lastNameLabel}</Label>
+          <CallbackLabel legendStyle={legendStyle}>{callbackConfig.copy.lastNameLabel}</CallbackLabel>
           <input required className={inputClass} style={fieldStyle} autoComplete="family-name" value={form.lastName} onChange={(event) => update("lastName", event.target.value)} />
         </label>
       </div>
       <label className="block">
-        <Label>{callbackConfig.copy.phoneLabel}</Label>
+        <CallbackLabel legendStyle={legendStyle}>{callbackConfig.copy.phoneLabel}</CallbackLabel>
         <input required className={inputClass} style={fieldStyle} type="tel" inputMode="tel" autoComplete="tel" placeholder="+48 123 456 789" value={form.phoneNumber} onChange={(event) => update("phoneNumber", event.target.value)} />
       </label>
       <label className="block">
-        <Label>{callbackConfig.copy.emailLabel}</Label>
+        <CallbackLabel legendStyle={legendStyle}>{callbackConfig.copy.emailLabel}</CallbackLabel>
         <input required className={inputClass} style={fieldStyle} type="email" inputMode="email" autoComplete="email" value={form.email} onChange={(event) => update("email", event.target.value)} />
       </label>
     </div>
 
     <div className="grid gap-3">
       <div role="group" aria-label={callbackConfig.copy.topicLabel}>
-        <Label>{callbackConfig.copy.topicLabel}</Label>
+        <CallbackLabel legendStyle={legendStyle}>{callbackConfig.copy.topicLabel}</CallbackLabel>
         <div className="flex flex-wrap gap-2">
           {(callbackConfig.topics || []).map((topic) => (
             <button
@@ -607,7 +609,7 @@ function CallbackForm({ widget, config, preview, sessionToken }) {
         </div>
       </div>
       <label className="block">
-        <Label>{callbackConfig.copy.descriptionLabel}</Label>
+        <CallbackLabel legendStyle={legendStyle}>{callbackConfig.copy.descriptionLabel}</CallbackLabel>
         <textarea required maxLength={512} rows={3} className={`${inputClass} resize-y`} style={fieldStyle} value={form.description} onChange={(event) => update("description", event.target.value)} />
         <span className="mt-1 block text-end text-[10px] tabular-nums" style={legendStyle}>{form.description.length}/512</span>
       </label>
@@ -649,7 +651,7 @@ function CallbackForm({ widget, config, preview, sessionToken }) {
     {form.mode === "scheduled" && (
       <div className="grid gap-3 border p-3" style={{ borderColor: config.theme.colors.border, borderRadius: config.theme.shape.buttonRadius }}>
         <label className="block">
-          <Label>{callbackConfig.copy.scheduleAtLabel}</Label>
+          <CallbackLabel legendStyle={legendStyle}>{callbackConfig.copy.scheduleAtLabel}</CallbackLabel>
           <input required className={inputClass} style={fieldStyle} type="date" min={shiftedLocalDate(0)} max={shiftedLocalDate(callbackConfig.maximumScheduleDays)} value={scheduledDate} onChange={(event) => setScheduledDate(event.target.value)} />
         </label>
         <div className="flex items-baseline justify-between gap-2 text-[11px]" style={legendStyle}>
@@ -827,6 +829,7 @@ export default function WidgetFrame({
   const messageInputRef = useRef(null);
   const restoreMessageInputFocusRef = useRef(false);
   const startedRef = useRef(false);
+  const [tabKey, setTabKey] = useState(null);
   const clientKeyRef = useRef(null);
   const messagesEndRef = useRef(null);
   const scrollRef = useRef(null);
@@ -878,11 +881,10 @@ export default function WidgetFrame({
   }, [chatStatus]);
 
   const isStudioPreview = Boolean(previewWidget), previewAgent = previewWidget?.previewAgent, previewLocale = previewWidget?.config?.locale;
-  useEffect(() => {
-    if (!isStudioPreview) return;
+  if (useInputsChanged([previewScenario, isStudioPreview, previewAgent, previewLocale]) && isStudioPreview) {
     setMessages(initialPreviewMessages(previewScenario, previewAgent, previewLocale));
     setCallbackOpen(previewScenario === "callbacks");
-  }, [previewScenario, isStudioPreview, previewAgent, previewLocale]);
+  }
 
   const frameInstanceId = useRef(null);
   useEffect(() => {
@@ -921,6 +923,7 @@ export default function WidgetFrame({
     startedRef.current = true;
     clientKeyRef.current ||= window.sessionStorage.getItem(`${sessionStorageKey}:tab`) || crypto.randomUUID();
     window.sessionStorage.setItem(`${sessionStorageKey}:tab`, clientKeyRef.current);
+    setTabKey(clientKeyRef.current);
     let cancelled = false;
     const storageKey = sessionStorageKey;
     const persisted = widget.config.behavior.persistSession && widget.config.behavior.reopenBehavior === "resume"
@@ -1254,6 +1257,7 @@ export default function WidgetFrame({
     if (sessionStorageKey) window.localStorage.removeItem(sessionStorageKey);
     startedRef.current = false;
     clientKeyRef.current = null;
+    setTabKey(null);
     if (sessionStorageKey) window.sessionStorage.removeItem(`${sessionStorageKey}:tab`);
     unreadRef.current = 0;
     customerTypingLastSentRef.current = 0;
@@ -1656,7 +1660,7 @@ export default function WidgetFrame({
         expanded={expandPreviewOverPage}
         onClose={() => setPreviewedAttachment(null)}
       />
-      <CobrowseVisitorConsent config={config} sessionToken={sessionToken} tabKey={clientKeyRef.current} preview={Boolean(previewWidget)} />
+      <CobrowseVisitorConsent config={config} sessionToken={sessionToken} tabKey={tabKey} preview={Boolean(previewWidget)} />
     </main>
   );
 }

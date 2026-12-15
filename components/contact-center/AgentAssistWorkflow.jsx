@@ -1,4 +1,5 @@
 "use client";
+import { useInputsChanged } from "../../hooks/use-inputs-changed";
 import { intentSignal } from "@/lib/agent-assist/linked-intent.mjs";
 import { contextForFinal } from "@/lib/agent-assist/turn-context.mjs";
 import { UNRECOGNIZED_INTENT } from "@/lib/agent-assist/turn-analysis-config.mjs";
@@ -7,7 +8,7 @@ import { transcriptSpeaker, transcriptSpeakerLabel } from "@/lib/agent-assist/tr
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
-import { useEffect, useRef, useState, useMemo, useCallback } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -182,11 +183,14 @@ export function AgentAssistWorkflow({ interactionId, workflowId, interaction }) 
 
   const workflowDataActionButtons = useMemo(
     () => (Array.isArray(session?.data_action_buttons) ? session.data_action_buttons : []),
-    [session?.data_action_buttons],
+    [session],
   );
 
   useEffect(() => {
-    setHeaderActionsTarget(document.getElementById("interaction-detail-header-actions"));
+    const frame = window.requestAnimationFrame(() => {
+      setHeaderActionsTarget(document.getElementById("interaction-detail-header-actions"));
+    });
+    return () => window.cancelAnimationFrame(frame);
   }, []);
 
   async function runWorkflowDataAction(button) {
@@ -268,7 +272,7 @@ export function AgentAssistWorkflow({ interactionId, workflowId, interaction }) 
 
     window.addEventListener("contact-center:ai-handoff-data", handleAiHandoff);
     return () => window.removeEventListener("contact-center:ai-handoff-data", handleAiHandoff);
-  }, [interactionId, applyAiHandoffData]);
+  }, [interactionId, applyAiHandoffData, tUi]);
 
   // Polling fallback for AI data when SSE hasn't delivered
   useEffect(() => {
@@ -322,7 +326,7 @@ export function AgentAssistWorkflow({ interactionId, workflowId, interaction }) 
         clearTimeout(aiPollTimeoutRef.current);
       }
     };
-  }, [aiHandoff.isAiAssisted, aiHandoff.aiDataReceived, interactionId, applyAiHandoffData, setAiDataLoading]);
+  }, [aiHandoff.isAiAssisted, aiHandoff.aiDataReceived, interactionId, applyAiHandoffData, setAiDataLoading, tUi]);
 
   // Track suggestions for saving to history (use refs directly for unmount access)
   const suggestionsRef = useRef([]);
@@ -331,10 +335,8 @@ export function AgentAssistWorkflow({ interactionId, workflowId, interaction }) 
   const hasSavedRef = useRef(false);
 
   // Keep refs updated synchronously
-  transcriptionsRef.current = transcriptions;
-  if (session?.id) {
-    sessionIdRef.current = session.id;
-  }
+  useLayoutEffect(() => { transcriptionsRef.current = transcriptions; });
+  useLayoutEffect(() => { if (session?.id) sessionIdRef.current = session.id; });
 
   // Function to save workflow history
   const saveWorkflowHistory = useCallback(() => {
@@ -1136,16 +1138,13 @@ function WorkflowStagesCard({ aiCallControlId, stages, itemStatuses, isAnalyzing
   }, [stages, itemStatuses, slotsFilled]);
 
   // Auto-expand next section when current section completes, or all stages when configured
-  useEffect(() => {
+  if (useInputsChanged([activeStageId, expandedStage, showExpandedStages, stages])) {
     if (showExpandedStages) {
       setExpandedStages(stages.map((stage) => stage.id));
-      return;
-    }
-
-    if (!expandedStage || expandedStage === activeStageId) {
+    } else if (!expandedStage || expandedStage === activeStageId) {
       setExpandedStage(activeStageId);
     }
-  }, [activeStageId, expandedStage, showExpandedStages, stages]);
+  }
 
   // Track editing state for slot values
   const [editingItemId, setEditingItemId] = useState(null);
@@ -1201,25 +1200,26 @@ function WorkflowStagesCard({ aiCallControlId, stages, itemStatuses, isAnalyzing
 
     if (!changedItemId) return;
 
-    setHighlightedItemId(changedItemId);
-
-    if (showExpandedStages || changedStageId === expandedStage) {
-      window.requestAnimationFrame(() => {
+    const frame = window.requestAnimationFrame(() => {
+      setHighlightedItemId(changedItemId);
+      if (showExpandedStages || changedStageId === expandedStage) {
         itemRefs.current[changedItemId]?.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+      if (changedItemCompleted && changedStageId) {
+        setCompletedBlinkStageIds((current) => new Set([...current, changedStageId]));
+      }
+    });
+    const timer = changedItemCompleted && changedStageId ? setTimeout(() => {
+      setCompletedBlinkStageIds((current) => {
+        const next = new Set(current);
+        next.delete(changedStageId);
+        return next;
       });
-    }
-
-    if (changedItemCompleted && changedStageId) {
-      setCompletedBlinkStageIds((current) => new Set([...current, changedStageId]));
-      const timer = setTimeout(() => {
-        setCompletedBlinkStageIds((current) => {
-          const next = new Set(current);
-          next.delete(changedStageId);
-          return next;
-        });
-      }, 1400);
-      return () => clearTimeout(timer);
-    }
+    }, 1400) : undefined;
+    return () => {
+      window.cancelAnimationFrame(frame);
+      clearTimeout(timer);
+    };
   }, [itemStatuses, slotsFilled, stages, showExpandedStages, expandedStage]);
 
   // Seeds the input with the raw captured value, never the display mask
@@ -2359,9 +2359,8 @@ function SuggestedResponseCard({ currentSlot, onSuggestionsChange, isAiAssisted,
       setSuggestions([]);
       generatedTargetKeysRef.current.clear(); // force regeneration for the new currentSlot
       handoffGreetingSentRef.current = false; // reset handoff greeting flag on AI data arrival
-      if (onSuggestionsChange) onSuggestionsChange([]);
     }
-  }, [isAiAssisted, aiDataReceived, onSuggestionsChange]);
+  }, [isAiAssisted, aiDataReceived]);
 
   // Add new suggestion when currentSlot changes to a new item.
   // Fix 3: On AI-assisted calls, defer suggestion generation until AI data is received
@@ -2468,10 +2467,6 @@ function SuggestedResponseCard({ currentSlot, onSuggestionsChange, isAiAssisted,
             // appending a second, near-duplicate copy (the "re-appears" bug).
             // Returns the same reference when nothing changed.
             const updated = upsertSuggestionByTarget(prev, newSuggestion);
-            // Notify parent only when the list actually changed.
-            if (updated !== prev && onSuggestionsChange) {
-              onSuggestionsChange(updated);
-            }
             return updated;
           });
         })
@@ -2484,7 +2479,7 @@ function SuggestedResponseCard({ currentSlot, onSuggestionsChange, isAiAssisted,
           if (generatingSuggestionCountRef.current === 0) setGeneratingSuggestion(false);
         });
     }
-  }, [currentSlot, session, transcriptions, onSuggestionsChange, isAiAssisted, aiDataLoading, slotsFilled, itemStatuses, stages]);
+  }, [currentSlot, session, transcriptions, isAiAssisted, aiDataLoading, slotsFilled, itemStatuses, stages]);
 
   // Fix 5b: "resolves before" cleanup — when a suggestion was appended BEFORE
   // analyze marked the item completed, getState() in .then couldn't catch it.
@@ -2504,24 +2499,20 @@ function SuggestedResponseCard({ currentSlot, onSuggestionsChange, isAiAssisted,
   // filter here never dropped. Slot suggestions are untouched by this check
   // — isItemStillRelevantInStage is a no-op for type "slot", so a
   // low-confidence slot capture still accumulates until explicitly confirmed.
+  const relevantSuggestions = suggestions.filter((s) => {
+    if (!s.itemId) return true;
+    const status = itemStatuses[s.itemId];
+    if (status?.status === "completed") return false;
+    const candidate = findStageAndItemById(stages, s.itemId);
+    if (candidate && !isItemStillRelevantInStage(candidate.item, candidate.stage, itemStatuses, slotsFilled)) {
+      return false;
+    }
+    return true;
+  });
+  if (relevantSuggestions.length < suggestions.length) setSuggestions(relevantSuggestions);
   useEffect(() => {
-    setSuggestions((prev) => {
-      const filtered = prev.filter((s) => {
-        if (!s.itemId) return true;
-        const status = useWorkflowStore.getState().itemStatuses[s.itemId];
-        if (status?.status === "completed") return false;
-        const candidate = findStageAndItemById(stages, s.itemId);
-        if (candidate && !isItemStillRelevantInStage(candidate.item, candidate.stage, itemStatuses, slotsFilled)) {
-          return false;
-        }
-        return true;
-      });
-      if (filtered.length === prev.length) return prev; // bail out — no change
-      if (onSuggestionsChange) onSuggestionsChange(filtered);
-      return filtered;
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [itemStatuses, onSuggestionsChange, stages, slotsFilled]);
+    onSuggestionsChange?.(suggestions);
+  }, [onSuggestionsChange, suggestions]);
 
   // Fix 7: an already-displayed read-back suggestion can go stale even
   // though the underlying data is already correct. Reported live: a
@@ -2590,14 +2581,13 @@ function SuggestedResponseCard({ currentSlot, onSuggestionsChange, isAiAssisted,
         if (JSON.stringify(latestMerged) !== mergedKey) return;
         setSuggestions((prev) => {
           const updated = upsertSuggestionByTarget(prev, newSuggestion);
-          if (updated !== prev && onSuggestionsChange) onSuggestionsChange(updated);
           return updated;
         });
       })
       .catch((err) => {
         console.error("[SuggestedResponseCard] Failed to refresh read-back suggestion:", err);
       });
-  }, [itemStatuses, slotsFilled, stages, session, transcriptions, isAiAssisted, onSuggestionsChange]);
+  }, [itemStatuses, slotsFilled, stages, session, transcriptions, isAiAssisted]);
 
   const current = suggestions.find(s => currentSlot && s.itemId === currentSlot.item.id &&
     s.targetMode === currentSlot.targetMode && !(isAiAssisted && aiDataLoading));

@@ -1,4 +1,5 @@
 "use client";
+import { scheduleLoad } from "../lib/schedule-load.mjs";
 import { preparedWebRtcCalls } from "@/lib/telephony/webrtc-takeover-client";
 import NativeSoftphone from "@/components/telephony/NativeSoftphone";
 import { usePhoneChoice } from "@/components/telephony/use-phone-choice";
@@ -7,7 +8,7 @@ import { useUiText } from "@/components/i18n/use-ui-text";
 
 import { prepareWebrtcAudio } from "@/lib/headsets/client-headset-service";
 import { voiceFetch } from "@/lib/telephony/endpoint-client";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { useTelnyx } from "@/components/telephony-provider";
 import { playDtmfBeep } from "@/lib/dtmf";
 import useActiveCallStore, {
@@ -235,6 +236,7 @@ function WebrtcSoftphone() {
   // Wire call events when activeCall changes (e.g., when set from TransferModal)
   // This ensures that calls set in the store from other components (like TransferModal) are properly wired
   const lastWiredCallRef = useRef(null);
+  const onCallReceived = useEffectEvent((...args) => wireCall(...args));
   useEffect(() => {
     if (activeCall && typeof activeCall.on === "function") {
       // Only wire if this is a different call object (by reference)
@@ -249,7 +251,7 @@ function WebrtcSoftphone() {
             callControlId: activeCall.callControlId,
           }
         );
-        wireCall(activeCall);
+        onCallReceived(activeCall);
         lastWiredCallRef.current = activeCall;
       }
     } else if (!activeCall) {
@@ -258,7 +260,7 @@ function WebrtcSoftphone() {
   }, [activeCall]); // Wire when activeCall changes
 
   // Fetch interaction when call is active (same as mini phone)
-  useEffect(() => {
+  useEffect(() => scheduleLoad(() => {
     if (activeCall) {
       const storeState = useActiveCallStore.getState();
       let interactionId =
@@ -392,11 +394,12 @@ function WebrtcSoftphone() {
       lastFetchedInteractionIdRef.current = null;
       setInteraction(null);
     }
-  }, [activeCall, callStatus, contactCenterInteractionId]);
+  }), [activeCall, callStatus, contactCenterInteractionId]);
 
   // Listen for incoming calls (notifications from WebRTC SDK)
   // NOTE: softphone-mini.jsx is the PRIMARY handler for incoming calls
   // This component should NOT set active call to avoid race conditions
+  const onCallEnded = useEffectEvent((...args) => handleCallEnd(...args));
   useEffect(() => {
     if (!client) return;
 
@@ -426,7 +429,7 @@ function WebrtcSoftphone() {
             ].includes(callState.toLowerCase())
           ) {
             if (activeCall && useActiveCallStore.getState().call === call) {
-              handleCallEnd();
+              onCallEnded();
             }
             return;
           }
@@ -491,7 +494,7 @@ function WebrtcSoftphone() {
         client.off?.("telnyx.notification", onNotification);
       } catch (_) {}
     };
-  }, [client, activeCall, hydrateRemoteAudio, setCallerInfo]);
+  }, [client, activeCall, hydrateRemoteAudio, setCallerInfo, updateStatus]);
 
   async function handleCallEnd() {
     try {
@@ -1010,8 +1013,7 @@ function WebrtcSoftphone() {
   }
 
   // Initialize default To/From from user profile
-  useEffect(() => {
-    (async () => {
+  const loadDialDefaults = useEffectEvent(async () => {
       try {
         const res = await voiceFetch("/api/auth/me", { cache: "no-store" });
         const data = await res.json();
@@ -1030,8 +1032,8 @@ function WebrtcSoftphone() {
           setDialFromNumber(fromNumber);
         }
       } catch (_) {}
-    })();
-  }, []);
+    });
+  useEffect(() => { void loadDialDefaults(); }, []);
 
   const canCall = useMemo(() => {
     return !activeCall && isValidDialTo(toNumber);

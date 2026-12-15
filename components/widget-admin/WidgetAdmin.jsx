@@ -1,4 +1,5 @@
 "use client";
+import { scheduleLoad } from "../../lib/schedule-load.mjs";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
@@ -337,7 +338,7 @@ export default function WidgetAdmin({ embedded = false, inventory = null, onPubl
       setLoadError(error.message);
     }
   }, [applyWidget, selectedId]);
-  useEffect(() => { void load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => scheduleLoad(() => { void load(); }), []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const set = useCallback((path, value) => {
     setConfig((current) => setAtPath(current, path, value));
@@ -632,8 +633,7 @@ export default function WidgetAdmin({ embedded = false, inventory = null, onPubl
       : "Simulating default widget behavior");
   }, [decisionResult]);
 
-  useEffect(() => {
-    if (!previewConfig) return;
+  if (previewConfig) {
     if (surface === "chat" && !previewConfig.channels.messaging.enabled) setSurface(previewConfig.channels.voice.enabled ? "voice" : "launcher");
     if (surface === "voice" && !previewConfig.channels.voice.enabled) setSurface(previewConfig.channels.messaging.enabled ? "chat" : "launcher");
     if (surface === "video" && !previewConfig.channels.video?.enabled) setSurface(previewConfig.channels.messaging.enabled ? "chat" : previewConfig.channels.voice.enabled ? "voice" : "launcher");
@@ -643,14 +643,14 @@ export default function WidgetAdmin({ embedded = false, inventory = null, onPubl
       Number(previewConfig.channels.voice.enabled) +
       Number(previewConfig.callbacks.enabled)
     ) <= 1) setSurface(previewConfig.callbacks.enabled ? "callbacks" : previewConfig.channels.messaging.enabled ? "chat" : "voice");
-  }, [previewConfig, surface]);
+  }
 
   const widgetTest = useWidgetTestPage(selected, section === "test");
   const snippet = useMemo(() => !selected || typeof window === "undefined" ? "" : `<script src="${window.location.origin}/widget/v1/loader.js" data-widget-id="${selected.publicId}" defer></script>`, [selected]);
   const handoffSetup = null;
 
   if (auth.loading) return <div className={`grid place-items-center ${embedded ? "h-full min-h-80" : "min-h-screen"}`}><Loader2 className="animate-spin" /></div>;
-  if (!auth.authenticated) return <div className={`grid place-items-center p-6 ${embedded ? "min-h-80" : "min-h-screen"}`}><div className="max-w-md rounded-xl border bg-card p-8 text-center shadow-sm"><h1 className="text-xl font-semibold">{tUi("Telnyx Widget Administration")}</h1><p className="mt-2 text-sm text-muted-foreground">{tUi("Sign in with an administrator account to manage widgets.")}</p>{auth.error && <p className="mt-3 rounded bg-destructive/10 p-2 text-sm text-destructive">{auth.error}</p>}<Button className="mt-5" onClick={() => { window.location.href = "/signin"; }}><LogIn />{tUi(" Sign in")}</Button></div></div>;
+  if (!auth.authenticated) return <div className={`grid place-items-center p-6 ${embedded ? "min-h-80" : "min-h-screen"}`}><div className="max-w-md rounded-xl border bg-card p-8 text-center shadow-sm"><h1 className="text-xl font-semibold">{tUi("Telnyx Widget Administration")}</h1><p className="mt-2 text-sm text-muted-foreground">{tUi("Sign in with an administrator account to manage widgets.")}</p>{auth.error && <p className="mt-3 rounded bg-destructive/10 p-2 text-sm text-destructive">{auth.error}</p>}<Button className="mt-5" onClick={() => { window.location.replace(new URL("/signin", window.location.origin)); }}><LogIn />{tUi(" Sign in")}</Button></div></div>;
   if (loadError) return <div className={`grid place-items-center p-6 ${embedded ? "min-h-80" : "min-h-screen"}`}><div className="max-w-md rounded-xl border bg-card p-8 text-center shadow-sm"><h1 className="text-xl font-semibold">{tUi("Widget configurations could not be loaded")}</h1><p className="mt-2 text-sm text-muted-foreground">{tUi("The widget configuration service returned an error.")}</p><p className="mt-3 rounded bg-destructive/10 p-2 text-sm text-destructive">{loadError}</p><Button className="mt-5" onClick={() => void load()}>{tUi("Try again")}</Button></div></div>;
 
   return <>

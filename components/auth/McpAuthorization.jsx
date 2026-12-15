@@ -48,15 +48,16 @@ export async function sendMcpAuthorization(res, { db, origin, account, client, r
   res.setHeader('content-security-policy', `default-src 'none'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' data:${imgOrigin}; form-action 'self' ${callbackOrigin}; frame-ancestors 'none'; base-uri 'none'`);
   const page = (
     <html lang={locale} className="dark" style={darkTheme(brand)}>
-      <head>
-        <meta charSet="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
-        <meta name="color-scheme" content="dark" /><title>{title + ' · Contact Center'}</title>
-        <link rel="stylesheet" href="/mcp-authorization.css" />
-      </head>
+      {/* This standalone OAuth response is rendered directly to HTML, outside the Next router. */}
+      {React.createElement("head", null,
+        <meta charSet="utf-8" />, <meta name="viewport" content="width=device-width, initial-scale=1" />,
+        <meta name="color-scheme" content="dark" />, <title>{title + ' · Contact Center'}</title>,
+        React.createElement("link", { rel: "stylesheet", href: "/mcp-authorization.css" })
+      )}
       <body>
         <header className="masthead">
           <div className="bar">
-            <div className="brand"><img src={src} alt={brand?.brand_name || tUi('Brand Logo')} referrerPolicy="no-referrer" /><span>Contact Center</span></div>
+            <div className="brand"><picture style={{ display: "contents" }}><img decoding="async" src={src} alt={brand?.brand_name || tUi('Brand Logo')} referrerPolicy="no-referrer" /></picture><span>Contact Center</span></div>
             <div className="protocol"><LockKeyhole size={15} />{tUi('MCP authorization')}</div>
           </div>
         </header>

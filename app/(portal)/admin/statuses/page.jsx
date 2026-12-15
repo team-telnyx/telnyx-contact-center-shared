@@ -1,11 +1,12 @@
 "use client";
+import { scheduleLoad } from "../../../../lib/schedule-load.mjs";
 import { statusLabel, statusDescription } from "@/lib/i18n/status-labels.mjs";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
 import { AdminPageHeader, AdminPageShell } from "@/components/contact-center/WorkspacePageLayout";
 import { ConfigurationSectionPage } from "@/components/admin/ConfigurationSectionNav";
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useEffectEvent, useMemo, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -109,9 +110,10 @@ export default function AdminStatusesPage() {
     }
   }
 
-  useEffect(() => {
-    load();
-  }, [query]);
+  const onLoadRequest = useEffectEvent(load);
+  useEffect(() => scheduleLoad(() => {
+    onLoadRequest();
+  }), [query]);
 
   async function onDelete(id) {
     if (!id) return;

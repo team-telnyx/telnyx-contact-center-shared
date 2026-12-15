@@ -1,4 +1,5 @@
 "use client";
+import { scheduleLoad } from "../../../../../lib/schedule-load.mjs";
 import { TtsCatalogFields, useTtsCatalog } from "@/components/speech/TtsCatalogFields";
 
 import { useUiText } from "@/components/i18n/use-ui-text";
@@ -126,9 +127,9 @@ export default function PronunciationDictionariesPage() {
     }
   }, []);
 
-  useEffect(() => {
+  useEffect(() => scheduleLoad(() => {
     fetchDicts(page);
-  }, [fetchDicts, page]);
+  }), [fetchDicts, page]);
 
   // Open sheet for create
   function openCreate() {

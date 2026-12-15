@@ -1,4 +1,5 @@
 "use client";
+import { scheduleLoad } from "../../../lib/schedule-load.mjs";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -105,7 +106,7 @@ export default function MessagingCampaignPanel({ draft, update, updateMetadata, 
   const [testing, setTesting] = useState(false);
   const previewRevision = useRef(0);
   const previewKey = JSON.stringify({ channel, list: draft?.contact_list_id, config, sampleIndex, name: draft?.name });
-  useEffect(() => {
+  useEffect(() => scheduleLoad(() => {
     if (!draft?.contact_list_id || !config.template[channel]?.template_id) { setPreview(null); return undefined; }
     const revision = ++previewRevision.current;
     const timer = setTimeout(async () => {
@@ -116,7 +117,7 @@ export default function MessagingCampaignPanel({ draft, update, updateMetadata, 
       } catch (error) { if (revision === previewRevision.current) setPreviewError(error.message); }
     }, 350);
     return () => clearTimeout(timer);
-  }, [previewKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  }), [previewKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Both actions read the stored campaign and record their result on it, so a
   // draft that only exists on screen would produce an answer about a different

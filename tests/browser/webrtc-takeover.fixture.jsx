@@ -1,5 +1,5 @@
 import "./process-shim.js";
-import React, { useState } from 'react';
+import React, { useLayoutEffect, useState } from "react";
 import { createRoot } from 'react-dom/client';
 import { TelephonyProvider, useTelnyx } from '../../components/telephony-provider';
 import CompactPhonePicker from '../../components/telephony/CompactPhonePicker';
@@ -39,8 +39,8 @@ window.fetch = async (url,options={}) => {
 setVoiceLoginChoice(f.choice);
 function Harness() {
   const [busy,setBusy]=useState(false), phone=useTelnyx();
-  f.phone=phone;f.choiceNow=voiceLoginChoice;
-  f.earlyCalls=()=>preparedWebRtcCalls(phone.client);
+  useLayoutEffect(() => { f.phone=phone;f.choiceNow=voiceLoginChoice; });
+  useLayoutEffect(() => { f.earlyCalls=()=>preparedWebRtcCalls(phone.client); });
   return <main className="mx-auto flex h-[700px] max-w-2xl flex-col gap-4 p-6">
     <input aria-label="Unsaved work" defaultValue="Keep this draft"/><output data-testid="status">{phone.status}</output>
     <CompactPhonePicker busy={busy} setBusy={setBusy} onChoose={phone.changePhone} onCancel={()=>{}} />

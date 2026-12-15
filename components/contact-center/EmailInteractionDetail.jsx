@@ -2,7 +2,7 @@
 import { operationalStatusLabel } from "@/lib/i18n/interaction-labels.mjs";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
-import { useEffect,useRef,useState } from 'react';
+import { useEffect, useState } from "react";
 import { Brain,ChevronDown,Forward,Mail,Reply,ReplyAll,X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { tabsListClass, tabsTriggerClass, tabsTriggerCompactClass } from '@/components/ui/tabs';
@@ -30,7 +30,7 @@ export default function EmailInteractionDetail({interaction,onChanged}) {
   const endpoint=`/api/contact-center/email/${interaction.id}`,canEdit=interaction.state==='active';
   const {detail,drafts,error,change,create,discard,reload,send,refresh}=useEmailDrafts(endpoint,{canEdit,onChanged});
   const [active,setActive]=useState('thread'),[templates,setTemplates]=useState(null),[seed,setSeed]=useState(null),[undo,setUndo]=useState({}),[creating,setCreating]=useState(false),[localError,setLocalError]=useState(''),[expanded,setExpanded]=useState({}),[unread,setUnread]=useState(0);
-  const seen=useRef(new Set()),first=useRef(true),activeRef=useRef(active);activeRef.current=active;
+  const [seen, setSeen] = useState(null);
   const latest=detail?.messages.findLast(m=>m.sender_role==='customer');
   const activeDraft=drafts.find(d=>d.id===active);
   useEffect(()=>{
@@ -38,17 +38,20 @@ export default function EmailInteractionDetail({interaction,onChanged}) {
     fetch(`${endpoint}/templates`,{signal:controller.signal}).then(async r=>{const d=await r.json();if(!r.ok)throw Error(d.error||'Unable to load templates');return d;}).then(d=>setTemplates(d.data||[])).catch(e=>{if(!controller.signal.aborted){setTemplates([]);setLocalError(e.message);}});
     return()=>controller.abort();
   },[endpoint]);
-  useEffect(()=>{
-    if(!detail)return;
-    const added=detail.messages.filter(m=>!seen.current.has(m.id));
-    if(first.current){first.current=false;if(latest)setExpanded({[latest.id]:true});}
-    else if(added.length){
-      setExpanded(current=>({...current,...Object.fromEntries(added.map(m=>[m.id,true]))}));
-      if(activeRef.current!=='thread')setUnread(n=>n+added.filter(m=>m.sender_role==='customer').length);
+  const messageIds = detail ? JSON.stringify(detail.messages.map(message => message.id)) : null;
+  if (messageIds && messageIds !== seen) {
+    setSeen(messageIds);
+    if (!seen && latest) setExpanded({ [latest.id]: true });
+    if (seen) {
+      const known = new Set(JSON.parse(seen));
+      const added = detail.messages.filter(message => !known.has(message.id));
+      if (added.length) {
+        setExpanded(current => ({ ...current, ...Object.fromEntries(added.map(message => [message.id, true])) }));
+        if (active !== "thread") setUnread(count => count + added.filter(message => message.sender_role === "customer").length);
+      }
     }
-    seen.current=new Set(detail.messages.map(m=>m.id));
-  },[detail,latest]);
-  useEffect(()=>{if(active!=='thread'&&!drafts.some(d=>d.id===active))setActive('thread');},[active,drafts]);
+  }
+  if(active!=='thread'&&!drafts.some(d=>d.id===active))setActive('thread');
   async function openComposer(mode,message=latest){
     if(!canEdit||!message||creating)return null;
     if(mode!=='forward'){

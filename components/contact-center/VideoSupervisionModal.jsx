@@ -1,4 +1,5 @@
 "use client";
+import { scheduleLoad } from "../../lib/schedule-load.mjs";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
@@ -82,12 +83,12 @@ export default function VideoSupervisionModal({ open, onOpenChange, interaction 
     setMode(null);
   }, [leaveRoom, mode, post]);
 
-  useEffect(() => {
+  useEffect(() => scheduleLoad(() => {
     if (!open) return undefined;
     if (!mode && !busy && allowed.length && room.status === "idle") void start(allowed[0].id);
     return undefined;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+  }), [open]);
 
   useEffect(() => {
     if (room.status !== "connected") return undefined;

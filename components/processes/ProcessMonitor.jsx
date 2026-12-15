@@ -7,6 +7,7 @@ import {
   IconUsers,
   IconAlertTriangle,
 } from "@tabler/icons-react";
+import { SupervisorActions } from "@/components/contact-center/SupervisorPageLayout";
 import { Choice } from "./ProcessFieldControls";
 import { Badge } from "@/components/ui/badge";
 import { Label } from "@/components/ui/label";
@@ -313,23 +314,25 @@ export function ProcessMonitor({ MetricCard }) {
         <div className="shrink-0 space-y-3 border-b p-4">
           <div className="flex items-center justify-between">
             <h2 className="font-semibold">{tUi("Processes")}</h2>
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={
-                !filter &&
-                !Object.values(filters).some(Boolean) &&
-                dates.range === "all"
-              }
-              onClick={() => {
-                setFilter("");
-                setSearch("");
-                changeFilters({});
-                changeDates(allDates);
-              }}
-            >
-              {tUi("Reset filters")}
-            </Button>
+            <SupervisorActions>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={
+                  !filter &&
+                  !Object.values(filters).some(Boolean) &&
+                  dates.range === "all"
+                }
+                onClick={() => {
+                  setFilter("");
+                  setSearch("");
+                  changeFilters({});
+                  changeDates(allDates);
+                }}
+              >
+                {tUi("Reset filters")}
+              </Button>
+            </SupervisorActions>
           </div>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             {Object.entries(filterLabels).map(([key, title]) => (

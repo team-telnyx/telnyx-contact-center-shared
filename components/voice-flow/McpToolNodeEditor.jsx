@@ -1,8 +1,9 @@
 "use client";
+import { scheduleLoad } from "../../lib/schedule-load.mjs";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
@@ -233,8 +234,8 @@ export default function McpToolNodeEditor({ config, onChange, availableVariables
   const [testOpen, setTestOpen] = useState(false);
   const latestServerRef = useRef(serverId);
   const latestConfigRef = useRef(config || {});
-  latestServerRef.current = serverId;
-  latestConfigRef.current = config || {};
+  useLayoutEffect(() => { latestServerRef.current = serverId; });
+  useLayoutEffect(() => { latestConfigRef.current = config || {}; });
 
   const selectedServer = useMemo(() => servers.find((server) => server.id === serverId) || null, [servers, serverId]);
   const selectedTool = useMemo(() => tools.find((tool) => tool.name === toolName) || null, [tools, toolName]);
@@ -325,12 +326,12 @@ export default function McpToolNodeEditor({ config, onChange, availableVariables
     }
   }
 
-  useEffect(() => { loadServers(); }, []);
-  useEffect(() => {
+  useEffect(() => scheduleLoad(() => { loadServers(); }), []);
+  useEffect(() => scheduleLoad(() => {
     if (selectedServer) loadTools(selectedServer);
     else setTools([]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedServer?.id]);
+  }), [selectedServer?.id]);
 
   useEffect(() => {
     if (!selectedTool) return;

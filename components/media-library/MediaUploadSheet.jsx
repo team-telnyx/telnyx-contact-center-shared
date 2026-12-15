@@ -1,8 +1,9 @@
 "use client";
+import { useInputsChanged } from "../../hooks/use-inputs-changed";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import {
   Sheet,
   SheetContent,
@@ -26,7 +27,7 @@ export default function MediaUploadSheet({ open, onOpenChange, onUpload }) {
   const [checkingUniqueness, setCheckingUniqueness] = useState(false);
   const fileInputRef = useRef(null);
 
-  useEffect(() => {
+  if (useInputsChanged([open])) {
     if (!open) {
       setSelectedFile(null);
       setMediaName("");
@@ -34,7 +35,7 @@ export default function MediaUploadSheet({ open, onOpenChange, onUpload }) {
       setUploading(false);
       setCheckingUniqueness(false);
     }
-  }, [open]);
+  }
 
   function validateFile(file) {
     if (!file) return { valid: false, error: "No file selected" };
@@ -412,4 +413,3 @@ export default function MediaUploadSheet({ open, onOpenChange, onUpload }) {
     </Sheet>
   );
 }
-

@@ -1,4 +1,5 @@
 "use client";
+import { scheduleLoad } from "../../lib/schedule-load.mjs";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 import { voiceFetch } from "@/lib/telephony/endpoint-client";
@@ -29,7 +30,7 @@ export default function CampaignDispositionSheet({ assignment, open, onClose, on
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
-  useEffect(() => {
+  useEffect(() => scheduleLoad(() => {
     if (!open || !assignment?.campaign_id) return undefined;
 
     let cancelled = false;
@@ -67,7 +68,7 @@ export default function CampaignDispositionSheet({ assignment, open, onClose, on
     return () => {
       cancelled = true;
     };
-  }, [open, assignment?.id, assignment?.campaign_id]);
+  }), [open, assignment?.id, assignment?.campaign_id]);
 
   if (!open || !assignment) return null;
 

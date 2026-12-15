@@ -130,7 +130,6 @@ export async function ensureMediaFiles({
   const results = {};
   for (const file of files) {
     try {
-      // eslint-disable-next-line no-await-in-loop -- small fixed list (3 files), sequential keeps log output ordered and per-file error handling simple.
       const result = await upsertMedia({
         fetchImpl, basePath, apiKey, name: file.name, filePath: file.filePath, readFileImpl,
       });

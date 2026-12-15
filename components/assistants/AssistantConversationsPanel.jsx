@@ -1,4 +1,6 @@
 "use client";
+import { scheduleLoad } from "../../lib/schedule-load.mjs";
+import { useInputsChanged } from "../../hooks/use-inputs-changed";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
@@ -100,8 +102,8 @@ export default function AssistantConversationsPanel({ assistantId }) {
     } finally { setLoading(false); }
   }, [assistantId, page, pageSize]);
 
-  useEffect(() => { load(); }, [load]);
-  useEffect(() => { setPage(1); }, [assistantId]);
+  useEffect(() => scheduleLoad(() => { load(); }), [load]);
+  if (useInputsChanged([assistantId])) { setPage(1); }
 
   useEffect(() => {
     let cancelled = false;

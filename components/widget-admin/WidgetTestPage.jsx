@@ -32,7 +32,7 @@ export function useWidgetTestPage(widget, active) {
     saveContext();
     const nonce = Date.now();
     setRun({ widgetId: widget.id, nonce, url: `${hostUrl}&r=${nonce}` });
-  }, [hostUrl, testable, parsed.error, saveContext, widget?.id]);
+  }, [hostUrl, testable, parsed.error, saveContext, widget]);
 
   // Opening the section, or switching the widget while it is open, loads the
   // widget with the context stored by the previous visit.

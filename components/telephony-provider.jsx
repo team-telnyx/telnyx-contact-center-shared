@@ -199,7 +199,7 @@ export function TelephonyProvider({ children }) {
     }).then(async response => {
       if (stationSwitchRef.current || voiceEndpointRegistration() !== registration) return;
       if(!response.ok) {
-        if(["deskphone","sip"].includes(registration.kind) && [401,403,409].includes(response.status)) window.location.assign("/signin/phone");
+        if(["deskphone","sip"].includes(registration.kind) && [401,403,409].includes(response.status)) window.location.replace(new URL("/signin/phone", window.location.origin));
         await refreshVoiceEndpoints();
         throw new Error("Session heartbeat failed");
       }
@@ -507,7 +507,7 @@ export function TelephonyProvider({ children }) {
         });
         // Redirect to signin after a short delay
         setTimeout(() => {
-          window.location.href = "/signin";
+          window.location.replace(new URL("/signin", window.location.origin));
         }, 2000);
       } else if (
         err.message?.includes("token") ||

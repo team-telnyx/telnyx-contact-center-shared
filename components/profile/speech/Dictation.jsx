@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from 'react-dom';
 import { Mic, Square } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -17,7 +17,7 @@ export function Dictation({ preview, onFinal, onTranscript, onEnd, onStart, onAc
   const [bars, setBars] = useState(Array(12).fill(0));
   const active = useRef(null),
     callbacks = useRef({});
-  callbacks.current = { onFinal, onTranscript, onEnd, onActive };
+  useLayoutEffect(() => { callbacks.current = { onFinal, onTranscript, onEnd, onActive }; });
   useEffect(
     () => () => {
       const job = active.current;

@@ -1557,6 +1557,21 @@ export default function FlowBuilderPage() {
   // Store initial state for comparison
   const initialStateRef = useRef(null);
 
+  const handleDeleteNodeById = useCallback((nodeId) => {
+    setNodes((nds) => {
+      const filtered = nds.filter((n) => n.id !== nodeId);
+      // Recalculate node numbers after deletion
+      return filtered.map((node, index) => ({
+        ...node,
+        data: { ...node.data, nodeNumber: index + 1 },
+      }));
+    });
+    setEdges((eds) =>
+      eds.filter((e) => e.source !== nodeId && e.target !== nodeId),
+    );
+    setSelectedNode((current) => current?.id === nodeId ? null : current);
+  }, [setNodes, setEdges]);
+
   const handleDeleteEdge = useCallback(
     (edgeId) => {
       setEdges((eds) => eds.filter((e) => e.id !== edgeId));
@@ -1837,7 +1852,7 @@ export default function FlowBuilderPage() {
     }
 
     loadFlow();
-  }, [flowId]);
+  }, [flowId, handleConfigureEdgeVariables, handleDeleteEdge, handleDeleteNodeById, setEdges, setNodes]);
 
   // Use the same scoped directory as generation and save validation.
   const canReadQueues = can("queues:read");
@@ -2615,8 +2630,7 @@ export default function FlowBuilderPage() {
     event.dataTransfer.dropEffect = "move";
   }, []);
 
-  const onDrop = useCallback(
-    (event) => {
+  const onDrop = (event) => {
       event.preventDefault();
 
       const nodeType = event.dataTransfer.getData("application/reactflow");
@@ -2629,9 +2643,7 @@ export default function FlowBuilderPage() {
       });
 
       handleAddNode(nodeType, position);
-    },
-    [reactFlowInstance, nodes, flowKind],
-  );
+    };
 
   function handleUpdateNodeConfig(key, value) {
     setNodeConfig((prev) => ({ ...prev, [key]: value }));
@@ -2655,23 +2667,6 @@ export default function FlowBuilderPage() {
             : node,
         ),
       );
-    }
-  }
-
-  function handleDeleteNodeById(nodeId) {
-    setNodes((nds) => {
-      const filtered = nds.filter((n) => n.id !== nodeId);
-      // Recalculate node numbers after deletion
-      return filtered.map((node, index) => ({
-        ...node,
-        data: { ...node.data, nodeNumber: index + 1 },
-      }));
-    });
-    setEdges((eds) =>
-      eds.filter((e) => e.source !== nodeId && e.target !== nodeId),
-    );
-    if (selectedNode?.id === nodeId) {
-      setSelectedNode(null);
     }
   }
 

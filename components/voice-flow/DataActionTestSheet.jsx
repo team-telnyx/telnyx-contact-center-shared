@@ -1,8 +1,9 @@
 "use client";
+import { useInputsChanged } from "../../hooks/use-inputs-changed";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -85,8 +86,7 @@ export default function DataActionTestSheet({
   const usedVariables = useMemo(() => extractUsedVariables(config), [config]);
   const requestPreview = useMemo(() => buildRequestPreview(config), [config]);
 
-  useEffect(() => {
-    if (!open) return;
+  if (useInputsChanged([open, JSON.stringify(usedVariables)]) && open) {
     setTestVariables((prev) => {
       const next = { ...prev };
       usedVariables.forEach((variable) => {
@@ -94,7 +94,7 @@ export default function DataActionTestSheet({
       });
       return next;
     });
-  }, [open, usedVariables]);
+  }
 
   const handleTest = async () => {
     setIsTesting(true);

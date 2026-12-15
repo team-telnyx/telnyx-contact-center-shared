@@ -1,10 +1,12 @@
 "use client";
+import { scheduleLoad } from "../../../../../../lib/schedule-load.mjs";
+import { useInputsChanged } from "../../../../../../hooks/use-inputs-changed";
 import { TtsCatalogFields, useTtsCatalog } from "@/components/speech/TtsCatalogFields";
 
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
-import { useState, useEffect, useCallback, useRef, useMemo } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useParams } from "next/navigation";
 import { AdminPageContent, AdminPageHeader, AdminPageShell } from "@/components/contact-center/WorkspacePageLayout";
 import { Button } from "@/components/ui/button";
@@ -151,11 +153,11 @@ function WorkflowAgentView({ stages, itemStatuses }) {
   }, [stages, itemStatuses]);
 
   // When active stage changes (e.g. current stage completed), collapse the old and expand the next
-  useEffect(() => {
+  if (useInputsChanged([activeStageId])) {
     if (activeStageId) {
       setExpandedStage(activeStageId);
     }
-  }, [activeStageId]);
+  }
 
   if (!stages?.length) {
     return (
@@ -665,9 +667,9 @@ export default function TestAgentPage() {
   const isPausedRef = useRef(false); // Pause flag read inside the auto loop (the closure would be stale)
   const chatProcessingRef = useRef(false); // Prevent double processAIResponse in chat
   const customerDataRef = useRef(null); // Persist customer data across async calls
-  customerDataRef.current = customerData;
+  useLayoutEffect(() => { customerDataRef.current = customerData; });
   const messagesRef = useRef([]); // Track messages for async access without stale closures
-  messagesRef.current = messages;
+  useLayoutEffect(() => { messagesRef.current = messages; });
 
   // Slot analysis queue. One instance per page: every analysable line (chat
   // message or voice transcript item) is enqueued where it is appended to
@@ -799,11 +801,9 @@ export default function TestAgentPage() {
   // If the selected voice does not support expression (not Ultra / xAI),
   // Expressive Mode is meaningless — force it off so the toggle never silently
   // injects tags the TTS would speak literally.
-  useEffect(() => {
-    if (!voiceSupportsExpressive(ttsVoiceId) && expressive) {
-      setExpressive(false);
-    }
-  }, [ttsVoiceId, expressive]);
+  if (!voiceSupportsExpressive(ttsVoiceId) && expressive) {
+    setExpressive(false);
+  }
 
   // Load the shared persona list (same vocabulary as the Call Generator workflow
   // tester). Falls back to the bundled WORKFLOW_TESTING_PERSONAS on failure.
@@ -890,7 +890,7 @@ export default function TestAgentPage() {
   }, [flowId, router]);
 
   // Resolve assistant name for display (workflow's assigned AI assistant)
-  useEffect(() => {
+  useEffect(() => scheduleLoad(() => {
     if (!workflow?.ai_assistant_id) {
       setAssistantName(null);
       return;
@@ -910,7 +910,7 @@ export default function TestAgentPage() {
       }
     }
     resolveAssistantName();
-  }, [workflow?.ai_assistant_id]);
+  }), [workflow?.ai_assistant_id]);
 
   // Scroll to bottom when messages change
   useEffect(() => {

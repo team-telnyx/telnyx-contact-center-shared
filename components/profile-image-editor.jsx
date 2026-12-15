@@ -1,15 +1,9 @@
 "use client";
+import NextImage from "next/image";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
-import {
-  forwardRef,
-  useCallback,
-  useImperativeHandle,
-  useRef,
-  useState,
-  useEffect,
-} from "react";
+import { forwardRef, useCallback, useEffect, useEffectEvent, useImperativeHandle, useRef, useState } from "react";
 import Cropper from "react-easy-crop";
 import { Button } from "@/components/ui/button";
 import {
@@ -86,12 +80,13 @@ const ProfileImageEditor = forwardRef(function ProfileImageEditor(
   const [open, setOpen] = useState(false);
 
   // Sync image preview with incoming initialSrc when not editing
-  useEffect(() => {
+  const syncPreview = useEffectEvent(() => {
     if (!isEditing && initialSrc && initialSrc !== imageSrc) {
       setImageSrc(initialSrc);
       prevSrcRef.current = initialSrc;
     }
-  }, [initialSrc]);
+  });
+  useEffect(() => { syncPreview(); }, [initialSrc]);
 
   const onCropComplete = useCallback((_, croppedPixels) => {
     setCroppedAreaPixels(croppedPixels);
@@ -141,7 +136,7 @@ const ProfileImageEditor = forwardRef(function ProfileImageEditor(
           }}
         >
           {imageSrc ? (
-            <img
+            <NextImage unoptimized width={192} height={192}
               src={imageSrc}
               alt={tUi("Avatar")}
               className="h-full w-full object-cover"

@@ -59,8 +59,8 @@ test('HA infrastructure restricts relay ingress to app nodes and threads the sam
   assert.match(rule, /to_port\s*=\s*var.video_ai_control_port/);
   assert.doesNotMatch(rule, /cidr_blocks|security_groups/);
   const root = await read('aws/multi-node/main.tf');
-  for (const module of ['network', 'compute']) {
-    assert.match(root.match(new RegExp(`module "${module}" \\{[\\s\\S]*?\\n\\}`))?.[0] || '', /video_ai_control_port\s*=\s*var.video_ai_control_port/);
+  for (const moduleName of ['network', 'compute']) {
+    assert.match(root.match(new RegExp(`module "${moduleName}" \\{[\\s\\S]*?\\n\\}`))?.[0] || '', /video_ai_control_port\s*=\s*var.video_ai_control_port/);
   }
   assert.match(await read('modules/cc-compute-ha/main.tf'), /video_ai_control_port\s*=\s*var.video_ai_control_port/);
   const bootstrap = await read('modules/cc-compute-ha/templates/user_data.sh.tpl');

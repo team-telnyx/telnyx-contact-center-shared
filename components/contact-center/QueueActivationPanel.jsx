@@ -1,4 +1,5 @@
 "use client";
+import { useInputsChanged } from "../../hooks/use-inputs-changed";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
@@ -22,9 +23,9 @@ export function QueueActivationPanel({ queues, onUpdate }) {
   const [loading, setLoading] = useState({});
 
   // Update local queues when prop changes
-  useEffect(() => {
+  if (useInputsChanged([queues])) {
     setLocalQueues(queues);
-  }, [queues]);
+  }
 
   // Listen for queue changes via the shared SSE client.
   useEffect(() => {

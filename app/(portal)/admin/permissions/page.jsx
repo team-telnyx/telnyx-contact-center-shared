@@ -1,4 +1,5 @@
 "use client";
+import { scheduleLoad } from "../../../../lib/schedule-load.mjs";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
@@ -77,9 +78,9 @@ export default function PermissionsPage() {
     }
   }, []);
 
-  useEffect(() => {
+  useEffect(() => scheduleLoad(() => {
     load();
-  }, [load]);
+  }), [load]);
 
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase();

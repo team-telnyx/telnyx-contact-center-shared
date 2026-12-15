@@ -1,4 +1,5 @@
 "use client";
+import { scheduleLoad } from "../../lib/schedule-load.mjs";
 import { operationalStatusLabel } from "@/lib/i18n/interaction-labels.mjs";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
@@ -181,7 +182,7 @@ export default function CallGeneratorLogsView({ refreshNonce = 0 }) {
     }
   }, [page, pageSize]);
 
-  useEffect(() => { load(); }, [load, refreshNonce]);
+  useEffect(() => scheduleLoad(() => { load(); }), [load, refreshNonce]);
 
   // Reset to first page when page size changes.
   function changePageSize(next) {

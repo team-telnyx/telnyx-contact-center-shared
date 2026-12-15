@@ -25,7 +25,7 @@ export function AuthBrandLogo() {
 
   if (brandLogoUri) {
     return (
-      <img
+      <Image unoptimized width={400} height={50}
         src={brandLogoUri}
         alt={tUi("Brand Logo")}
         style={{ width: "auto", height: "auto", maxHeight: "50px" }}

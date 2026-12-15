@@ -1,8 +1,9 @@
 "use client";
+import { useInputsChanged } from "../../hooks/use-inputs-changed";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import {
   Sheet,
   SheetContent,
@@ -69,7 +70,7 @@ export default function NumberEditSheet({
   const [messagingPopoverOpen, setMessagingPopoverOpen] = useState(false);
 
   // Initialize form data when number changes
-  useEffect(() => {
+  if (useInputsChanged([number])) {
     if (number) {
       setFormData({
         messaging_profile_id: number.messaging_profile_id || "",
@@ -84,7 +85,7 @@ export default function NumberEditSheet({
         deletion_lock_enabled: number.deletion_lock_enabled || false,
       });
     }
-  }, [number]);
+  }
 
   if (!number) return null;
 

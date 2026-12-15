@@ -38,18 +38,18 @@ export default function MessagingInteractionActions({interaction,onChanged,child
       if(alive.current){setUncertain(Boolean(pending.current));notify({title:"Interaction action failed",description:pending.current?tUi("{value0}. Use Confirm previous request to check the result.", {value0: error.message}):error.message,variant:"error"});}
     }finally{inFlight.current=false;if(alive.current)setBusy(null);}
   }
-  const disabled=action=>!controlsVideo||Boolean(busy)||Boolean(pending.current&&pending.current.action!==action);
+  const disabled=!controlsVideo||Boolean(busy)||uncertain;
   return <>
     <InteractionActionGroup label={tUi("Messaging interaction controls")}>
       {children}
       {uncertain?<ActionButton description={tUi(deviceReason)} label={tUi("Confirm previous request")} icon={RotateCw} busy={Boolean(busy)} disabled={!controlsVideo||Boolean(busy)} onClick={()=>void command(pending.current.action)}/>:offered?<>
-        <ActionButton description={tUi(deviceReason)} label={tUi("Accept {value0}", { value0: tUi(label) })} icon={Check} tone="positive" disabled={disabled("accept")} busy={busy==="accept"} onClick={()=>void command("accept")}/>
-        <ActionButton description={tUi(deviceReason)} label={tUi("Decline")} icon={X} tone="negative" disabled={disabled("reject")} busy={busy==="reject"} onClick={()=>void command("reject")}/>
+        <ActionButton description={tUi(deviceReason)} label={tUi("Accept {value0}", { value0: tUi(label) })} icon={Check} tone="positive" disabled={disabled} busy={busy==="accept"} onClick={()=>void command("accept")}/>
+        <ActionButton description={tUi(deviceReason)} label={tUi("Decline")} icon={X} tone="negative" disabled={disabled} busy={busy==="reject"} onClick={()=>void command("reject")}/>
       </>:wrapup?<ActionButton description={tUi(deviceReason)} label={tUi("Complete wrap-up in the Wrapup Codes sheet")} icon={ClipboardCheck} disabled/>:<>
         {interaction.state === "active" && definition.capabilities?.cobrowse && <ActionButton description={tUi(deviceReason)} label={tUi("Co-browse")} icon={Monitor} disabled={!controlsVideo||Boolean(busy)} onClick={()=>setCobrowseOpen(true)}/>}
-        <ActionButton description={tUi(deviceReason)} label={tUi("Transfer {value0}", { value0: tUi(label) })} icon={ArrowRightLeft} disabled={!controlsVideo||Boolean(busy||pending.current)} onClick={()=>setTransferOpen(true)}/>
-        {completes&&<ActionButton description={tUi(deviceReason)} label={tUi("Waiting for customer")} icon={Clock} disabled={disabled("wait")} busy={busy==="wait"} onClick={()=>void command("wait")}/>}
-        <ActionButton description={tUi(deviceReason)} label={completes?tUi("Complete {value0}", { value0: tUi(label) }):tUi("End {value0}", { value0: tUi(label) })} icon={completes?Check:X} tone={completes?undefined:"negative"} disabled={disabled(completes?"complete":"disconnect")} busy={busy===(completes?"complete":"disconnect")} onClick={()=>void command(completes?"complete":"disconnect")}/>
+        <ActionButton description={tUi(deviceReason)} label={tUi("Transfer {value0}", { value0: tUi(label) })} icon={ArrowRightLeft} disabled={disabled} onClick={()=>setTransferOpen(true)}/>
+        {completes&&<ActionButton description={tUi(deviceReason)} label={tUi("Waiting for customer")} icon={Clock} disabled={disabled} busy={busy==="wait"} onClick={()=>void command("wait")}/>}
+        <ActionButton description={tUi(deviceReason)} label={completes?tUi("Complete {value0}", { value0: tUi(label) }):tUi("End {value0}", { value0: tUi(label) })} icon={completes?Check:X} tone={completes?undefined:"negative"} disabled={disabled} busy={busy===(completes?"complete":"disconnect")} onClick={()=>void command(completes?"complete":"disconnect")}/>
       </>}
     </InteractionActionGroup>
     {transferOpen&&controlsVideo&&<MessagingTransferModal interaction={interaction} onClose={()=>setTransferOpen(false)} onTransferred={changed}/>}

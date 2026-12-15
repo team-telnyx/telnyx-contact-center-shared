@@ -1,4 +1,5 @@
 "use client";
+import { useInputsChanged } from "../../hooks/use-inputs-changed";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
@@ -164,30 +165,28 @@ export default function SetQueueOptionsNodeEditor({
   }, []);
 
   // Sync skills from config when it changes
-  useEffect(() => {
+  if (useInputsChanged([JSON.stringify(config.skills)])) {
     if (config.skills && Array.isArray(config.skills)) {
       setSkills(config.skills);
     }
-  }, [config.skills]);
+  }
 
   // Reset call priority to 3 when queue changes to FIFO
   // Clear skills when queue changes to non-Skill-based
-  useEffect(() => {
+  if (useInputsChanged([queueRoutingStrategy])) {
     // Only update if queue routing strategy is FIFO and priority is not 3
     if (queueRoutingStrategy === "FIFO") {
       if (callPriority !== 3) {
         setCallPriority(3);
         setCallPriorityUseVariable(false);
       }
-      return; // Exit early to avoid multiple updates
     }
     // Only clear skills if queue is not Skill-based and skills exist
     if (queueRoutingStrategy !== "Skill-based" && skills.length > 0) {
       setSkills([]);
       setSkillsUseVariable(false);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [queueRoutingStrategy]); // Only depend on queueRoutingStrategy to avoid loops
+  }
 
   // Track previous values to avoid unnecessary updates
   const prevValuesRef = useRef({
@@ -374,17 +373,7 @@ export default function SetQueueOptionsNodeEditor({
       }
     }
     return errors;
-  }, [
-    queueName,
-    queueNameVariable,
-    queueNameUseVariable,
-    callPriority,
-    callPriorityVariable,
-    callPriorityUseVariable,
-    skills,
-    skillsVariable,
-    skillsUseVariable,
-  ]);
+  }, [queueName, queueNameVariable, queueNameUseVariable, callPriority, callPriorityUseVariable, skills, skillsUseVariable]);
 
   // Notify parent of validation state
   useEffect(() => {
@@ -667,4 +656,3 @@ export default function SetQueueOptionsNodeEditor({
     </div>
   );
 }
-

@@ -53,9 +53,7 @@ import {
   YAxis,
 } from "recharts";
 import { notify } from "@/components/ToastNotify";
-import {
-  SupervisorPageShell,
-} from "@/components/contact-center/SupervisorPageLayout";
+import { SupervisorSection, SupervisorRailContent, initialRailSection } from "@/components/contact-center/SupervisorPageLayout";
 import { SectionRail, SECTION_RAIL_PAGE_GRID_CLASS, SECTION_RAIL_WIDTH } from "@/components/ui/section-rail";
 import SupervisorCallHistoryView from "@/components/contact-center/SupervisorCallHistoryView";
 import {
@@ -896,38 +894,22 @@ function SkillsGapView({ data, loading }) {
 }
 
 export default function SupervisorAnalyticsPage() {
+  return <SupervisorRailContent><AnalyticsContent /></SupervisorRailContent>;
+}
+
+function AnalyticsContent() {
   const tUi = useUiText();
-  const [activeReport, setActiveReport] = useState("customer-journey");
-  const [navigationReady, setNavigationReady] = useState(false);
+  const [activeReport, setActiveReport] = useState(() =>
+    initialRailSection(ANALYTICS_RAIL_ITEMS, ANALYTICS_UI_STATE_STORAGE_KEYS.activeSection, "customer-journey"),
+  );
   const [range, setRange] = useState("7d");
   const [dateRange, setDateRange] = useState(() => quickAnalyticsDateRange(7));
   const [channel,setChannel]=useState("all");
   const [queueFilter, setQueueFilter] = useState("all");
-  const [reportData, setReportData] = useState(null);
-  const [reportError,setReportError]=useState(null);
-  const [applicability,setApplicability]=useState(null);
-  const [loading, setLoading] = useState(true);
+  const [report, setReport] = useState(null);
   const [refreshNonce, setRefreshNonce] = useState(0);
 
   useEffect(() => {
-    try {
-      const requested = new URLSearchParams(window.location.search).get("section");
-      if (requested && ANALYTICS_RAIL_ITEMS.some((item) => item.id === requested)) {
-        setActiveReport(requested);
-        return;
-      }
-
-      const saved = localStorage.getItem(ANALYTICS_UI_STATE_STORAGE_KEYS.activeSection);
-      if (saved && ANALYTICS_RAIL_ITEMS.some((item) => item.id === saved)) setActiveReport(saved);
-    } catch {
-      // Ignore storage errors so analytics still works without persisted UI state.
-    } finally {
-      setNavigationReady(true);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!navigationReady) return;
     persistAnalyticsSection(activeReport);
     try {
       const url = new URL(window.location.href);
@@ -936,7 +918,7 @@ export default function SupervisorAnalyticsPage() {
         window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
       }
     } catch {}
-  }, [activeReport, navigationReady]);
+  }, [activeReport]);
 
   const analyticsQuery = useMemo(() => {
     const sp = new URLSearchParams();
@@ -951,38 +933,32 @@ export default function SupervisorAnalyticsPage() {
     return sp.toString();
   }, [activeReport, dateRange, queueFilter,channel]);
 
+  const dedicatedReport = ["interaction-costs", "customer-journey", "call-history", "queue-performance", "agent-performance", "abandonment", "wrapup-codes"].includes(activeReport);
+  const current = report?.query === analyticsQuery && report.revision === refreshNonce ? report : null;
+  const loading = !dedicatedReport && !current;
+  const { data: reportData, error: reportError, applicability } = current || {};
+
   useEffect(() => {
-    let cancelled = false;
+    if (dedicatedReport) return;
+    const controller = new AbortController();
+    const key = { query: analyticsQuery, revision: refreshNonce };
     async function loadReport() {
-      setLoading(true);
-      setReportError(null);
-      setApplicability(null);
       try {
-        const res = await fetch(`/api/contact-center/analytics?${analyticsQuery}`, { cache: "no-store" });
+        const res = await fetch(`/api/contact-center/analytics?${analyticsQuery}`, { cache: "no-store", signal: controller.signal });
         const payload = await res.json();
         if (!res.ok) throw new Error(payload?.error || "Failed to load analytics report");
-        if (!cancelled) {setReportData(payload.data || null);setReportError(null);setApplicability(payload.applicability||null);}
+        if (!controller.signal.aborted) setReport({ ...key, data: payload.data, applicability: payload.applicability });
       } catch (error) {
-        if (!cancelled) {
-          setReportData(null);setReportError(error.message);
-          notify({ title: "Analytics load failed", description: String(error.message || error), variant: "error" });
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
+        if (controller.signal.aborted) return;
+        setReport({ ...key, error: error.message });
+        notify({ title: "Analytics load failed", description: String(error.message || error), variant: "error" });
       }
     }
-    // Call history embeds its own view with dedicated data loading.
-    if (["interaction-costs","customer-journey","call-history","queue-performance","agent-performance","abandonment","wrapup-codes"].includes(activeReport)) {
-      setLoading(false);
-      return undefined;
-    }
     loadReport();
-    return () => {
-      cancelled = true;
-    };
-  }, [analyticsQuery, refreshNonce, activeReport]);
+    return () => controller.abort();
+  }, [analyticsQuery, refreshNonce, dedicatedReport]);
 
-  const { queues: queueOptions, loading: queuesLoading, error: queuesError } = useAnalyticsQueueOptions(refreshNonce, navigationReady);
+  const { queues: queueOptions, loading: queuesLoading, error: queuesError } = useAnalyticsQueueOptions(refreshNonce);
 
   const setQuickAnalyticsRange = (days) => {
     setRange(`${days}d`);
@@ -991,7 +967,7 @@ export default function SupervisorAnalyticsPage() {
 
   const reportFilters = (
     <AnalyticsReportFilters
-      heading={activeReport === "customer-journey" ? <h1 className="mr-2 text-2xl font-semibold tracking-tight">{tUi("Customer Journey")}</h1> : null}
+      heading={activeReport === "customer-journey" ? <h2 className="mr-2 text-lg font-semibold tracking-tight">{tUi("Customer Journey")}</h2> : null}
       channel={channel}
       onChannelChange={setChannel}
       range={range}
@@ -1013,7 +989,7 @@ export default function SupervisorAnalyticsPage() {
   );
 
   return (
-    <SupervisorPageShell>
+    <SupervisorSection title={tUi("Analytics")} icon={IconTrendingUp}>
       <main className={SECTION_RAIL_PAGE_GRID_CLASS} style={{ gridTemplateColumns: `${SECTION_RAIL_WIDTH} minmax(0,1fr)` }}>
         <SectionRail items={ANALYTICS_RAIL_ITEMS} activeId={activeReport} onSelect={setActiveReport} ariaLabel={tUi("Supervisor analytics reports")} screenGroup="supervisor.analytics" />
         <section className="h-full min-h-0 overflow-hidden">
@@ -1040,6 +1016,6 @@ export default function SupervisorAnalyticsPage() {
           )}
         </section>
       </main>
-    </SupervisorPageShell>
+    </SupervisorSection>
   );
 }

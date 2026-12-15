@@ -1,4 +1,5 @@
 "use client";
+import { useInputsChanged } from "../../hooks/use-inputs-changed";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
@@ -148,9 +149,9 @@ export default function QualityEvaluationsView({ from, to, refreshNonce = 0,chan
     return sp.toString();
   }, [from, to,channel, page, pageSize, queueFilter, agentFilter, statusFilter, recordedOnly]);
 
-  useEffect(() => {
+  if (useInputsChanged([from, to,channel, queueFilter, agentFilter, statusFilter, recordedOnly])) {
     setPage(1);
-  }, [from, to,channel, queueFilter, agentFilter, statusFilter, recordedOnly]);
+  }
 
   useEffect(() => {
     let cancelled = false;

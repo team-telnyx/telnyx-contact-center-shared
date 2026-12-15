@@ -364,7 +364,6 @@ export async function runRegionStep({
     // half-created deployment with orphaned Telnyx state to clean up by hand.
     let projectId;
     do {
-      // eslint-disable-next-line no-await-in-loop -- interactive prompt, must be sequential.
       projectId = await io.ask('GCP project id (must already exist — the wizard does not create projects)', '');
       if (!projectId) {
         io.log('  ⚠ A GCP project id is required — Terraform has no safe default and cannot guess which project to provision into.');
@@ -396,7 +395,6 @@ export async function runRegionStep({
     // resources for this run.
     let subscriptionId;
     do {
-      // eslint-disable-next-line no-await-in-loop -- interactive prompt, must be sequential.
       subscriptionId = await io.ask('Azure subscription id (run `az account show --query id -o tsv` if unsure)', '');
       if (!subscriptionId) {
         io.log('  ⚠ An Azure subscription id is required — Terraform has no safe default and cannot guess which subscription to provision into.');
@@ -419,7 +417,6 @@ export async function runRegionStep({
     if (regionChoice === '__other__') {
       const validRegions = await resolveValidAzureRegions({ execImpl, io });
       do {
-        // eslint-disable-next-line no-await-in-loop -- interactive prompt, must be sequential.
         region = await io.ask('Azure region name (e.g. eastus2, uksouth — must match `az account list-locations`\' "name" field, not its display name)', 'westeurope');
         if (!validRegions.has(region)) {
           io.log(`  ⚠ "${region}" is not a recognized Azure region name. Examples: ${[...validRegions].slice(0, 6).join(', ')}, ...`);
@@ -742,7 +739,6 @@ export async function runParamsStep({ state, io, recover = async () => ({}) }) {
     // gives a non-empty answer instead of silently falling through to a
     // tunnel that doesn't exist for this target.
     do {
-      // eslint-disable-next-line no-await-in-loop -- interactive prompt, must be sequential.
       domain = await io.ask(`Public domain for the app (required for ${state.target.toUpperCase()} — e.g. cc.example.com)`, '');
       if (!domain) {
         io.log(`⚠ ${state.target.toUpperCase()} deployments require a public domain — there is no Cloudflare-tunnel fallback for cloud targets. Telnyx webhooks need a stable HTTPS URL.`);

@@ -1,4 +1,5 @@
 "use client";
+import { scheduleLoad } from "../../lib/schedule-load.mjs";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
@@ -74,7 +75,7 @@ export default function SkillEditSheet({
     }
   }, [skillId]);
 
-  useEffect(() => {
+  useEffect(() => scheduleLoad(() => {
     if (open) {
       if (skillId) {
         loadSkill();
@@ -86,7 +87,7 @@ export default function SkillEditSheet({
         setIsActive(true);
       }
     }
-  }, [loadSkill, open, skillId]);
+  }), [loadSkill, open, skillId]);
 
   async function handleSave() {
     if (!name.trim()) {
