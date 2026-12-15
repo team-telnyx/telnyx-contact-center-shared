@@ -267,3 +267,32 @@ pushTest('a push lease never outlives the authenticated login',async()=>{
 });
 
 }
+
+test('a hidden browser stays routable across a minute gap and still expires or disconnects', async () => {
+  const agentId = randomUUID(), queue = randomUUID();
+  await seedAgent(pool, agentId, {voiceReady:false});
+  await seedQueue(pool, queue, [agentId]);
+  const user = {id:agentId, authSessionId:randomUUID()};
+  const {registration} = await registerVoiceEndpoint(pool,user,{kind:'web',deviceId:randomUUID()},provision);
+  const endpoint = await authenticateVoiceEndpoint(pool,user,registration.token);
+  const beat = (offline=false) => heartbeatAgentSession(pool,{agentId, sessionId:endpoint.id, voiceEndpoint:endpoint, voiceReady:true, offline});
+  await beat();
+  await chooseVoiceEndpoint(pool,user,{endpointId:endpoint.id,expectedGeneration:'0'});
+  await setManualAgentStatus(pool,{agentId,status:'Available'});
+  const eligible = async () => (await candidatesForQueue(pool,queue,'voice')).length;
+  for (const [seconds, expected] of [[61,1],[91,0]]) {
+    assert.equal((await beat()).expiresInSeconds,90);
+    await pool.query(`UPDATE acd_agent_sessions SET heartbeat_at=heartbeat_at-make_interval(secs=>$2),
+      expires_at=expires_at-make_interval(secs=>$2) WHERE id=$1`,[endpoint.id,seconds]);
+    await pool.query(`UPDATE cc_voice_endpoints SET expires_at=expires_at-make_interval(secs=>$2),
+      socket_ready_until=socket_ready_until-make_interval(secs=>$2) WHERE id=$1`,[endpoint.id,seconds]);
+    assert.equal(await eligible(),expected);
+    await expireAgentSessions(pool);
+    assert.equal(await eligible(),expected);
+    assert.equal((await pool.query('SELECT presence FROM acd_agent_state WHERE agent_id=$1',[agentId])).rows[0].presence,expected?'online':'offline');
+  }
+  await beat();
+  assert.equal(await eligible(),1);
+  await beat(true);
+  assert.equal(await eligible(),0);
+});

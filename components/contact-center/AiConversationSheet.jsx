@@ -1,7 +1,8 @@
 "use client";
 import { useInputsChanged } from "../../hooks/use-inputs-changed";
-import { fetchConversationByCallControlId } from "@/lib/ai/conversation-lookup.mjs";
+import { fetchConversationByCallControlId, historySessionForAiLookup } from "@/lib/ai/conversation-lookup.mjs";
 import { ConversationRecording, useConversationRecordings } from "@/components/contact-center/ConversationRecording";
+import { useAuth } from "@/components/auth-provider";
 import { useUiText } from "@/components/i18n/use-ui-text";
 
 
@@ -96,6 +97,8 @@ export default function AiConversationSheet({
   const tUi = useUiText();
   const [internalOpen, setInternalOpen] = useState(false);
   const [activeTab, setActiveTab] = useState("conversation");
+  const { loaded, can } = useAuth();
+  const canReadHistory = loaded && can("interactions_history:read");
   const isOpen = openProp ?? internalOpen;
   const handleOpenChange = (nextOpen) => {
     if (onOpenChange) {
@@ -133,7 +136,7 @@ export default function AiConversationSheet({
 
   const [discoveredAiCall, setDiscoveredAiCall] = useState(null);
   const aiCallControlId = initialAiCallControlId ||
-    (discoveredAiCall?.sessionId === interaction?.call_session_id ? discoveredAiCall?.id : null);
+    (canReadHistory && discoveredAiCall?.sessionId === interaction?.call_session_id ? discoveredAiCall?.id : null);
   const [conversation, setConversation] = useState(null);
   const [loadingConversation, setLoadingConversation] = useState(true);
   const [conversationError, setConversationError] = useState(false);
@@ -144,32 +147,16 @@ export default function AiConversationSheet({
   const wavesurferRef = useRef(null);
   const media = useConversationRecordings(isOpen, conversation?.id, usedDemoApiKey, suppliedRecording);
 
-  const isInbound = useMemo(() => {
-    const direction = String(interaction?.direction || "").toLowerCase();
-    return direction === "incoming" || direction === "inbound";
-  }, [interaction?.direction]);
-
-  // Check if this call came from X-AI-Call-ID header (has ai_call_control_id)
-  const hasAiCallControlId = useMemo(() => {
-    return !!(
-      interaction?.metadata?.ai_call_control_id ||
-      interaction?.ai_call_control_id ||
-      aiCallControlId
-    );
-  }, [
-    interaction?.metadata?.ai_call_control_id,
-    interaction?.ai_call_control_id,
-    aiCallControlId,
-  ]);
+  const hasAiCallControlId = Boolean(aiCallControlId);
+  const historySession = historySessionForAiLookup({
+    canReadHistory,
+    aiCallId: initialAiCallControlId,
+    sessionId: interaction?.call_session_id,
+    direction: interaction?.direction,
+  });
 
   useEffect(() => {
-    // If we already have it from metadata, don't fetch
-    if (initialAiCallControlId) {
-      return;
-    }
-    if (!interaction?.call_session_id || !isInbound) {
-      return;
-    }
+    if (!historySession) return;
     let cancelled = false;
     async function loadCallHeader() {
       try {
@@ -178,7 +165,7 @@ export default function AiConversationSheet({
         params.set("page[size]", "100");
         params.set(
           "filter[application_session_id]",
-          interaction.call_session_id,
+          historySession,
         );
 
         const res = await fetch(
@@ -189,7 +176,7 @@ export default function AiConversationSheet({
         if (!cancelled && data?.ok) {
           const events = Array.isArray(data?.data) ? data.data : [];
           const aiId = getAiCallIdFromEvents(events);
-          setDiscoveredAiCall({ sessionId: interaction.call_session_id, id: aiId || null });
+          setDiscoveredAiCall({ sessionId: historySession, id: aiId || null });
         } else if (!cancelled) {
           setDiscoveredAiCall(null);
         }
@@ -201,7 +188,7 @@ export default function AiConversationSheet({
     return () => {
       cancelled = true;
     };
-  }, [interaction?.call_session_id, initialAiCallControlId, isInbound]);
+  }, [historySession]);
 
   useEffect(() => {
     if (!isOpen) return;

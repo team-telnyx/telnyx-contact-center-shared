@@ -3,6 +3,15 @@
 Official versions follow [Semantic Versioning](https://semver.org/). These notes
 are also available inside the application through **About Contact Center → Release notes**.
 
+## [2.1.1] - 2026-12-15
+
+**Agent availability and call history**
+
+### Fixed
+
+- **Background call routing.** Agents waiting for calls in a hidden browser tab could briefly appear Offline and miss call offers. The desktop now schedules heartbeats in a worker, renews presence when the tab becomes visible or reconnects, and allows 90 seconds between WebRTC heartbeats.
+- **Inbound call history.** Agent Desktop uses the AI call identifier supplied with the interaction and only requests call events when the signed-in user has permission to read interaction history. This prevents unnecessary 403 responses and security warnings.
+
 ## [2.1.0] - 2026-12-15
 
 **Home and personal dashboards**

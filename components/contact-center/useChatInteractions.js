@@ -1,4 +1,5 @@
 "use client";
+import { startBrowserHeartbeat } from "@/lib/acd/browser-heartbeat.mjs";
 import { createContext,useCallback,useContext,useEffect,useRef,useState } from "react";
 import { NATIVE_LIFECYCLE_CHANNELS } from "@/lib/acd/channel-registry.mjs";
 
@@ -47,17 +48,22 @@ export function useAgentInteractionFeed(agentId){
     const sessionId=crypto.randomUUID();
     const heartbeat=(offline=false)=>fetch("/api/contact-center/agent/session",{method:"PUT",keepalive:offline,
       headers:{"Content-Type":"application/json"},body:JSON.stringify({sessionId,deviceId:"text-portal",chatReady:true,emailReady:true,ready:Object.fromEntries(NATIVE_LIFECYCLE_CHANNELS.map(channel=>[channel,true])),offline})}).catch(()=>{});
-    const leave=()=>void heartbeat(true),resume=()=>{void heartbeat();void refresh();};
     const update=()=>void refresh();
-    void heartbeat();update();
-    const timer=setInterval(update,3000),presence=setInterval(()=>void heartbeat(),15000);
-    window.addEventListener("contact-center:acd-state",update);
-    window.addEventListener("contact-center:chat-changed",update);
-    window.addEventListener("pagehide",leave);
-    window.addEventListener("pageshow",resume);
-    window.addEventListener("online",resume);
-    return()=>{generation.current=sessionGeneration+1;clearInterval(timer);clearInterval(presence);request.current?.abort();inFlight.current=null;refreshAgain.current=false;void heartbeat(true);
-      window.removeEventListener("contact-center:acd-state",update);window.removeEventListener("contact-center:chat-changed",update);window.removeEventListener("pagehide",leave);window.removeEventListener("pageshow",resume);window.removeEventListener("online",resume);};
+    const stopHeartbeat=startBrowserHeartbeat(heartbeat);
+    update();
+    const timer=setInterval(update,3000);
+    const events=["contact-center:acd-state","contact-center:chat-changed","pageshow","online"];
+    for(const event of events)window.addEventListener(event,update);
+    return()=>{
+      generation.current=sessionGeneration+1;
+      clearInterval(timer);
+      stopHeartbeat();
+      request.current?.abort();
+      inFlight.current=null;
+      refreshAgain.current=false;
+      void heartbeat(true);
+      for(const event of events)window.removeEventListener(event,update);
+    };
   },[agentId,refresh]);
   return {...(state.agentId===agentId?state:emptyFeed),refresh};
 }

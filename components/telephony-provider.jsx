@@ -1,4 +1,5 @@
 "use client";
+import { startBrowserHeartbeat } from "@/lib/acd/browser-heartbeat.mjs";
 
 import { ensureVoiceEndpoint, voiceFetch, refreshVoiceEndpoints, voiceEndpointRegistration, requestVoiceToken, selectVoiceEndpoint, browserVoiceDeviceId, resetVoiceEndpoint, setVoiceLoginChoice, adoptStationRegistration, subscribeVoiceEndpoints, voiceLoginChoice } from "@/lib/telephony/endpoint-client";
 import { takeOverWebRtcPhone, takePreparedWebRtcClient } from "@/lib/telephony/webrtc-takeover-client";
@@ -211,11 +212,7 @@ export function TelephonyProvider({ children }) {
       }
     }).catch(() => {});
     };
-    publish();
-    const timer = setInterval(() => { publish(); }, 15000);
-    const leave = () => publish(true);
-    window.addEventListener("pagehide", leave);
-    return () => { clearInterval(timer); window.removeEventListener("pagehide", leave); };
+    return startBrowserHeartbeat(publish);
   }, [status, agentHeartbeat, phoneRevision]);
 
   const [error, setError] = useState("");
